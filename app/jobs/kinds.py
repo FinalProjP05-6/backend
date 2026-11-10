@@ -1,0 +1,2 @@
+EXTRACT = "extract"
+REVIEW = "review"

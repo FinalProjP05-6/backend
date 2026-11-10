@@ -3,13 +3,17 @@ import pytest
 from app.jobs.postgres import PostgresJobQueue
 from app.worker.extract_mock import MockExtractor
 from app.worker.extractor import ExtractionError
-from app.worker.runner import run_once
+from app.worker.extract import run_once
 
 mock = MockExtractor(sleep=lambda _: None)
 
 
+def _jobs(client, claim_id):
+    return client.get(f"/claims/{claim_id}").json()["documents"][0]["jobs"]
+
+
 def _job(client, claim_id):
-    return client.get(f"/claims/{claim_id}").json()["documents"][0]["job"]
+    return _jobs(client, claim_id)["extract"]
 
 
 def test_worker_stores_contract_shaped_result(client, upload):
@@ -82,3 +86,25 @@ def test_missing_file_is_permanent_failure(client, upload, tmp_upload_dir):
     job = _job(client, up["claim_id"])
     assert job["status"] == "failed"
     assert job["last_error"] == "file not found"
+
+
+def test_successful_extract_queues_review_job(client, upload):
+    up = upload()
+    run_once(PostgresJobQueue(), mock)
+    jobs = _jobs(client, up["claim_id"])
+    assert jobs["extract"]["status"] == "succeeded"
+    assert jobs["review"]["status"] == "queued"
+    assert jobs["review"]["attempt_count"] == 0
+
+
+def test_failed_extract_does_not_queue_review(client, upload):
+    up = upload()
+    run_once(PostgresJobQueue(), FailingExtractor("EXTRACTION_FAILED"))
+    assert set(_jobs(client, up["claim_id"])) == {"extract"}
+
+
+def test_extract_worker_ignores_review_jobs(client, upload):
+    upload()
+    queue = PostgresJobQueue()
+    assert run_once(queue, mock) is True       # extract job -> review queued
+    assert run_once(queue, mock) is False      # review job is not ours

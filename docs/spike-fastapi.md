@@ -38,6 +38,7 @@
 | 항목 | 시작 | 끝 | 소요 | effort | 결과 |
 |---|---|---|---|---|---|
 | 후속 1. 목업을 실제 계약 형식으로 교체 | 15:03 | 15:06 | 3분 | medium | 완료 |
+| 후속 2. 작업 종류별 워커(A′) | 15:06 | 15:08 | 2분 | medium | 완료 |
 
 ### 후속 1. 목업을 실제 계약 형식으로 교체
 - **READ/BLANK 목업은 잘못된 가정이었고 실제 계약으로 교체했다.** 기준은 document-ai 레포의 `docs/contract.md`(`document-result-v0-draft`)다. 오전 목업은 INTEGRATION.md에 계약이 없어서 만든 임시 형식이었고, `read_status`(READ/BLANK/UNREADABLE/MISSING)는 실제 계약에 없다.
@@ -62,6 +63,17 @@
 - 페이지 수 검사에는 `pypdf`(BSD)를 썼다. 버린 대안은 PyMuPDF다. document-ai가 이미 쓰지만 AGPL이고, api 이미지에 렌더링 엔진까지 넣을 이유가 없다.
 - 렌더링 픽셀 제한(페이지당 2,400만 픽셀)은 업로드 때 검사하지 않는다. 렌더링해야 알 수 있으니 document-ai의 `IMAGE_TOO_LARGE`에 맡긴다.
 - **AI 팀과 논의할 항목:** `not_found`가 미기재(원문에 값이 없음)와 판독 불가(값이 있지만 못 읽음)를 구분하지 않는다. 계약은 "원문 미기재·판독 실패·매핑 실패를 아직 단정하지 않음"이라고 되어 있다. 반면 CLAUDE.md는 "0원, 미기재, 판독 불가, 값 미확보를 서로 다르게 다룬다"이다. 보완 요청 문구(다시 찍어 주세요 / 값이 없는 서류입니다)가 달라지므로, `reason`이나 별도 코드로 구분할 수 있는지 AI 팀과 정해야 한다.
+
+### 후속 2. 작업 종류별 워커 (A′ 구조)
+- `claim(kind=…)`은 자기 종류의 작업만 가져간다. 부분 인덱스를 `ix_jobs_queued_kind (kind, next_retry_at, id) WHERE status = 'queued'`로 바꿨다. 새 revision `0002`에서 처리했고, 기존 `document.extract` 행은 `extract`로 바꿨다. EXPLAIN에서 `Index Scan using ix_jobs_queued_kind`, `Index Cond: kind = 'review' AND next_retry_at <= now()`를 확인했다.
+- 워커는 `extract-worker`(compose 서비스 이름 포함, `python -m app.worker.extract`)로 바꿨고, `kind=extract`만 처리한다. 반복 실행·신호 처리는 `app/worker/loop.py`로 분리했다. review-worker는 아직 만들지 않았다.
+- **추출 성공 시 같은 트랜잭션에서 `kind=review`를 등록한다.** `complete(..., then=[NewJob(...)])`로 넘긴다. lease가 맞을 때만 결과 저장과 review 등록이 함께 커밋되므로, lease를 잃은 늦은 워커는 review를 만들지 못한다. review의 `input_sha256`은 추출 결과 JSON(키 정렬)의 해시다.
+  - 버린 대안: `complete`가 호출자 세션을 받는 방식. 업무 코드가 트랜잭션을 직접 다뤄야 하고, 메모리 구현과 맞추기 어렵다.
+- 상태 조회 응답은 문서별 최신 작업 하나(`job`)에서 종류별 최신 작업(`jobs: {extract, review}`)으로 바꿨다. 하나만 보여 주면 extract 결과가 review에 가려진다.
+- 실행 확인:
+  - 1페이지 PDF는 202다. extract는 attempt 1에서 `succeeded`(claim 5ms, 처리 1.1초)이고, review는 `queued`(attempt 0)로 남는다.
+  - 4페이지 PDF는 422 `PAGE_LIMIT_EXCEEDED`, 손상된 PDF는 422 `INVALID_DOCUMENT`다.
+  - 실패한 extract는 review를 만들지 않는다(테스트로 확인).
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
@@ -93,7 +105,8 @@
 - **작업 상태:** `failed`는 재시도해도 소용없는 오류(파일 없음, 입력 해시 불일치)이고, `dead`는 재시도를 다 쓴 경우다. AI 오류 형식의 `retryable`과 맞추려는 구분이다.
 - **아직 안 한 것 (3번 범위 밖)**
   - `input_sha256` 재사용: 같은 입력이 이미 `succeeded`면 AI를 다시 부르지 않는 것.
-  - lease 연장(heartbeat): 지금은 lease 60초 고정이고 목업은 1~2초라 문제가 없다. 실제 OCR이 60초를 넘을 수 있으면 연장이 필요하다.
   - 대기 작업 수 지표: claim 시간(`claim_ms`)과 처리 시간(`process_ms`)은 로그에 남긴다. OCR과 Jev 처리 시간은 실제 AI를 붙일 때 나눈다.
+- **lease 시간은 설정값이다(`EXTRACT_LEASE_SECONDS`, 기본 300초).** 실제 OCR·Jev 최대 처리 시간보다 길게 잡아야 한다. 짧으면 아직 처리 중인 작업을 다른 워커가 다시 가져간다. 결과는 lease_token 확인으로 한 번만 반영되지만, 연산은 중복된다. 처리 시간 편차가 크면 heartbeat(처리 중 lease 연장)를 붙인다. review-worker를 만들 때 `REVIEW_LEASE_SECONDS`를 따로 둔다.
+- **review 작업 단위:** jobs가 `document_id`를 필수로 가져서 review도 문서 단위로 등록했다. 신청 하나에 문서가 여러 개이면 review는 신청 단위가 맞을 수 있으니, 11/11 공통 DB에서 jobs에 `claim_id`를 넣을지 정한다.
 - **작업 SQL은 `app/jobs/postgres.py` 한 곳에만 있다.** 업무 코드(업로드 API, 워커 runner)는 `JobQueue` 메서드만 부른다.
 - **api 시작 시 마이그레이션(`alembic upgrade head`)은 시험 구현 한정이다.** api를 여러 개 띄우면 마이그레이션이 겹칠 수 있다. EKS에서는 마이그레이션을 Kubernetes Job으로 분리한다.

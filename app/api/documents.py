@@ -7,12 +7,11 @@ from app.upload_rules import UploadRejected, check_document
 from app.config import settings
 from app.db import get_session
 from app.deps import get_job_queue
+from app.jobs import kinds
 from app.jobs.base import JobQueue
 from app.models import Claim, Document
 
 router = APIRouter(prefix="/claims/{claim_id}/documents", tags=["documents"])
-
-EXTRACT_JOB = "document.extract"
 
 
 class DocumentAccepted(BaseModel):
@@ -58,7 +57,7 @@ def upload_document(
         )
         session.add(doc)
         session.flush()
-        job_id = queue.enqueue(session, kind=EXTRACT_JOB, document_id=doc.id, input_sha256=sha)
+        job_id = queue.enqueue(session, kind=kinds.EXTRACT, document_id=doc.id, input_sha256=sha)
         session.commit()
     except BaseException:
         session.rollback()

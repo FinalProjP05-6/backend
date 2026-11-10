@@ -43,7 +43,8 @@ class Job(Timestamps, Base):
     __tablename__ = "jobs"
     __table_args__ = (
         Index(
-            "ix_jobs_queued",
+            "ix_jobs_queued_kind",
+            "kind",
             "next_retry_at",
             "id",
             postgresql_where=text("status = 'queued'"),

@@ -12,7 +12,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 12 * 1024 * 1024
     max_upload_pages: int = 3
 
-    job_lease_seconds: int = 60
+    # Must exceed the longest real OCR (extract) / Jev (review) run, or another worker
+    # will re-claim a job that is still being processed. Add a heartbeat if runs vary a lot.
+    extract_lease_seconds: int = 300
     job_retry_base_seconds: int = 5
     job_retry_cap_seconds: int = 300
     worker_poll_seconds: float = 1.0

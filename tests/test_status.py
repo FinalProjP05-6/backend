@@ -8,9 +8,10 @@ def test_claim_status_shows_documents_and_latest_job(client, upload):
     assert body["status"] == "submitted"
     [doc] = body["documents"]
     assert doc["id"] == up["document_id"]
-    assert doc["job"]["id"] == up["job_id"]
-    assert doc["job"]["status"] == "queued"
-    assert doc["job"]["result"] is None
+    assert set(doc["jobs"]) == {"extract"}
+    assert doc["jobs"]["extract"]["id"] == up["job_id"]
+    assert doc["jobs"]["extract"]["status"] == "queued"
+    assert doc["jobs"]["extract"]["result"] is None
 
 
 def test_claim_without_documents(client):

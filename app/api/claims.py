@@ -20,6 +20,7 @@ class ClaimCreated(BaseModel):
 
 class JobView(BaseModel):
     id: int
+    kind: str
     status: str
     attempt_count: int
     max_attempts: int
@@ -33,7 +34,8 @@ class DocumentView(BaseModel):
     original_filename: str
     size_bytes: int
     created_at: datetime
-    job: JobView | None
+    # Latest job per kind, e.g. {"extract": ..., "review": ...}.
+    jobs: dict[str, JobView]
 
 
 class ClaimView(BaseModel):
@@ -60,18 +62,20 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
     docs = session.scalars(
         select(Document).where(Document.claim_id == claim_id).order_by(Document.id)
     ).all()
-    # Latest job per document (a document can be re-queued later).
+    # Latest job per (document, kind); a document can be re-queued later.
     latest = (
         session.scalars(
             select(Job)
             .where(Job.document_id.in_([d.id for d in docs]))
-            .ext(distinct_on(Job.document_id))
-            .order_by(Job.document_id, Job.id.desc())
+            .ext(distinct_on(Job.document_id, Job.kind))
+            .order_by(Job.document_id, Job.kind, Job.id.desc())
         ).all()
         if docs
         else []
     )
-    job_by_doc = {j.document_id: j for j in latest}
+    jobs_by_doc: dict[int, dict[str, JobView]] = {}
+    for j in latest:
+        jobs_by_doc.setdefault(j.document_id, {})[j.kind] = JobView.model_validate(j, from_attributes=True)
 
     return ClaimView(
         id=claim.id,
@@ -83,9 +87,7 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
                 original_filename=d.original_filename,
                 size_bytes=d.size_bytes,
                 created_at=d.created_at,
-                job=JobView.model_validate(job_by_doc[d.id], from_attributes=True)
-                if d.id in job_by_doc
-                else None,
+                jobs=jobs_by_doc.get(d.id, {}),
             )
             for d in docs
         ],

@@ -1,4 +1,7 @@
+"""extract-worker: takes kind=extract jobs, calls document-ai (mocked), queues kind=review."""
+
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -8,11 +11,15 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.jobs.base import ClaimedJob, JobQueue
+from app.deps import get_job_queue
+from app.jobs import kinds
+from app.jobs.base import ClaimedJob, JobQueue, NewJob
 from app.models import Document
+from app.worker.extract_mock import MockExtractor
 from app.worker.extractor import SCHEMA_VERSION, ExtractionError, Extractor
+from app.worker.loop import run_forever
 
-log = logging.getLogger("worker")
+log = logging.getLogger("extract-worker")
 
 
 class PermanentError(Exception):
@@ -34,10 +41,15 @@ def _input_path(job: ClaimedJob, session_factory: Callable[[], Session]) -> Path
     return path
 
 
+def _result_sha256(result: dict) -> str:
+    canonical = json.dumps(result, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session] = SessionLocal) -> bool:
-    """Claim and process one job. Returns False when there was nothing to do."""
+    """Claim and process one extract job. Returns False when there was nothing to do."""
     t0 = time.perf_counter()
-    job = queue.claim(lease_seconds=settings.job_lease_seconds)
+    job = queue.claim(kind=kinds.EXTRACT, lease_seconds=settings.extract_lease_seconds)
     claim_ms = (time.perf_counter() - t0) * 1000
     if job is None:
         return False
@@ -61,7 +73,8 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         outcome = queue.fail(job.id, job.lease_token, error=f"{type(e).__name__}: {e}"[:1000])
     else:
         # not_found / needs_review fields are a normal result, not a failure.
-        outcome = "succeeded" if queue.complete(job.id, job.lease_token, result) else None
+        review = NewJob(kind=kinds.REVIEW, document_id=job.document_id, input_sha256=_result_sha256(result))
+        outcome = "succeeded" if queue.complete(job.id, job.lease_token, result, then=[review]) else None
     process_ms = (time.perf_counter() - t1) * 1000
 
     log.info(
@@ -70,3 +83,12 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         outcome or "lease_lost", claim_ms, process_ms,
     )
     return True
+
+
+def main() -> None:
+    queue, extractor = get_job_queue(), MockExtractor()
+    run_forever("extract-worker", lambda: run_once(queue, extractor))
+
+
+if __name__ == "__main__":
+    main()

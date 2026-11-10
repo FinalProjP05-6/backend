@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from sqlalchemy import bindparam, text
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.jobs.base import ClaimedJob
+from app.jobs.base import ClaimedJob, NewJob
 from app.models import Job
 
 _RETURNING = """
@@ -26,11 +26,11 @@ FROM next
 WHERE j.id = next.id
 """ + _RETURNING
 
-# Served by the partial index ix_jobs_queued.
+# Served by the partial index ix_jobs_queued_kind (kind, next_retry_at, id) WHERE status = 'queued'.
 _CLAIM_QUEUED = text("""
 WITH next AS (
     SELECT id FROM jobs
-    WHERE status = 'queued' AND next_retry_at <= now()
+    WHERE status = 'queued' AND kind = :kind AND next_retry_at <= now()
     ORDER BY next_retry_at, id
     FOR UPDATE SKIP LOCKED
     LIMIT 1
@@ -40,7 +40,7 @@ WITH next AS (
 _CLAIM_EXPIRED = text("""
 WITH next AS (
     SELECT id FROM jobs
-    WHERE status = 'running' AND lease_expires_at < now() AND attempt_count < max_attempts
+    WHERE status = 'running' AND kind = :kind AND lease_expires_at < now() AND attempt_count < max_attempts
     ORDER BY lease_expires_at, id
     FOR UPDATE SKIP LOCKED
     LIMIT 1
@@ -52,7 +52,7 @@ SET status = 'dead', lease_token = NULL, lease_expires_at = NULL,
     last_error = 'lease expired after max attempts', updated_at = now()
 WHERE id IN (
     SELECT id FROM jobs
-    WHERE status = 'running' AND lease_expires_at < now() AND attempt_count >= max_attempts
+    WHERE status = 'running' AND kind = :kind AND lease_expires_at < now() AND attempt_count >= max_attempts
     FOR UPDATE SKIP LOCKED
 )
 """)
@@ -91,19 +91,25 @@ class PostgresJobQueue:
         session.flush()
         return job.id
 
-    def claim(self, *, lease_seconds: int) -> ClaimedJob | None:
-        params = {"token": uuid.uuid4(), "lease_seconds": lease_seconds}
+    def claim(self, *, kind: str, lease_seconds: int) -> ClaimedJob | None:
+        params = {"kind": kind, "token": uuid.uuid4(), "lease_seconds": lease_seconds}
         with self._sessions() as session, session.begin():
-            session.execute(_REAP_EXHAUSTED)
+            session.execute(_REAP_EXHAUSTED, {"kind": kind})
             row = session.execute(_CLAIM_QUEUED, params).first()
             if row is None:
                 row = session.execute(_CLAIM_EXPIRED, params).first()
         return ClaimedJob(**row._mapping) if row else None
 
-    def complete(self, job_id: int, lease_token: uuid.UUID, result: dict[str, Any]) -> bool:
+    def complete(
+        self, job_id: int, lease_token: uuid.UUID, result: dict[str, Any], *, then: Sequence[NewJob] = ()
+    ) -> bool:
         with self._sessions() as session, session.begin():
             res = session.execute(_COMPLETE, {"id": job_id, "token": lease_token, "result": result})
-        return res.rowcount == 1
+            if res.rowcount != 1:
+                return False
+            for job in then:
+                self.enqueue(session, kind=job.kind, document_id=job.document_id, input_sha256=job.input_sha256)
+        return True
 
     def fail(self, job_id: int, lease_token: uuid.UUID, *, error: str, retryable: bool = True) -> str | None:
         with self._sessions() as session, session.begin():
