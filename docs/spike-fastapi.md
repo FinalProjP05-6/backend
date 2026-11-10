@@ -28,7 +28,7 @@
 | 3. 워커 SKIP LOCKED + 목업 저장 | 11:55 | 11:58 | 3분 | 11분 | | 통과 |
 | 4. docker compose up 한 번 (1차) | 12:03 | 12:04 | 1분 | 12분 | | 실패: `.env` 필수(`env_file`) + 변수 기본값 없음 → `.env not found`로 컨테이너가 하나도 안 뜸 |
 | 4. docker compose up 한 번 (2차) | 12:11 | 12:12 | 1분 (재확인만) | 13분 + 수정 시간 | | 로컬 재현 통과, 팀원 노트북 확인 대기. 수정: `.env` 선택화(Compose 2.24.0+), 로컬 전용 기본값, 포트 127.0.0.1 바인딩, 로컬 Postgres와 5432 충돌 → 기본 호스트 포트 15432로 변경 |
-| 추가. 메모리 JobQueue 교체 | | | | | | |
+| 추가. 메모리 JobQueue 교체 | 15:08 | 15:10 | 2분 (예산 30분) | — | | 통과 (후속 3 참고) |
 
 ## 진행 중 결정
 - ~~**AI 목업 응답은 확정 계약이 아니다.**~~ → 아래 "후속 작업 1"에서 실제 계약으로 교체했다. (당시 기록) `docs/INTEGRATION.md`에 필드·상태값이 아직 없어서, 그 문서의 "추출"·"오류" 항목을 옮긴 임시 형식을 썼다. `read_status`는 팀이 11/9에 합의한 이름(READ / BLANK / UNREADABLE / MISSING)을 쓰고, 0원은 `READ` + `value: 0`으로 표현한다. AI 팀 계약이 INTEGRATION.md에 올라오면 그 형식으로 바꾼다.
@@ -39,6 +39,7 @@
 |---|---|---|---|---|---|
 | 후속 1. 목업을 실제 계약 형식으로 교체 | 15:03 | 15:06 | 3분 | medium | 완료 |
 | 후속 2. 작업 종류별 워커(A′) | 15:06 | 15:08 | 2분 | medium | 완료 |
+| 후속 3. 메모리 JobQueue 교체 테스트 | 15:08 | 15:10 | 2분 (예산 30분) | medium | 통과 |
 
 ### 후속 1. 목업을 실제 계약 형식으로 교체
 - **READ/BLANK 목업은 잘못된 가정이었고 실제 계약으로 교체했다.** 기준은 document-ai 레포의 `docs/contract.md`(`document-result-v0-draft`)다. 오전 목업은 INTEGRATION.md에 계약이 없어서 만든 임시 형식이었고, `read_status`(READ/BLANK/UNREADABLE/MISSING)는 실제 계약에 없다.
@@ -74,6 +75,18 @@
   - 1페이지 PDF는 202다. extract는 attempt 1에서 `succeeded`(claim 5ms, 처리 1.1초)이고, review는 `queued`(attempt 0)로 남는다.
   - 4페이지 PDF는 422 `PAGE_LIMIT_EXCEEDED`, 손상된 PDF는 422 `INVALID_DOCUMENT`다.
   - 실패한 extract는 review를 만들지 않는다(테스트로 확인).
+
+### 후속 3. 메모리 JobQueue 교체 테스트 (추가 항목)
+- `app/jobs/memory.py`의 `MemoryJobQueue`는 SQL 없이 같은 계약을 구현한다. claim은 kind별이고 lease와 만료 재획득을 지원한다. complete는 lease를 확인하고 후속 작업을 등록한다. fail은 백오프 후 queued, 또는 dead/failed로 보낸다.
+- **업무 코드를 고치지 않고 바꿔 끼웠다.** 업로드 API는 `app.dependency_overrides[get_job_queue]`로, extract-worker는 `run_once(queue, ...)`의 인자로 바꿨다. 후속 2 커밋 이후 `app/api`, `app/worker`, `app/deps.py`의 diff는 0줄이다.
+- 결과: 테스트 41개가 통과했다. 그중 교체 관련은 아래 12개다.
+  - `tests/test_queue_contract.py`: 같은 계약 테스트 4개를 Postgres와 메모리 양쪽에 돌렸다(8개). 내용은 kind별 claim, lease 불일치 거부와 후속 등록, 만료 lease 재획득, 백오프 → dead / failed다.
+  - `tests/test_memory_swap.py`(4개): 업로드 → extract → review 등록, 업로드 거절 시 작업이 없는 것, DB 커밋 실패 시 작업이 없는 것, 추출 실패 시 재시도와 review 미등록을 확인한다.
+- 메모리 구현도 업로드 트랜잭션을 따른다. `enqueue`가 세션의 `after_commit`/`after_rollback` 이벤트에 걸려서, DB 커밋이 실패하면 작업도 사라진다(아웃박스와 같은 동작).
+- 한계:
+  - SKIP LOCKED(다른 트랜잭션이 잠근 행 건너뛰기)는 메모리 구현에 대응 개념이 없다. 그래서 `tests/test_pg_queue.py`에만 남겼다.
+  - 상태 조회 API는 jobs 테이블을 직접 읽어서, 메모리 큐로 바꾸면 작업 상태가 보이지 않는다(2번 결정대로 인터페이스 밖).
+  - 운영에서 큐 구현을 설정으로 바꾸는 기능은 만들지 않았다(하지 않을 것 목록).
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
