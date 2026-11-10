@@ -1,10 +1,11 @@
 # FastAPI 시험 구현(spike) 결과
 
 ## 실행 조건
-- 도구: Claude Code, 모델 Opus 5.5, effort medium (3번 항목은 high로 올릴 예정)
+- 도구: Claude Code, 모델 Opus 5.5, effort medium (3번 항목부터 high)
 - effort 변경 기록:
   - 1번: medium
   - 2번: medium
+  - 3번: high (2번 끝난 뒤 `/model`로 변경. 11:42~11:55는 변경 대기 시간이라 소요 시간에서 뺐다)
 
 ## 목표와 통과 기준 (실행 전 고정)
 4시간 안에 아래 4개를 만들 수 있는지 확인한다. **앞의 3개 중 2개 이상을 못 만들면 실패이고, 그때는 NestJS로 간다.**
@@ -21,7 +22,7 @@
 |---|---|---|---|---|
 | 1. 업로드 → 저장 → documents | 11:34 | 11:41 | 7분 | 통과 |
 | 2. 상태 조회 API | 11:41 | 11:42 | 1분 | 통과 |
-| 3. 워커 SKIP LOCKED + 목업 저장 | | | | |
+| 3. 워커 SKIP LOCKED + 목업 저장 | 11:55 | 11:58 | 3분 | 통과 |
 | 4. docker compose up 한 번 | | | | |
 | 추가. 메모리 JobQueue 교체 | | | | |
 
@@ -33,15 +34,25 @@
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
 - **(1번) 로컬 Postgres와 5432 포트 충돌.** 호스트에 Homebrew Postgres가 5432를 쓰고 있어서, 테스트가 compose db 대신 그쪽에 붙어 `role "app" does not exist`가 났다. compose db의 호스트 포트를 `${DB_HOST_PORT:-5433}`으로 바꿨다. 팀원 노트북에서도 생길 수 있는 문제라 기본값을 5433으로 뒀다.
 - **(2번) SQLAlchemy 2.1 deprecation 경고.** `select().distinct(컬럼)`으로 DISTINCT ON을 쓰면 경고가 난다. `postgresql.distinct_on`을 `.ext()`로 붙이는 방식으로 바꿨다.
+- **(3번) 1·2번 테스트가 개발 DB에 데이터를 남겼다.** 워커를 처음 띄웠을 때 그 테스트들이 남긴 작업 8건(job 2~9)을 가져갔다. 파일은 pytest 임시 디렉터리에 있어서 이미 지워진 상태였고, 그래서 `file not found`로 재시도 없이 `failed`가 됐다(의도한 동작). 테스트는 이제 `<db>_test` DB를 따로 만들고, 테스트마다 TRUNCATE하도록 바꿨다(`tests/conftest.py`).
+- **(3번) claim을 OR 한 쿼리로 쓰면 부분 인덱스를 못 탈 수 있다.** `queued` 조회(부분 인덱스 사용)와 lease가 만료된 `running` 조회를 두 쿼리로 나눴다. 둘은 같은 짧은 트랜잭션 안에서 실행된다. EXPLAIN으로 `Index Scan using ix_jobs_queued`를 확인했다(행이 적어 `enable_seqscan=off`로 확인).
 
 ## NestJS와 비교한 체감
 - **(1번)** 업로드는 `UploadFile` 인자 하나로 끝나서 Nest의 `FileInterceptor` + Multer 설정보다 짧다. 다만 multipart 처리에 `python-multipart`를 따로 설치해야 하는 걸 미리 알아야 한다.
 - **(1번)** `Depends(get_session)`가 Nest의 요청 스코프 provider와 비슷하다. 테스트에서 `app.dependency_overrides`로 큐를 바꿔 끼우는 게 Nest의 `overrideProvider`보다 간단했다.
 - **(1번)** Alembic은 TypeORM migration처럼 직접 쓰는 방식이다. autogenerate도 있지만 DB가 떠 있어야 해서 첫 리비전은 손으로 썼다.
 - **(2번)** 응답 모델(Pydantic)을 선언하면 OpenAPI 문서가 바로 생긴다. Nest는 `@ApiProperty`를 DTO마다 붙여야 하는데 그 작업이 없다. `model_validate(obj, from_attributes=True)`가 ORM 객체를 DTO로 옮기는 부분이고, Nest의 `class-transformer` `plainToInstance`에 해당한다.
+- **(3번)** 큐 SQL은 `text()`로 원문 그대로 썼다. TypeORM의 `query()`와 같다. `FOR UPDATE SKIP LOCKED`와 CTE + `UPDATE … RETURNING`이 그대로 들어가서 ORM 추상화와 싸울 일이 없었다. TypeORM QueryBuilder의 `setLock('pessimistic_write')` + `setOnLocked('skip_locked')`보다 읽기 쉽다.
+- **(3번)** 워커는 FastAPI와 무관한 일반 Python 프로세스다(`python -m app.worker.main`). Nest라면 `createApplicationContext`로 DI 컨테이너만 띄우는 부분인데, 여기서는 모듈을 그냥 import하면 된다. 대신 DI가 없어서 의존성(queue, ai)을 함수 인자로 직접 넘긴다.
 
 ## 다음 작업(11/11 공통 DB·신청 API)으로 이어 쓸 부분
 - **업로드 흐름:** 파일을 먼저 디스크에 쓰고(트랜잭션 밖), documents 삽입과 enqueue를 한 트랜잭션에서 커밋한다. 커밋이 실패하면 파일을 지운다. `tests/test_upload.py`가 이 동작을 고정한다. S3로 바꿀 때 `app/storage.py`만 교체하면 된다.
 - **AI 결과 저장 위치:** 테이블을 3개로 제한해서 `jobs.result`(JSONB)에 뒀다. 11/11에는 추출 결과를 별도 테이블로 분리하는 걸 검토한다.
 - **상태 조회:** `GET /claims/{id}`는 문서별 최신 job 하나를 `DISTINCT ON`으로 가져온다. 큐 상태를 읽는 조회라 `JobQueue` 인터페이스 밖에 뒀다. 권한(본인 신청만)은 아직 없으니, 11/11에 조회 계층 한 곳에서 신청자 조건을 거는 의존성을 붙인다.
+- **작업 상태:** `failed`는 재시도해도 소용없는 오류(파일 없음, 입력 해시 불일치)이고, `dead`는 재시도를 다 쓴 경우다. AI 오류 형식의 `retryable`과 맞추려는 구분이다.
+- **아직 안 한 것 (3번 범위 밖)**
+  - `input_sha256` 재사용: 같은 입력이 이미 `succeeded`면 AI를 다시 부르지 않는 것.
+  - lease 연장(heartbeat): 지금은 lease 60초 고정이고 목업은 1~2초라 문제가 없다. 실제 OCR이 60초를 넘을 수 있으면 연장이 필요하다.
+  - 대기 작업 수 지표: claim 시간(`claim_ms`)과 처리 시간(`process_ms`)은 로그에 남긴다. OCR과 Jev 처리 시간은 실제 AI를 붙일 때 나눈다.
+- **작업 SQL은 `app/jobs/postgres.py` 한 곳에만 있다.** 업무 코드(업로드 API, 워커 runner)는 `JobQueue` 메서드만 부른다.
 - **api 시작 시 마이그레이션(`alembic upgrade head`)은 시험 구현 한정이다.** api를 여러 개 띄우면 마이그레이션이 겹칠 수 있다. EKS에서는 마이그레이션을 Kubernetes Job으로 분리한다.

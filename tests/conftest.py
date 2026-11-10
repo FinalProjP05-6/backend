@@ -1,8 +1,36 @@
-import pytest
-from fastapi.testclient import TestClient
+# Point the app at a separate <db>_test database before app.db builds its engine,
+# so tests never touch dev data and the queue tests see only their own jobs.
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 from app.config import settings
-from app.main import app
+
+_dev_url = make_url(settings.database_url)
+_test_url = _dev_url.set(database=f"{_dev_url.database}_test")
+settings.database_url = _test_url.render_as_string(hide_password=False)
+
+_admin = create_engine(_dev_url, isolation_level="AUTOCOMMIT")
+with _admin.connect() as conn:
+    if not conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": _test_url.database}):
+        conn.execute(text(f'CREATE DATABASE "{_test_url.database}"'))
+_admin.dispose()
+
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+
+command.upgrade(Config("alembic.ini"), "head")
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE jobs, documents, claims RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture(autouse=True)
@@ -16,3 +44,16 @@ def client():
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def upload(client):
+    """Create a claim and upload one file. Returns the upload response body."""
+
+    def _upload(content: bytes = b"%PDF test") -> dict:
+        claim_id = client.post("/claims").json()["id"]
+        r = client.post(f"/claims/{claim_id}/documents", files={"file": ("a.pdf", content, "application/pdf")})
+        assert r.status_code == 202
+        return r.json() | {"claim_id": claim_id}
+
+    return _upload

@@ -33,5 +33,20 @@ services:
       timeout: 3s
       retries: 20
 
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      UPLOAD_DIR: /data/uploads
+    command: python -m app.worker.main
+    volumes:
+      - ./data:/data
+    stop_grace_period: 10s
+    depends_on:
+      # api runs the migrations on start, so wait until it is healthy.
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:
