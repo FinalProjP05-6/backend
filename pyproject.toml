@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.162.2",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
+    "pypdf>=7.0.0",
     "python-multipart>=0.0.33",
     "sqlalchemy>=2",
     "uvicorn[standard]>=0.54.0",

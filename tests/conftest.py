@@ -20,7 +20,10 @@ from alembic.config import Config  # noqa: E402
 
 command.upgrade(Config("alembic.ini"), "head")
 
+import io  # noqa: E402
+
 import pytest  # noqa: E402
+from pypdf import PdfWriter  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import engine  # noqa: E402
@@ -46,11 +49,21 @@ def client():
     app.dependency_overrides.clear()
 
 
+def make_pdf(pages: int = 1) -> bytes:
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=595, height=842)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
 @pytest.fixture
 def upload(client):
     """Create a claim and upload one file. Returns the upload response body."""
 
-    def _upload(content: bytes = b"%PDF test") -> dict:
+    def _upload(content: bytes | None = None) -> dict:
+        content = make_pdf() if content is None else content
         claim_id = client.post("/claims").json()["id"]
         r = client.post(f"/claims/{claim_id}/documents", files={"file": ("a.pdf", content, "application/pdf")})
         assert r.status_code == 202

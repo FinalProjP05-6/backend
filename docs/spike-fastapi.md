@@ -31,8 +31,37 @@
 | 추가. 메모리 JobQueue 교체 | | | | | | |
 
 ## 진행 중 결정
-- **AI 목업 응답은 확정 계약이 아니다.** `docs/INTEGRATION.md`에 필드·상태값이 아직 없어서, 그 문서의 "추출"·"오류" 항목을 옮긴 임시 형식을 썼다. `read_status`는 팀이 11/9에 합의한 이름(READ / BLANK / UNREADABLE / MISSING)을 쓰고, 0원은 `READ` + `value: 0`으로 표현한다. AI 팀 계약이 INTEGRATION.md에 올라오면 그 형식으로 바꾼다.
+- ~~**AI 목업 응답은 확정 계약이 아니다.**~~ → 아래 "후속 작업 1"에서 실제 계약으로 교체했다. (당시 기록) `docs/INTEGRATION.md`에 필드·상태값이 아직 없어서, 그 문서의 "추출"·"오류" 항목을 옮긴 임시 형식을 썼다. `read_status`는 팀이 11/9에 합의한 이름(READ / BLANK / UNREADABLE / MISSING)을 쓰고, 0원은 `READ` + `value: 0`으로 표현한다. AI 팀 계약이 INTEGRATION.md에 올라오면 그 형식으로 바꾼다.
 - **compose 위치는 레포 루트(`compose.yaml`).** INTEGRATION.md는 "배포 디렉터리에서 통합 실행 구성을 관리"한다고 하지만, 통과 기준 4번이 `docker compose up` 한 줄이라 루트에 뒀다. FE·AI까지 포함한 통합 실행 구성은 11/12(1차 통합)에 `deploy/`에 만든다.
+
+## 후속 작업 (11/10 오후, 결정 변경 반영)
+| 항목 | 시작 | 끝 | 소요 | effort | 결과 |
+|---|---|---|---|---|---|
+| 후속 1. 목업을 실제 계약 형식으로 교체 | 15:03 | 15:06 | 3분 | medium | 완료 |
+
+### 후속 1. 목업을 실제 계약 형식으로 교체
+- **READ/BLANK 목업은 잘못된 가정이었고 실제 계약으로 교체했다.** 기준은 document-ai 레포의 `docs/contract.md`(`document-result-v0-draft`)다. 오전 목업은 INTEGRATION.md에 계약이 없어서 만든 임시 형식이었고, `read_status`(READ/BLANK/UNREADABLE/MISSING)는 실제 계약에 없다.
+- 바뀐 형식:
+  - `schema_version`은 `"document-result-v0-draft"`다.
+  - `document_id`와 `extraction_run_id`는 BE가 발급하는 문자열이다. `document_id`는 documents.id를, `extraction_run_id`는 그 시도의 `lease_token`을 쓴다.
+  - `document_type`은 `education_tax_certificate` 또는 `unknown`이다.
+  - `fields`는 필드 ID를 키로 하는 객체다(`school_name` 등 13개, document-ai `schemas/education_tax_certificate.yaml` 기준). 각 필드는 `raw_value`, `normalized_value`, `value_type`, `unit`, `status`, `method`, `evidence_refs`, `reason`을 가진다.
+  - 필드 `status`는 `extracted` / `not_found` / `needs_review` / `conflict` 중 하나다.
+  - `extraction_status`는 `completed`, `quality_status`는 `extracted` 또는 `needs_review`이고, `issues`는 배열이다.
+- 실패 처리:
+  - `ExtractionError(code, message)`를 흉내 낸다.
+  - 입력 문제 코드(`FILE_TOO_LARGE`, `UNSUPPORTED_FILE`, `INVALID_DOCUMENT`, `ENCRYPTED_DOCUMENT`, `PAGE_LIMIT_EXCEEDED`, `IMAGE_TOO_LARGE`, `INVALID_*`)는 재시도하지 않고 `failed`로 둔다.
+  - 그 외 시스템 오류(`EXTRACTION_FAILED`, `INPUT_UNAVAILABLE` 등)는 재시도한다.
+  - `not_found` 필드가 있어도 정상 추출이면 `succeeded`다(재시도 안 함).
+  - 결과의 `schema_version`이 다르거나 `extraction_status`가 `completed`가 아니면 재시도 없이 `failed`로 둔다.
+- 업로드 검증(계약의 입력 제한):
+  - 12MiB를 넘으면 413 `FILE_TOO_LARGE`로 거절한다.
+  - PDF·PNG·JPEG가 아니면 415 `UNSUPPORTED_FILE`로 거절한다.
+  - PDF가 1~3페이지가 아니면 422 `PAGE_LIMIT_EXCEEDED`, 손상되었으면 422 `INVALID_DOCUMENT`, 암호화되었으면 422 `ENCRYPTED_DOCUMENT`로 거절한다.
+  - 오류 코드 이름은 document-ai와 맞췄다.
+- 페이지 수 검사에는 `pypdf`(BSD)를 썼다. 버린 대안은 PyMuPDF다. document-ai가 이미 쓰지만 AGPL이고, api 이미지에 렌더링 엔진까지 넣을 이유가 없다.
+- 렌더링 픽셀 제한(페이지당 2,400만 픽셀)은 업로드 때 검사하지 않는다. 렌더링해야 알 수 있으니 document-ai의 `IMAGE_TOO_LARGE`에 맡긴다.
+- **AI 팀과 논의할 항목:** `not_found`가 미기재(원문에 값이 없음)와 판독 불가(값이 있지만 못 읽음)를 구분하지 않는다. 계약은 "원문 미기재·판독 실패·매핑 실패를 아직 단정하지 않음"이라고 되어 있다. 반면 CLAUDE.md는 "0원, 미기재, 판독 불가, 값 미확보를 서로 다르게 다룬다"이다. 보완 요청 문구(다시 찍어 주세요 / 값이 없는 서류입니다)가 달라지므로, `reason`이나 별도 코드로 구분할 수 있는지 AI 팀과 정해야 한다.
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.

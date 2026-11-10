@@ -3,6 +3,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import storage
+from app.upload_rules import UploadRejected, check_document
+from app.config import settings
 from app.db import get_session
 from app.deps import get_job_queue
 from app.jobs.base import JobQueue
@@ -35,7 +37,15 @@ def upload_document(
     try:
         rel, size, sha = storage.save_upload(file.file, claim_id)
     except storage.FileTooLarge:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "file too large")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            {"code": "FILE_TOO_LARGE", "message": "파일 크기 제한(12MiB)을 초과했습니다."},
+        )
+    try:
+        check_document(settings.upload_dir / rel)
+    except UploadRejected as e:
+        storage.delete(rel)
+        raise HTTPException(e.http_status, {"code": e.code, "message": str(e)})
 
     try:
         doc = Document(

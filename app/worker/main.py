@@ -4,7 +4,7 @@ import time
 
 from app.config import settings
 from app.deps import get_job_queue
-from app.worker.ai_mock import MockAiClient
+from app.worker.extract_mock import MockExtractor
 from app.worker.runner import run_once
 
 log = logging.getLogger("worker")
@@ -21,11 +21,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
-    queue, ai = get_job_queue(), MockAiClient()
+    queue, extractor = get_job_queue(), MockExtractor()
     log.info("worker started")
     while not _stopping:
         try:
-            did_work = run_once(queue, ai)
+            did_work = run_once(queue, extractor)
         except Exception:
             log.exception("worker loop error")
             did_work = False

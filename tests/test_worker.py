@@ -1,37 +1,76 @@
+import pytest
+
 from app.jobs.postgres import PostgresJobQueue
-from app.worker.ai_mock import MockAiClient
+from app.worker.extract_mock import MockExtractor
+from app.worker.extractor import ExtractionError
 from app.worker.runner import run_once
 
-no_sleep = MockAiClient(sleep=lambda _: None)
+mock = MockExtractor(sleep=lambda _: None)
 
 
-def test_worker_stores_mock_result_visible_in_status_api(client, upload):
+def _job(client, claim_id):
+    return client.get(f"/claims/{claim_id}").json()["documents"][0]["job"]
+
+
+def test_worker_stores_contract_shaped_result(client, upload):
     up = upload()
-    assert run_once(PostgresJobQueue(), no_sleep) is True
-    assert run_once(PostgresJobQueue(), no_sleep) is False
+    assert run_once(PostgresJobQueue(), mock) is True
+    assert run_once(PostgresJobQueue(), mock) is False
 
-    job = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["job"]
+    job = _job(client, up["claim_id"])
     assert job["status"] == "succeeded"
     result = job["result"]
-    assert result["document_type"] == "TUITION_PAYMENT_CERT"
-    by_name = {f["name"]: f for f in result["fields"]}
-    # 0원 is a read value, not BLANK/MISSING.
-    assert (by_name["scholarship_amount"]["value"], by_name["scholarship_amount"]["read_status"]) == (0, "READ")
-    assert {f["read_status"] for f in result["fields"]} == {"READ", "BLANK", "UNREADABLE", "MISSING"}
+    assert result["schema_version"] == "document-result-v0-draft"
+    assert result["document_id"] == str(up["document_id"])
+    assert isinstance(result["extraction_run_id"], str) and result["extraction_run_id"]
+    assert result["document_type"] in {"education_tax_certificate", "unknown"}
+    assert result["extraction_status"] == "completed"
+    assert result["quality_status"] in {"extracted", "needs_review"}
+    assert isinstance(result["issues"], list)
+    keys = {"raw_value", "normalized_value", "value_type", "unit", "status", "method", "evidence_refs", "reason"}
+    for field in result["fields"].values():
+        assert set(field) == keys
+        assert field["status"] in {"extracted", "not_found", "needs_review", "conflict"}
 
 
-class FlakyAi:
-    def extract(self, *, document_id, content):
-        raise TimeoutError("ai timeout")
-
-
-def test_ai_error_requeues(client, upload):
+def test_not_found_fields_are_a_normal_result(client, upload):
     up = upload()
-    run_once(PostgresJobQueue(), FlakyAi())
-    job = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["job"]
-    assert job["status"] == "queued"
-    assert job["attempt_count"] == 1
-    assert job["last_error"] == "TimeoutError: ai timeout"
+    run_once(PostgresJobQueue(), mock)
+    job = _job(client, up["claim_id"])
+    statuses = {f["status"] for f in job["result"]["fields"].values()}
+    assert "not_found" in statuses
+    assert job["status"] == "succeeded" and job["attempt_count"] == 1
+
+
+class FailingExtractor:
+    def __init__(self, code):
+        self.code = code
+
+    def extract(self, path, *, document_id, extraction_run_id):
+        raise ExtractionError(self.code, "boom")
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [("EXTRACTION_FAILED", "queued"), ("INPUT_UNAVAILABLE", "queued"), ("PAGE_LIMIT_EXCEEDED", "failed")],
+)
+def test_extraction_error_retry_classification(client, upload, code, status):
+    up = upload()
+    run_once(PostgresJobQueue(), FailingExtractor(code))
+    job = _job(client, up["claim_id"])
+    assert job["status"] == status
+    assert job["last_error"] == f"{code}: boom"
+
+
+class WrongSchema:
+    def extract(self, path, *, document_id, extraction_run_id):
+        return {"schema_version": "v-other", "extraction_status": "completed"}
+
+
+def test_unexpected_schema_version_is_permanent_failure(client, upload):
+    up = upload()
+    run_once(PostgresJobQueue(), WrongSchema())
+    assert _job(client, up["claim_id"])["status"] == "failed"
 
 
 def test_missing_file_is_permanent_failure(client, upload, tmp_upload_dir):
@@ -39,7 +78,7 @@ def test_missing_file_is_permanent_failure(client, upload, tmp_upload_dir):
     for f in tmp_upload_dir.rglob("*"):
         if f.is_file():
             f.unlink()
-    run_once(PostgresJobQueue(), no_sleep)
-    job = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["job"]
+    run_once(PostgresJobQueue(), mock)
+    job = _job(client, up["claim_id"])
     assert job["status"] == "failed"
     assert job["last_error"] == "file not found"

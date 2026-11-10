@@ -1,6 +1,6 @@
-def test_claim_status_shows_documents_and_latest_job(client):
-    claim_id = client.post("/claims").json()["id"]
-    up = client.post(f"/claims/{claim_id}/documents", files={"file": ("a.pdf", b"x", "application/pdf")}).json()
+def test_claim_status_shows_documents_and_latest_job(client, upload):
+    up = upload()
+    claim_id = up["claim_id"]
 
     r = client.get(f"/claims/{claim_id}")
     assert r.status_code == 200
