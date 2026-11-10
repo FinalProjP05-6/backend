@@ -6,6 +6,7 @@
   - 1번: medium
   - 2번: medium
   - 3번: high (2번 끝난 뒤 `/model`로 변경. 11:42~11:55는 변경 대기 시간이라 소요 시간에서 뺐다)
+  - 4번: medium (`/effort medium`)
 
 ## 목표와 통과 기준 (실행 전 고정)
 4시간 안에 아래 4개를 만들 수 있는지 확인한다. **앞의 3개 중 2개 이상을 못 만들면 실패이고, 그때는 NestJS로 간다.**
@@ -18,13 +19,16 @@
 추가 30분: `JobQueue` 메모리 구현으로 바꿔 끼워 테스트가 통과하는지 확인.
 
 ## 항목별 결과
-| 항목 | 시작 | 끝 | 소요 | 결과 |
-|---|---|---|---|---|
-| 1. 업로드 → 저장 → documents | 11:34 | 11:41 | 7분 | 통과 |
-| 2. 상태 조회 API | 11:41 | 11:42 | 1분 | 통과 |
-| 3. 워커 SKIP LOCKED + 목업 저장 | 11:55 | 11:58 | 3분 | 통과 |
-| 4. docker compose up 한 번 | | | | |
-| 추가. 메모리 JobQueue 교체 | | | | |
+시각은 Claude Code가 작업한 시각이다. 사용자 확인·effort 변경을 기다린 시간은 소요에서 뺐다. "형민 이해 시간"은 코드를 직접 읽고 이해하는 데 든 시간으로, 직접 채운다.
+
+| 항목 | 시작 | 끝 | 소요 | 누적(1번부터) | 형민 이해 시간 | 결과 |
+|---|---|---|---|---|---|---|
+| 1. 업로드 → 저장 → documents | 11:34 | 11:41 | 7분 | 7분 | | 통과 |
+| 2. 상태 조회 API | 11:41 | 11:42 | 1분 | 8분 | | 통과 |
+| 3. 워커 SKIP LOCKED + 목업 저장 | 11:55 | 11:58 | 3분 | 11분 | | 통과 |
+| 4. docker compose up 한 번 (1차) | 12:03 | 12:04 | 1분 | 12분 | | 실패: `.env` 필수(`env_file`) + 변수 기본값 없음 → `.env not found`로 컨테이너가 하나도 안 뜸 |
+| 4. docker compose up 한 번 (2차) | | | | | | 진행 중: `.env` 선택화(Compose 2.24.0+), 로컬 전용 기본값, 포트 127.0.0.1 바인딩, 로컬 Postgres와 5432 충돌 → 기본 호스트 포트 15432로 변경 후 재확인 |
+| 추가. 메모리 JobQueue 교체 | | | | | | |
 
 ## 진행 중 결정
 - **AI 목업 응답은 확정 계약이 아니다.** `docs/INTEGRATION.md`에 필드·상태값이 아직 없어서, 그 문서의 "추출"·"오류" 항목을 옮긴 임시 형식을 썼다. `read_status`는 팀이 11/9에 합의한 이름(READ / BLANK / UNREADABLE / MISSING)을 쓰고, 0원은 `READ` + `value: 0`으로 표현한다. AI 팀 계약이 INTEGRATION.md에 올라오면 그 형식으로 바꾼다.
@@ -32,10 +36,16 @@
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
-- **(1번) 로컬 Postgres와 5432 포트 충돌.** 호스트에 Homebrew Postgres가 5432를 쓰고 있어서, 테스트가 compose db 대신 그쪽에 붙어 `role "app" does not exist`가 났다. compose db의 호스트 포트를 `${DB_HOST_PORT:-5433}`으로 바꿨다. 팀원 노트북에서도 생길 수 있는 문제라 기본값을 5433으로 뒀다.
+- **(1번) 로컬 Postgres와 5432 포트 충돌.** 호스트에 Homebrew Postgres가 5432를 쓰고 있어서, 테스트가 compose db 대신 그쪽에 붙어 `role "app" does not exist`가 났다. compose db의 호스트 포트를 `${DB_HOST_PORT:-5433}`으로 바꿨다. 팀원 노트북에서도 생길 수 있는 문제라 기본값을 5433으로 뒀다. (4번에서 기본값을 15432로 다시 바꿨다)
 - **(2번) SQLAlchemy 2.1 deprecation 경고.** `select().distinct(컬럼)`으로 DISTINCT ON을 쓰면 경고가 난다. `postgresql.distinct_on`을 `.ext()`로 붙이는 방식으로 바꿨다.
 - **(3번) 1·2번 테스트가 개발 DB에 데이터를 남겼다.** 워커를 처음 띄웠을 때 그 테스트들이 남긴 작업 8건(job 2~9)을 가져갔다. 파일은 pytest 임시 디렉터리에 있어서 이미 지워진 상태였고, 그래서 `file not found`로 재시도 없이 `failed`가 됐다(의도한 동작). 테스트는 이제 `<db>_test` DB를 따로 만들고, 테스트마다 TRUNCATE하도록 바꿨다(`tests/conftest.py`).
 - **(3번) claim을 OR 한 쿼리로 쓰면 부분 인덱스를 못 탈 수 있다.** `queued` 조회(부분 인덱스 사용)와 lease가 만료된 `running` 조회를 두 쿼리로 나눴다. 둘은 같은 짧은 트랜잭션 안에서 실행된다. EXPLAIN으로 `Index Scan using ix_jobs_queued`를 확인했다(행이 적어 `enable_seqscan=off`로 확인).
+- **(4번) 새로 clone한 상태에서 `docker compose up`이 실패했다(12:03).** `env_file: .env`가 필수라 `.env not found`로 바로 멈추고, `${POSTGRES_USER}` 등도 빈 값으로 치환됐다. 고친 내용:
+  - `env_file`을 `required: false`로 바꿨다. **Docker Compose 2.24.0 이상이 필요하다**(Docker 문서 "Set environment variables": "As of Docker Compose version 2.24.0, … `required` field").
+  - compose에 로컬 컨테이너 DB 전용 기본값(`${POSTGRES_USER:-app}` 등)을 넣었다. `.env`가 있으면 그 값이 우선한다. RDS에는 쓰지 않는다.
+  - 기본 비밀번호가 코드에 있으니 db·api 포트를 `127.0.0.1`에만 바인딩했다(`127.0.0.1:${DB_PORT:-15432}:5432`, `127.0.0.1:${API_PORT:-8000}:8000`). 같은 네트워크의 다른 기기에서는 접속할 수 없다.
+  - 버린 대안: README에 `cp .env.example .env`를 먼저 하라고 적기(명령 두 개), `.env` 커밋(보안 규칙 위반), Makefile·스크립트로 감싸기(`docker compose up` 한 번이 아님).
+  - **로컬 Postgres와 5432 충돌 → 기본 호스트 포트 15432로 변경.** 이 노트북처럼 Homebrew Postgres가 `127.0.0.1:5432`를 쓰면 db 포트 바인딩이 실패한다. 1번 때 임시로 쓴 5433 대신 일반 Postgres 설치와 겹칠 일이 적은 15432를 기본값으로 했고, 변수 이름을 `DB_PORT`로 바꿨다. 호스트용 `DATABASE_URL`과 테스트 DB(`<db>_test`)도 15432를 쓰고, 컨테이너 내부 접속(`db:5432`)은 그대로다.
 
 ## NestJS와 비교한 체감
 - **(1번)** 업로드는 `UploadFile` 인자 하나로 끝나서 Nest의 `FileInterceptor` + Multer 설정보다 짧다. 다만 multipart 처리에 `python-multipart`를 따로 설치해야 하는 걸 미리 알아야 한다.
@@ -46,6 +56,7 @@
 - **(3번)** 워커는 FastAPI와 무관한 일반 Python 프로세스다(`python -m app.worker.main`). Nest라면 `createApplicationContext`로 DI 컨테이너만 띄우는 부분인데, 여기서는 모듈을 그냥 import하면 된다. 대신 DI가 없어서 의존성(queue, ai)을 함수 인자로 직접 넘긴다.
 
 ## 다음 작업(11/11 공통 DB·신청 API)으로 이어 쓸 부분
+- **실행 요구사항:** Docker Compose 2.24.0 이상(`env_file`의 `required: false`). `docker compose version`으로 확인한다.
 - **업로드 흐름:** 파일을 먼저 디스크에 쓰고(트랜잭션 밖), documents 삽입과 enqueue를 한 트랜잭션에서 커밋한다. 커밋이 실패하면 파일을 지운다. `tests/test_upload.py`가 이 동작을 고정한다. S3로 바꿀 때 `app/storage.py`만 교체하면 된다.
 - **AI 결과 저장 위치:** 테이블을 3개로 제한해서 `jobs.result`(JSONB)에 뒀다. 11/11에는 추출 결과를 별도 테이블로 분리하는 걸 검토한다.
 - **상태 조회:** `GET /claims/{id}`는 문서별 최신 job 하나를 `DISTINCT ON`으로 가져온다. 큐 상태를 읽는 조회라 `JobQueue` 인터페이스 밖에 뒀다. 권한(본인 신청만)은 아직 없으니, 11/11에 조회 계층 한 곳에서 신청자 조건을 거는 의존성을 붙인다.

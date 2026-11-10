@@ -29,6 +29,18 @@
 
 [연동 협의 항목](docs/INTEGRATION.md)
 
+## 로컬 실행 (시험 구현 단계)
+
+요구사항: Docker, **Docker Compose 2.24.0 이상** (`docker compose version`으로 확인. `env_file`의 `required: false`를 씁니다)
+
+```bash
+docker compose up
+```
+
+- `.env` 없이도 실행됩니다. compose에 로컬 컨테이너 DB 전용 기본값이 있고, 바꾸려면 `.env.example`을 `.env`로 복사해 고칩니다.
+- 포트는 `127.0.0.1`에만 열립니다. API `http://localhost:8000/docs`, DB `localhost:15432`.
+- DB 호스트 포트가 5432가 아니라 15432인 이유: 로컬에 설치한 Postgres가 5432를 쓰면 충돌하기 때문입니다. 바꾸려면 `.env`의 `DB_PORT`를 고칩니다. 컨테이너끼리는 `db:5432`로 접속합니다.
+
 ## 협업
 
 - `main`은 함께 실행 가능한 상태로 유지하고 `feat/...`, `fix/...`, `docs/...` 브랜치에서 작업한 뒤 PR을 만듭니다.

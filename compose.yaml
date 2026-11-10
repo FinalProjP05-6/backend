@@ -1,9 +1,17 @@
 services:
   db:
     image: pgvector/pgvector:pg17
-    env_file: .env
+    environment:
+      # Local container DB only, never used for RDS. Override in .env.
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    env_file:
+      - path: .env
+        required: false  # Docker Compose 2.24.0+
     ports:
-      - "${DB_HOST_PORT:-5433}:5432"
+      # Loopback only: the default password below must not be reachable from the LAN.
+      - "127.0.0.1:${DB_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,14 +22,16 @@ services:
 
   api:
     build: .
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false  # Docker Compose 2.24.0+
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       UPLOAD_DIR: /data/uploads
     # Spike only: migrate on start. On EKS this becomes a separate Job.
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./data:/data
     depends_on:
@@ -35,9 +45,11 @@ services:
 
   worker:
     build: .
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false  # Docker Compose 2.24.0+
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       UPLOAD_DIR: /data/uploads
     command: python -m app.worker.main
     volumes:
