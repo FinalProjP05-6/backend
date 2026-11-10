@@ -7,11 +7,15 @@ SKALA 4기 판교 5반 6조 Final Project. 이 레포는 BE(API + 워커)다. BE
 
 ## 구성
 ```
-FE (P5) ──HTTP──▶ BE API (이 레포, FastAPI) ──▶ PostgreSQL (RDS, pgvector) / S3(원본 파일)
-                        │
-                        └─ jobs 테이블 ◀── worker (이 레포, 별도 프로세스)
-                                              └─HTTP─▶ AI 서비스 (document-ai 레포, Python)
+FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS, pgvector: jobs 포함) / S3(원본 파일)
+                                                   ▲
+                       ┌───────────────────────────┴───────────────────────────┐
+                extract-worker (kind=extract)                      review-worker (kind=review)
+                └─ document-ai import (OCR·추출)                   └─ Rule Engine + decision-ai import ─▶ Jev API
 ```
+- api, extract-worker, review-worker는 이 레포의 별도 프로세스(컨테이너)다. 워커는 jobs 테이블에서 자기 종류(kind)의 작업만 가져간다. 추출이 성공하면 같은 트랜잭션에서 review 작업을 등록한다.
+- AI 레포 두 개(document-ai, decision-ai)는 HTTP 서버가 없는 Python 라이브러리다. 워커가 import해서 함수로 호출한다. 호출 지점은 `Extractor`, `DecisionClient` 인터페이스 뒤에 둬서 나중에 HTTP 클라이언트로 바꿀 수 있게 한다. 워커가 import하므로 BE와 같은 Python 버전에서 돌아야 한다.
+- AI 결과 계약은 document-ai 레포의 `docs/contract.md`(현재 `document-result-v0-draft`)를 따른다. BE가 따로 형식을 정하지 않는다.
 - Rule Engine(YAML 로더, 검사 블록, 금액 산정)은 P3 담당이고, BE 내부 모듈로 들어올 수 있다.
 - 사용자 역할: 신청자(직원), HR 검수 담당자, 규정 관리자, 시스템 운영자.
 
@@ -47,8 +51,13 @@ FE (P5) ──HTTP──▶ BE API (이 레포, FastAPI) ──▶ PostgreSQL (R
 ## 보안 (반드시)
 - API 키는 하드코딩하지 않고 `.env`에만 둔다. `.env`는 `.gitignore`에 넣고 `.env.example`만 커밋한다.
 - 키 값을 출력, 로그, 커밋, 이슈, PR 어디에도 남기지 않는다. 외부(GitHub, Notion 등)에 올리면 즉시 폐기 대상이다.
-- Jev 키는 AI 서비스 Secret에만 둔다. BE와 CI는 Jev를 직접 부르지 않고, CI는 목(mock)을 쓴다.
+- Jev 키는 review-worker 컨테이너에만 넣는다. api와 extract-worker에는 넣지 않는다. CI는 목업을 쓴다.
 - 로그에 개인정보(이름, 생년월일, 계좌 등)를 그대로 남기지 않는다.
+
+## 관련 레포 (FinalProjP05-6)
+- frontend: FE (P5)
+- document-ai: 문서 추출 라이브러리. 결과 계약은 `docs/contract.md`
+- decision-ai: Jev 판단 라이브러리
 
 ## Git
 - 제목 형식: `유형: 내용` (feat, fix, chore, docs, refactor, test). 머지는 squash만 쓴다.
