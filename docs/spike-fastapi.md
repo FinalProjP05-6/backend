@@ -209,7 +209,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 - **(1번)** Alembic은 TypeORM migration처럼 직접 쓰는 방식이다. autogenerate도 있지만 DB가 떠 있어야 해서 첫 리비전은 손으로 썼다.
 - **(2번)** 응답 모델(Pydantic)을 선언하면 OpenAPI 문서가 바로 생긴다. Nest는 `@ApiProperty`를 DTO마다 붙여야 하는데 그 작업이 없다. `model_validate(obj, from_attributes=True)`가 ORM 객체를 DTO로 옮기는 부분이고, Nest의 `class-transformer` `plainToInstance`에 해당한다.
 - **(3번)** 큐 SQL은 `text()`로 원문 그대로 썼다. TypeORM의 `query()`와 같다. `FOR UPDATE SKIP LOCKED`와 CTE + `UPDATE … RETURNING`이 그대로 들어가서 ORM 추상화와 싸울 일이 없었다. TypeORM QueryBuilder의 `setLock('pessimistic_write')` + `setOnLocked('skip_locked')`보다 읽기 쉽다.
-- **(3번)** 워커는 FastAPI와 무관한 일반 Python 프로세스다(`python -m app.worker.main`). Nest라면 `createApplicationContext`로 DI 컨테이너만 띄우는 부분인데, 여기서는 모듈을 그냥 import하면 된다. 대신 DI가 없어서 의존성(queue, ai)을 함수 인자로 직접 넘긴다.
+- **(3번)** 워커는 FastAPI와 무관한 일반 Python 프로세스다(`python -m app.worker.main`, 후속 2에서 `python -m app.worker.extract`로 바뀜). Nest라면 `createApplicationContext`로 DI 컨테이너만 띄우는 부분인데, 여기서는 모듈을 그냥 import하면 된다. 대신 DI가 없어서 의존성(queue, ai)을 함수 인자로 직접 넘긴다.
 
 ## 다음 작업(11/11 공통 DB·신청 API)으로 이어 쓸 부분
 - **실행 요구사항:** Docker Compose 2.24.0 이상(`env_file`의 `required: false`). `docker compose version`으로 확인한다.
@@ -224,6 +224,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 - **Python 버전:** 3.11로 통일했다(수정 4). document-ai를 backend 의존성에 넣을 때 `pyyaml==6.0.2`로 내려간다.
 - **extract-worker는 `platform: linux/amd64`로 고정했다.** paddlepaddle 3.3.1에 Linux arm64(aarch64) wheel이 없어서(Python 버전과 무관), arm64 이미지에는 OCR 의존성을 설치할 수 없다. Apple Silicon Mac에서는 amd64 에뮬레이션으로 돌아서 빌드·실행이 느리다. api는 OCR 의존성이 없어서 고정하지 않았다(호스트 아키텍처 그대로).
 - **EKS 노드 아키텍처를 11/16(네임스페이스 수령일)에 확인한다.** Graviton(arm64) 노드라면 extract-worker를 x86_64 노드 그룹에 배치하거나(nodeSelector `kubernetes.io/arch: amd64`), paddle을 소스 빌드해야 한다.
+- **`running` 상태 조회용 인덱스(CodeRabbit nitpick, 보류):** claim마다 `_REAP_EXHAUSTED`와 `_CLAIM_EXPIRED`가 `status = 'running'`을 조회한다. jobs 행을 지우지 않아서 행이 늘면 전체 스캔이 된다. 회차당 약 120건에서는 영향이 작아 부하 측정 때 `ix_jobs_running_kind (kind, lease_expires_at) WHERE status = 'running'`을 새 revision으로 추가한다. 완료 작업 보관·정리 정책도 그때 정한다.
 - **review 작업 단위:** jobs가 `document_id`를 필수로 가져서 review도 문서 단위로 등록했다. 신청 하나에 문서가 여러 개이면 review는 신청 단위가 맞을 수 있으니, 11/11 공통 DB에서 jobs에 `claim_id`를 넣을지 정한다.
 - **작업 SQL은 `app/jobs/postgres.py` 한 곳에만 있다.** 업무 코드(업로드 API, 워커 runner)는 `JobQueue` 메서드만 부른다.
 - **api 시작 시 마이그레이션(`alembic upgrade head`)은 시험 구현 한정이다.** api를 여러 개 띄우면 마이그레이션이 겹칠 수 있다. EKS에서는 마이그레이션을 Kubernetes Job으로 분리한다.
