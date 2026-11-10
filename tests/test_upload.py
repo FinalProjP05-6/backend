@@ -96,6 +96,17 @@ def test_unexpected_pdf_parse_errors_are_invalid_document(client, monkeypatch, t
     assert not any(p.is_file() for p in tmp_upload_dir.rglob("*"))
 
 
+def test_os_error_while_reading_pdf_is_server_error(client, monkeypatch, tmp_upload_dir):
+    def unreadable(path):
+        raise OSError("I/O error")
+
+    monkeypatch.setattr(upload_rules, "PdfReader", unreadable)
+    client_raise = client.__class__(app, raise_server_exceptions=False)
+    r = _post(client_raise, _new_claim(client), make_pdf())
+    assert r.status_code == 500
+    assert not any(p.is_file() for p in tmp_upload_dir.rglob("*"))
+
+
 def test_unexpected_check_error_still_removes_file(client, monkeypatch, tmp_upload_dir):
     def boom(path):
         raise RuntimeError("disk gone")

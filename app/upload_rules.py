@@ -39,6 +39,8 @@ def check_document(path: Path) -> int:
         reader = PdfReader(path)
         encrypted = reader.is_encrypted
         pages = 0 if encrypted else len(reader.pages)
+    except OSError:
+        raise  # reading our own saved file failed: a system error, not the user's file
     except Exception:
         # Malformed input can raise more than PdfReadError (LimitReachedError, KeyError,
         # RecursionError, ...). Any parse failure is a bad upload, not a server error.
