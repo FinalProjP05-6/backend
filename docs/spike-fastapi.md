@@ -123,6 +123,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 | 4. Python 3.11 통일 + decision-ai dry-run | 15:17 | 15:18 | 완료 |
 | 5. extract-worker `platform: linux/amd64` | 15:18 | 15:18 | 완료 |
 | 6. 새 clone에서 compose up 재확인 | 15:18 | 15:20 | 통과 (2차) |
+| 7. `pull_policy: build` 추가 | 15:23 | 15:24 | 완료 |
 
 ### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
 - claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
@@ -173,10 +174,20 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
   - extract는 attempt 1에서 `succeeded`였다(claim 5.8ms, 처리 1.8초, 에뮬레이션 포함).
   - review는 `queued`(attempt 0)였고, 신청 `status`는 `analyzing`이었다.
   - DB에서 `jobs.run_id`, 결과의 `extraction_run_id`, `lease_token`을 확인했다. `run_id`와 `extraction_run_id`는 같고(`7ecb91dd…`), `lease_token`은 다르다(`71af6188…`).
-- **1차 실패는 팀원에게도 생기는 문제다.** 브랜치를 pull한 뒤 `docker compose up`만 하면 이전에 만든 이미지로 뜬다. 대응 후보(아직 반영 안 함):
-  - (a) api·extract-worker에 `pull_policy: build`를 넣어 `up`할 때마다 빌드하게 한다. 레이어 캐시가 있어서 코드만 바뀌면 빠르다.
-  - (b) README에 "코드를 받은 뒤에는 `docker compose up --build`"라고 적는다.
-  - 권장은 (a)다. 통과 기준이 "`docker compose up` 한 번"이라 명령을 늘리지 않는 쪽이 맞다.
+- 1차 실패의 원인과 수정은 아래 "새 환경 재현으로 찾은 문제"에 정리했다.
+
+## 새 환경 재현으로 찾은 문제
+새로 clone한 레포에서 `docker compose up` 한 번으로 띄워 보는 재현에서 찾은 문제다. 개발 중인 레포에서는 이미 만들어 둔 파일·이미지·포트 설정 때문에 드러나지 않았다.
+
+| 발견 | 증상 | 원인 | 수정 |
+|---|---|---|---|
+| 4번 1차 (12:03) | `.env not found`로 컨테이너가 하나도 안 뜸 | `env_file: .env`가 필수이고 변수 기본값이 없었다 | `env_file` `required: false`(Compose 2.24.0+), 로컬 전용 기본값, 포트 127.0.0.1 바인딩 |
+| 4번 2차 준비 | db 포트 바인딩 충돌 가능 | 로컬 Postgres가 5432를 쓰고 있었다 | DB 호스트 포트 기본값 15432 |
+| PR 전 수정 6번 1차 (15:19) | 마이그레이션이 0001까지만 돌고 extract-worker가 `column j.run_id does not exist`로 반복 실패 | `docker compose up`은 같은 이름의 이미지가 있으면 다시 빌드하지 않는다. 남아 있던 옛 api 이미지(옛 마이그레이션)와 새로 빌드된 extract-worker(새 코드)가 섞였다 | api·extract-worker에 `pull_policy: build`를 넣었다(아래) |
+
+- **옛 이미지 문제는 팀원에게도 그대로 생긴다.** 브랜치를 pull한 뒤 `docker compose up`만 하면 이전에 만든 이미지로 뜬다. api와 워커의 코드 버전이 다르면 마이그레이션과 코드가 어긋난다.
+- **수정: api·extract-worker에 `pull_policy: build`.** `up`할 때마다 빌드한다. 레이어 캐시가 있어서 코드만 바뀌면 빠르다(의존성 레이어 재사용).
+  - 버린 대안: README에 "코드를 받은 뒤에는 `docker compose up --build`"라고 적기. 통과 기준이 "`docker compose up` 한 번"이라 명령을 늘리지 않는 쪽을 골랐다.
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.

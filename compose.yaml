@@ -22,6 +22,8 @@ services:
 
   api:
     build: .
+    # Rebuild on every `up` (layer cache keeps it fast) so a pulled branch never runs a stale image.
+    pull_policy: build
     env_file:
       - path: .env
         required: false  # Docker Compose 2.24.0+
@@ -45,6 +47,7 @@ services:
 
   extract-worker:
     build: .
+    pull_policy: build
     # paddlepaddle has no Linux arm64 wheel; Apple Silicon runs this under amd64 emulation.
     platform: linux/amd64
     env_file:
