@@ -121,7 +121,8 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 | 2. 신청 단위 status + detail | 15:16 | 15:17 | 완료 (FE 공유 필요) |
 | 3. 상태 조회 기록 수정 | 15:17 | 15:17 | 완료 |
 | 4. Python 3.11 통일 + decision-ai dry-run | 15:17 | 15:18 | 완료 |
-| 5. extract-worker `platform: linux/amd64` | 15:18 | 15:19 | 완료 |
+| 5. extract-worker `platform: linux/amd64` | 15:18 | 15:18 | 완료 |
+| 6. 새 clone에서 compose up 재확인 | 15:18 | 15:20 | 통과 (2차) |
 
 ### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
 - claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
@@ -162,6 +163,20 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
   - 주의할 점:
     - decision-ai `requirements.txt`는 모든 패키지를 `==`로 고정한다. backend가 pydantic 등을 올리면 충돌한다. 라이브러리로 import할 거라면 decision-ai 쪽은 범위 지정(`>=`)이 맞다.
     - decision-ai에는 `pyproject.toml`과 실행 코드가 아직 없어서 pip으로 설치할 수 있는 패키지가 아니다. review-worker가 import하려면 document-ai처럼 패키지 구조가 필요하다. AI 팀에 요청할 항목이다.
+
+### 수정 6. 새 clone에서 `docker compose up` 한 번으로 재확인
+- **1차(15:19) 실패.** 오전 4번 재현 때 만든 `backend-fresh-api` 이미지가 남아 있었고, `docker compose up`이 그 옛 이미지를 다시 빌드하지 않고 썼다. 그래서 마이그레이션이 0001까지만 돌았다. 새로 빌드된 extract-worker는 `column j.run_id does not exist`로 반복 실패했다.
+- **2차(15:19~15:20) 통과.** 이미지를 지운 진짜 새 노트북 조건(`.env`, `data/`, `.venv`, 이미지, 볼륨 없음)에서 Homebrew Postgres를 켠 채 `docker compose up`을 한 번 실행했다.
+  - 마이그레이션은 0001 → 0002 → 0003 순서로 돌았다.
+  - 이미지 아키텍처는 api가 arm64, extract-worker가 amd64(에뮬레이션)다. extract-worker 빌드를 포함해 기동까지 약 17초 걸렸다.
+  - 업로드는 202였고, 직후 `status: analyzing`이었다.
+  - extract는 attempt 1에서 `succeeded`였다(claim 5.8ms, 처리 1.8초, 에뮬레이션 포함).
+  - review는 `queued`(attempt 0)였고, 신청 `status`는 `analyzing`이었다.
+  - DB에서 `jobs.run_id`, 결과의 `extraction_run_id`, `lease_token`을 확인했다. `run_id`와 `extraction_run_id`는 같고(`7ecb91dd…`), `lease_token`은 다르다(`71af6188…`).
+- **1차 실패는 팀원에게도 생기는 문제다.** 브랜치를 pull한 뒤 `docker compose up`만 하면 이전에 만든 이미지로 뜬다. 대응 후보(아직 반영 안 함):
+  - (a) api·extract-worker에 `pull_policy: build`를 넣어 `up`할 때마다 빌드하게 한다. 레이어 캐시가 있어서 코드만 바뀌면 빠르다.
+  - (b) README에 "코드를 받은 뒤에는 `docker compose up --build`"라고 적는다.
+  - 권장은 (a)다. 통과 기준이 "`docker compose up` 한 번"이라 명령을 늘리지 않는 쪽이 맞다.
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
