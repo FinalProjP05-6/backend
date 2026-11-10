@@ -16,3 +16,6 @@ build/
 # Local work files
 .tmp/
 CLAUDE.local.md
+
+# Uploaded files (local volume)
+data/
