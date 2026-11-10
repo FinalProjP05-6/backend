@@ -15,3 +15,4 @@ build/
 .DS_Store
 # Local work files
 .tmp/
+CLAUDE.local.md
