@@ -6,7 +6,6 @@ Error codes mirror document-ai ExtractionError codes so FE sees one vocabulary.
 from pathlib import Path
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 
 from app.config import settings
 
@@ -38,11 +37,14 @@ def check_document(path: Path) -> int:
         return 1
     try:
         reader = PdfReader(path)
-        if reader.is_encrypted:
-            raise UploadRejected("ENCRYPTED_DOCUMENT", "암호화된 문서는 지원하지 않습니다.", 422)
-        pages = len(reader.pages)
-    except PdfReadError:
-        raise UploadRejected("INVALID_DOCUMENT", "손상되었거나 해석할 수 없는 파일입니다.", 422)
+        encrypted = reader.is_encrypted
+        pages = 0 if encrypted else len(reader.pages)
+    except Exception:
+        # Malformed input can raise more than PdfReadError (LimitReachedError, KeyError,
+        # RecursionError, ...). Any parse failure is a bad upload, not a server error.
+        raise UploadRejected("INVALID_DOCUMENT", "손상되었거나 해석할 수 없는 파일입니다.", 422) from None
+    if encrypted:
+        raise UploadRejected("ENCRYPTED_DOCUMENT", "암호화된 문서는 지원하지 않습니다.", 422)
     if not 1 <= pages <= settings.max_upload_pages:
         raise UploadRejected(
             "PAGE_LIMIT_EXCEEDED", f"1~{settings.max_upload_pages}페이지 문서만 받습니다.", 422

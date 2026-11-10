@@ -1,5 +1,9 @@
 import pytest
+from pypdf.errors import LimitReachedError
 from sqlalchemy import func, select
+
+from app import upload_rules
+from app.api import documents as documents_api
 
 from app.config import settings
 from app.db import SessionLocal
@@ -77,4 +81,27 @@ def test_enqueue_failure_rolls_back_document_and_file(client, tmp_upload_dir):
     with SessionLocal() as s:
         after = s.scalar(select(func.count()).select_from(Document))
     assert after == before
+    assert not any(p.is_file() for p in tmp_upload_dir.rglob("*"))
+
+
+@pytest.mark.parametrize("exc", [LimitReachedError("too deep"), KeyError("/Root"), RecursionError()])
+def test_unexpected_pdf_parse_errors_are_invalid_document(client, monkeypatch, tmp_upload_dir, exc):
+    def broken_reader(path):
+        raise exc
+
+    monkeypatch.setattr(upload_rules, "PdfReader", broken_reader)
+    r = _post(client, _new_claim(client), make_pdf())
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "INVALID_DOCUMENT"
+    assert not any(p.is_file() for p in tmp_upload_dir.rglob("*"))
+
+
+def test_unexpected_check_error_still_removes_file(client, monkeypatch, tmp_upload_dir):
+    def boom(path):
+        raise RuntimeError("disk gone")
+
+    monkeypatch.setattr(documents_api, "check_document", boom)
+    client_raise = client.__class__(app, raise_server_exceptions=False)
+    r = _post(client_raise, _new_claim(client), make_pdf())
+    assert r.status_code == 500
     assert not any(p.is_file() for p in tmp_upload_dir.rglob("*"))

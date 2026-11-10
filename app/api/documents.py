@@ -44,7 +44,10 @@ def upload_document(
         check_document(settings.upload_dir / rel)
     except UploadRejected as e:
         storage.delete(rel)
-        raise HTTPException(e.http_status, {"code": e.code, "message": str(e)})
+        raise HTTPException(e.http_status, {"code": e.code, "message": str(e)}) from None
+    except BaseException:
+        storage.delete(rel)
+        raise
 
     try:
         doc = Document(
