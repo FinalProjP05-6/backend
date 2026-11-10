@@ -87,7 +87,7 @@
 - 메모리 구현도 업로드 트랜잭션을 따른다. `enqueue`가 세션의 `after_commit`/`after_rollback` 이벤트에 걸려서, DB 커밋이 실패하면 작업도 사라진다(아웃박스와 같은 동작).
 - 한계:
   - SKIP LOCKED(다른 트랜잭션이 잠근 행 건너뛰기)는 메모리 구현에 대응 개념이 없다. 그래서 `tests/test_pg_queue.py`에만 남겼다.
-  - 상태 조회 API는 jobs 테이블을 직접 읽어서, 메모리 큐로 바꾸면 작업 상태가 보이지 않는다(2번 결정대로 인터페이스 밖).
+  - 작업 상태의 원본은 DB(jobs 테이블)라서 상태 조회는 DB를 직접 읽는다(의도된 설계). `JobQueue`는 작업을 넘겨주고 받는 통로이지 상태의 원본이 아니다. 메모리 구현은 큐 동작을 검증하는 테스트용이라 상태 조회 대상이 아니다.
   - 운영에서 큐 구현을 설정으로 바꾸는 기능은 만들지 않았다(하지 않을 것 목록).
 
 ### 후속 5. Python 버전 확인 (설치 없이 dry-run)
@@ -119,6 +119,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 |---|---|---|---|
 | 1. extraction_run_id를 run_id로 분리 | 15:15 | 15:16 | 완료 |
 | 2. 신청 단위 status + detail | 15:16 | 15:17 | 완료 (FE 공유 필요) |
+| 3. 상태 조회 기록 수정 | 15:17 | 15:17 | 완료 |
 
 ### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
 - claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
@@ -167,7 +168,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 - **실행 요구사항:** Docker Compose 2.24.0 이상(`env_file`의 `required: false`). `docker compose version`으로 확인한다.
 - **업로드 흐름:** 파일을 먼저 디스크에 쓰고(트랜잭션 밖), documents 삽입과 enqueue를 한 트랜잭션에서 커밋한다. 커밋이 실패하면 파일을 지운다. `tests/test_upload.py`가 이 동작을 고정한다. S3로 바꿀 때 `app/storage.py`만 교체하면 된다.
 - **AI 결과 저장 위치:** 테이블을 3개로 제한해서 `jobs.result`(JSONB)에 뒀다. 11/11에는 추출 결과를 별도 테이블로 분리하는 걸 검토한다.
-- **상태 조회:** `GET /claims/{id}`는 문서별 최신 job 하나를 `DISTINCT ON`으로 가져온다. 큐 상태를 읽는 조회라 `JobQueue` 인터페이스 밖에 뒀다. 권한(본인 신청만)은 아직 없으니, 11/11에 조회 계층 한 곳에서 신청자 조건을 거는 의존성을 붙인다.
+- **상태 조회:** `GET /claims/{id}`는 문서·종류별 최신 job을 `DISTINCT ON`으로 가져와 신청 단위 `status`를 계산한다. 작업 상태의 원본은 DB라서 상태 조회는 DB를 직접 읽는다(의도된 설계). `JobQueue`는 enqueue/claim/complete/fail만 맡는다. 나중에 브로커를 "알림 전달"용으로 붙여도 상태 조회는 그대로 DB를 읽는다. 권한(본인 신청만)은 아직 없으니, 11/11에 조회 계층 한 곳에서 신청자 조건을 거는 의존성을 붙인다.
 - **작업 상태:** `failed`는 재시도해도 소용없는 오류(파일 없음, 입력 해시 불일치)이고, `dead`는 재시도를 다 쓴 경우다. AI 오류 형식의 `retryable`과 맞추려는 구분이다.
 - **아직 안 한 것 (3번 범위 밖)**
   - `input_sha256` 재사용: 같은 입력이 이미 `succeeded`면 AI를 다시 부르지 않는 것.
