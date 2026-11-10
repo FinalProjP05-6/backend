@@ -108,3 +108,15 @@ def test_extract_worker_ignores_review_jobs(client, upload):
     queue = PostgresJobQueue()
     assert run_once(queue, mock) is True       # extract job -> review queued
     assert run_once(queue, mock) is False      # review job is not ours
+
+
+def test_extraction_run_id_is_run_id_not_lease_token(upload):
+    from app.db import SessionLocal
+    from app.models import Job
+
+    up = upload()
+    run_once(PostgresJobQueue(), mock)
+    with SessionLocal() as s:
+        job = s.get(Job, up["job_id"])
+    assert job.result["extraction_run_id"] == str(job.run_id)
+    assert job.lease_token is None or job.result["extraction_run_id"] != str(job.lease_token)

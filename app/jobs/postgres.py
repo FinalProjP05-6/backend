@@ -12,13 +12,14 @@ from app.jobs.base import ClaimedJob, NewJob
 from app.models import Job
 
 _RETURNING = """
-RETURNING j.id, j.kind, j.document_id, j.input_sha256, j.lease_token, j.attempt_count, j.max_attempts
+RETURNING j.id, j.kind, j.document_id, j.input_sha256, j.lease_token, j.run_id, j.attempt_count, j.max_attempts
 """
 
 _TAKE = """
 UPDATE jobs AS j
 SET status = 'running',
     lease_token = :token,
+    run_id = :run_id,
     lease_expires_at = now() + :lease_seconds * interval '1 second',
     attempt_count = j.attempt_count + 1,
     updated_at = now()
@@ -92,7 +93,7 @@ class PostgresJobQueue:
         return job.id
 
     def claim(self, *, kind: str, lease_seconds: int) -> ClaimedJob | None:
-        params = {"kind": kind, "token": uuid.uuid4(), "lease_seconds": lease_seconds}
+        params = {"kind": kind, "token": uuid.uuid4(), "run_id": uuid.uuid4(), "lease_seconds": lease_seconds}
         with self._sessions() as session, session.begin():
             session.execute(_REAP_EXHAUSTED, {"kind": kind})
             row = session.execute(_CLAIM_QUEUED, params).first()

@@ -92,6 +92,7 @@ def test_expired_lease_is_reclaimed(h):
     h.expire_lease(old.id)
     new = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
     assert (new.id, new.attempt_count) == (old.id, 2)
+    assert new.run_id != old.run_id and new.run_id != new.lease_token
     assert h.queue.complete(old.id, old.lease_token, {}) is False
     assert h.queue.complete(new.id, new.lease_token, {}) is True
 

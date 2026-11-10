@@ -12,7 +12,10 @@ class ClaimedJob:
     kind: str
     document_id: int
     input_sha256: str
+    # Concurrency control only: proves this worker still owns the job.
     lease_token: uuid.UUID
+    # Identity of this attempt (logs, extraction_run_id). New on every claim, kept after it ends.
+    run_id: uuid.UUID
     attempt_count: int
     max_attempts: int
 

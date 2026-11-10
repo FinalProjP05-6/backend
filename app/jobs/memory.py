@@ -33,6 +33,7 @@ class MemoryJob:
     max_attempts: int = 3
     next_retry_at: datetime = field(default_factory=_utcnow)
     lease_token: uuid.UUID | None = None
+    run_id: uuid.UUID | None = None
     lease_expires_at: datetime | None = None
     last_error: str | None = None
     result: dict[str, Any] | None = None
@@ -90,10 +91,11 @@ class MemoryJobQueue:
                 return None
             job.status = "running"
             job.lease_token = uuid.uuid4()
+            job.run_id = uuid.uuid4()
             job.lease_expires_at = now + timedelta(seconds=lease_seconds)
             job.attempt_count += 1
             return ClaimedJob(job.id, job.kind, job.document_id, job.input_sha256,
-                              job.lease_token, job.attempt_count, job.max_attempts)
+                              job.lease_token, job.run_id, job.attempt_count, job.max_attempts)
 
     def _owned(self, job_id: int, lease_token: uuid.UUID) -> MemoryJob | None:
         job = self.jobs.get(job_id)

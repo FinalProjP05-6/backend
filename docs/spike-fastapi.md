@@ -47,7 +47,7 @@
 - **READ/BLANK 목업은 잘못된 가정이었고 실제 계약으로 교체했다.** 기준은 document-ai 레포의 `docs/contract.md`(`document-result-v0-draft`)다. 오전 목업은 INTEGRATION.md에 계약이 없어서 만든 임시 형식이었고, `read_status`(READ/BLANK/UNREADABLE/MISSING)는 실제 계약에 없다.
 - 바뀐 형식:
   - `schema_version`은 `"document-result-v0-draft"`다.
-  - `document_id`와 `extraction_run_id`는 BE가 발급하는 문자열이다. `document_id`는 documents.id를, `extraction_run_id`는 그 시도의 `lease_token`을 쓴다.
+  - `document_id`와 `extraction_run_id`는 BE가 발급하는 문자열이다. `document_id`는 documents.id를, `extraction_run_id`는 claim할 때 발급하는 `run_id`(UUID, `jobs.run_id`에 저장)를 쓴다. (PR 전 수정 1에서 lease_token → run_id로 바꿈)
   - `document_type`은 `education_tax_certificate` 또는 `unknown`이다.
   - `fields`는 필드 ID를 키로 하는 객체다(`school_name` 등 13개, document-ai `schemas/education_tax_certificate.yaml` 기준). 각 필드는 `raw_value`, `normalized_value`, `value_type`, `unit`, `status`, `method`, `evidence_refs`, `reason`을 가진다.
   - 필드 `status`는 `extracted` / `not_found` / `needs_review` / `conflict` 중 하나다.
@@ -113,6 +113,16 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 - 확인하지 않은 것:
   - document-ai 테스트를 3.12에서 실제로 돌리는 것(설치 금지).
   - decision-ai의 의존성. 이번 지시 범위가 document-ai였다.
+
+## PR 전 수정 (11/10 오후)
+| 수정 | 시작 | 끝 | 결과 |
+|---|---|---|---|
+| 1. extraction_run_id를 run_id로 분리 | 15:15 | 15:16 | 완료 |
+
+### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
+- claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
+- `lease_token`은 "이 워커가 아직 작업을 가지고 있다"는 증명으로만 쓴다. 실패하거나 lease를 잃으면 지워진다. `run_id`는 그 시도가 끝나도 남아서, 결과 JSON의 `extraction_run_id`로 어느 시도의 결과인지 DB에서 거꾸로 찾을 수 있다.
+- 두 값을 섞어 쓰면 생기는 문제: 실행 ID가 로그·결과·AI 쪽에 퍼지는데, 그 값이 곧 소유권 증명이라 그 값만 알면 complete/fail을 흉내 낼 수 있다. 또 lease 연장(heartbeat)으로 토큰을 바꾸는 설계가 실행 ID까지 바꿔 버린다.
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.

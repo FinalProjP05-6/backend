@@ -58,7 +58,7 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
     try:
         path = _input_path(job, session_factory)
         result = extractor.extract(
-            path, document_id=str(job.document_id), extraction_run_id=str(job.lease_token)
+            path, document_id=str(job.document_id), extraction_run_id=str(job.run_id)
         )
         if result.get("schema_version") != SCHEMA_VERSION or result.get("extraction_status") != "completed":
             raise PermanentError(
@@ -78,8 +78,8 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
     process_ms = (time.perf_counter() - t1) * 1000
 
     log.info(
-        "job id=%s kind=%s attempt=%s/%s outcome=%s claim_ms=%.1f process_ms=%.0f",
-        job.id, job.kind, job.attempt_count, job.max_attempts,
+        "job id=%s kind=%s run_id=%s attempt=%s/%s outcome=%s claim_ms=%.1f process_ms=%.0f",
+        job.id, job.kind, job.run_id, job.attempt_count, job.max_attempts,
         outcome or "lease_lost", claim_ms, process_ms,
     )
     return True
