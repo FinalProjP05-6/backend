@@ -40,6 +40,8 @@
 | 후속 1. 목업을 실제 계약 형식으로 교체 | 15:03 | 15:06 | 3분 | medium | 완료 |
 | 후속 2. 작업 종류별 워커(A′) | 15:06 | 15:08 | 2분 | medium | 완료 |
 | 후속 3. 메모리 JobQueue 교체 테스트 | 15:08 | 15:10 | 2분 (예산 30분) | medium | 통과 |
+| 후속 4. CLAUDE.md 갱신 | 15:10 | 15:10 | 1분 미만 | medium | 완료 |
+| 후속 5. Python 버전 확인 (dry-run) | 15:10 | 15:11 | 1분 | medium | 확인 완료, 결정은 형민 |
 
 ### 후속 1. 목업을 실제 계약 형식으로 교체
 - **READ/BLANK 목업은 잘못된 가정이었고 실제 계약으로 교체했다.** 기준은 document-ai 레포의 `docs/contract.md`(`document-result-v0-draft`)다. 오전 목업은 INTEGRATION.md에 계약이 없어서 만든 임시 형식이었고, `read_status`(READ/BLANK/UNREADABLE/MISSING)는 실제 계약에 없다.
@@ -88,6 +90,30 @@
   - 상태 조회 API는 jobs 테이블을 직접 읽어서, 메모리 큐로 바꾸면 작업 상태가 보이지 않는다(2번 결정대로 인터페이스 밖).
   - 운영에서 큐 구현을 설정으로 바꾸는 기능은 만들지 않았다(하지 않을 것 목록).
 
+### 후속 5. Python 버전 확인 (설치 없이 dry-run)
+backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import하려면 같은 인터프리터에서 돌아야 해서, document-ai를 OCR extra 포함으로 해석해 봤다. 도구는 `uv pip compile --extra ocr --python-version … --python-platform …`(해석만, 설치 없음)이다.
+
+| 조건 | Python 3.12 | Python 3.11 |
+|---|---|---|
+| document-ai[ocr], Linux x86_64 | 해석됨 (64개, 모두 wheel) | 해석됨 (64개, 모두 wheel) |
+| document-ai[ocr], macOS arm64 | 해석됨 | 해석됨 |
+| document-ai[ocr], **Linux aarch64** | **실패** | **실패** |
+| backend 현재 lock + document-ai[ocr] | 실패 (`pyyaml` 6.0.3 vs 6.0.2) | (같은 원인) |
+| backend 직접 의존성 + document-ai[ocr] | 해석됨 (84개) | 해석됨 (84개) |
+
+- **wheel 유무 (PyPI):**
+  - paddlepaddle 3.3.1은 cp39~cp313 wheel이 있다. 플랫폼은 `manylinux1_x86_64`, `macosx_11_0_arm64`, `win_amd64` 세 가지다. **cp312 wheel이 있다.**
+  - paddleocr 3.3.2는 `py3-none-any`(순수 Python, `requires_python >=3.8`)라 버전과 무관하다.
+- **3.12 자체는 막히지 않는다.** 3.11과 3.12의 해석 결과는 같다.
+- **Linux aarch64 wheel이 없다(Python 버전과 무관).** 영향은 두 가지다.
+  - Apple Silicon Mac에서 `docker compose`로 extract-worker 이미지를 만들면 paddlepaddle을 설치할 수 없다. 그 노트북에서는 `platform: linux/amd64`(에뮬레이션이라 느림)를 쓰거나, 로컬에서는 목업으로 돌려야 한다.
+  - EKS 노드가 Graviton(arm64)이면 같은 문제가 생기니 노드 아키텍처를 확인해야 한다.
+- **pyyaml 고정 충돌:** paddlex 3.3.x가 `pyyaml==6.0.2`로 정확히 고정한다. backend lock의 6.0.3은 `uvicorn[standard]`이 간접으로 끌어온 것이다. 그래서 document-ai를 의존성에 넣고 lock을 다시 만들면 6.0.2로 풀린다. backend lock에서 버전이 바뀌는 건 이것 하나다. 앞으로 pyyaml 6.0.3 이상을 요구하는 패키지가 들어오면 다시 충돌한다.
+- 해석된 주요 버전(3.12, x86_64): paddlepaddle 3.3.1, paddleocr 3.3.2, paddlex 3.3.13, numpy 2.5.4, pymupdf 1.28.2, pyyaml 6.0.2, fastapi 0.162.2, pydantic 2.14.3, sqlalchemy 2.1.8.
+- 확인하지 않은 것:
+  - document-ai 테스트를 3.12에서 실제로 돌리는 것(설치 금지).
+  - decision-ai의 의존성. 이번 지시 범위가 document-ai였다.
+
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.
 - **(1번) 로컬 Postgres와 5432 포트 충돌.** 호스트에 Homebrew Postgres가 5432를 쓰고 있어서, 테스트가 compose db 대신 그쪽에 붙어 `role "app" does not exist`가 났다. compose db의 호스트 포트를 `${DB_HOST_PORT:-5433}`으로 바꿨다. 팀원 노트북에서도 생길 수 있는 문제라 기본값을 5433으로 뒀다. (4번에서 기본값을 15432로 다시 바꿨다)
@@ -120,6 +146,7 @@
   - `input_sha256` 재사용: 같은 입력이 이미 `succeeded`면 AI를 다시 부르지 않는 것.
   - 대기 작업 수 지표: claim 시간(`claim_ms`)과 처리 시간(`process_ms`)은 로그에 남긴다. OCR과 Jev 처리 시간은 실제 AI를 붙일 때 나눈다.
 - **lease 시간은 설정값이다(`EXTRACT_LEASE_SECONDS`, 기본 300초).** 실제 OCR·Jev 최대 처리 시간보다 길게 잡아야 한다. 짧으면 아직 처리 중인 작업을 다른 워커가 다시 가져간다. 결과는 lease_token 확인으로 한 번만 반영되지만, 연산은 중복된다. 처리 시간 편차가 크면 heartbeat(처리 중 lease 연장)를 붙인다. review-worker를 만들 때 `REVIEW_LEASE_SECONDS`를 따로 둔다.
+- **Python 버전:** 3.11/3.12 통일은 형민이 정한다(후속 5 결과). 어느 쪽이든 extract-worker 이미지는 x86_64로 만들어야 한다(paddlepaddle에 Linux aarch64 wheel이 없음). document-ai를 backend 의존성에 넣을 때 `pyyaml==6.0.2`로 내려간다.
 - **review 작업 단위:** jobs가 `document_id`를 필수로 가져서 review도 문서 단위로 등록했다. 신청 하나에 문서가 여러 개이면 review는 신청 단위가 맞을 수 있으니, 11/11 공통 DB에서 jobs에 `claim_id`를 넣을지 정한다.
 - **작업 SQL은 `app/jobs/postgres.py` 한 곳에만 있다.** 업무 코드(업로드 API, 워커 runner)는 `JobQueue` 메서드만 부른다.
 - **api 시작 시 마이그레이션(`alembic upgrade head`)은 시험 구현 한정이다.** api를 여러 개 띄우면 마이그레이션이 겹칠 수 있다. EKS에서는 마이그레이션을 Kubernetes Job으로 분리한다.
