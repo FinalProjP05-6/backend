@@ -9,7 +9,7 @@ mock = MockExtractor(sleep=lambda _: None)
 
 
 def _jobs(client, claim_id):
-    return client.get(f"/claims/{claim_id}").json()["documents"][0]["jobs"]
+    return client.get(f"/claims/{claim_id}").json()["detail"]["documents"][0]["jobs"]
 
 
 def _job(client, claim_id):

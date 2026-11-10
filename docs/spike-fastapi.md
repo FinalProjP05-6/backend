@@ -118,11 +118,28 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 | 수정 | 시작 | 끝 | 결과 |
 |---|---|---|---|
 | 1. extraction_run_id를 run_id로 분리 | 15:15 | 15:16 | 완료 |
+| 2. 신청 단위 status + detail | 15:16 | 15:17 | 완료 (FE 공유 필요) |
 
 ### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
 - claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
 - `lease_token`은 "이 워커가 아직 작업을 가지고 있다"는 증명으로만 쓴다. 실패하거나 lease를 잃으면 지워진다. `run_id`는 그 시도가 끝나도 남아서, 결과 JSON의 `extraction_run_id`로 어느 시도의 결과인지 DB에서 거꾸로 찾을 수 있다.
 - 두 값을 섞어 쓰면 생기는 문제: 실행 ID가 로그·결과·AI 쪽에 퍼지는데, 그 값이 곧 소유권 증명이라 그 값만 알면 complete/fail을 흉내 낼 수 있다. 또 lease 연장(heartbeat)으로 토큰을 바꾸는 설계가 실행 ID까지 바꿔 버린다.
+
+### 수정 2. `GET /claims/{id}` 최상위에 신청 단위 `status`, 작업 정보는 `detail` 아래로 (FE 공유 필요)
+- 응답 형식:
+  ```json
+  {"id": 1, "status": "analyzing", "created_at": "...",
+   "detail": {"documents": [{"id": 1, "original_filename": "...", "size_bytes": 431, "created_at": "...",
+                             "jobs": {"extract": {...}, "review": {...}}}]}}
+  ```
+- `status`는 작업 상태에서 계산한다(`app/claim_status.py`, 순수 함수).
+  - 문서가 없으면 `submitted`다.
+  - 최신 작업 중 하나라도 `failed`/`dead`면 `failed`다.
+  - 모든 문서의 review가 `succeeded`면 `hr_review`다.
+  - 그 외(대기, 처리 중, 재시도 대기, review 미생성)는 `analyzing`이다.
+- 의도: FE가 작업 종류(`extract`, `review`)를 몰라도 화면을 그릴 수 있게 한다. 워커 구성이 바뀌어도(예: OCR과 Jev 분리, 작업 종류 추가) FE는 그대로다. `detail`은 디버깅·관리 화면용이고 형식이 바뀔 수 있다.
+- 신청 상태의 `failed`는 처리 실패이지 HR 반려가 아니다. 계약의 "시스템 장애 때문에 신청자를 반려하지 않아야 한다"와 같은 구분이다.
+- `claims.status` 컬럼(저장값 `submitted`)은 응답에 쓰지 않는다. HR 결정(승인·반려·보완) 같은, 작업에서 계산할 수 없는 상태를 11/11에 이 컬럼에 둘지 정한다. 그때 계산 상태와 저장 상태의 우선순위도 정한다.
 
 ## 막혔던 점과 해결
 - **(1번) Docker 데몬이 꺼져 있었다.** `docker compose up`이 소켓 없음으로 실패했다. Docker Desktop을 켜고 다시 실행했다.

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.claim_status import claim_status
 from app.db import get_session
 from app.models import Claim, Document, Job
 
@@ -38,11 +39,17 @@ class DocumentView(BaseModel):
     jobs: dict[str, JobView]
 
 
+class ClaimDetail(BaseModel):
+    documents: list[DocumentView]
+
+
 class ClaimView(BaseModel):
     id: int
+    # submitted / analyzing / hr_review / failed. Clients should rely on this, not on detail.
     status: str
     created_at: datetime
-    documents: list[DocumentView]
+    # Per-document job information for debugging and admin screens; shape may change.
+    detail: ClaimDetail
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ClaimCreated)
@@ -77,18 +84,19 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
     for j in latest:
         jobs_by_doc.setdefault(j.document_id, {})[j.kind] = JobView.model_validate(j, from_attributes=True)
 
+    documents = [
+        DocumentView(
+            id=d.id,
+            original_filename=d.original_filename,
+            size_bytes=d.size_bytes,
+            created_at=d.created_at,
+            jobs=jobs_by_doc.get(d.id, {}),
+        )
+        for d in docs
+    ]
     return ClaimView(
         id=claim.id,
-        status=claim.status,
+        status=claim_status([{k: j.status for k, j in d.jobs.items()} for d in documents]),
         created_at=claim.created_at,
-        documents=[
-            DocumentView(
-                id=d.id,
-                original_filename=d.original_filename,
-                size_bytes=d.size_bytes,
-                created_at=d.created_at,
-                jobs=jobs_by_doc.get(d.id, {}),
-            )
-            for d in docs
-        ],
+        detail=ClaimDetail(documents=documents),
     )
