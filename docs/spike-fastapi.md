@@ -121,6 +121,7 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
 | 2. 신청 단위 status + detail | 15:16 | 15:17 | 완료 (FE 공유 필요) |
 | 3. 상태 조회 기록 수정 | 15:17 | 15:17 | 완료 |
 | 4. Python 3.11 통일 + decision-ai dry-run | 15:17 | 15:18 | 완료 |
+| 5. extract-worker `platform: linux/amd64` | 15:18 | 15:19 | 완료 |
 
 ### 수정 1. `extraction_run_id`는 `run_id`로, `lease_token`은 동시성 제어 전용
 - claim할 때 `lease_token`과 별개로 `run_id`(UUID)를 새로 발급해 `jobs.run_id`에 저장한다(revision `0003`). `extraction_run_id`와 워커 로그에는 `run_id`를 쓴다.
@@ -195,6 +196,8 @@ backend는 3.12, document-ai CI와 decision-ai는 3.11이다. 워커가 import�
   - 대기 작업 수 지표: claim 시간(`claim_ms`)과 처리 시간(`process_ms`)은 로그에 남긴다. OCR과 Jev 처리 시간은 실제 AI를 붙일 때 나눈다.
 - **lease 시간은 설정값이다(`EXTRACT_LEASE_SECONDS`, 기본 300초).** 실제 OCR·Jev 최대 처리 시간보다 길게 잡아야 한다. 짧으면 아직 처리 중인 작업을 다른 워커가 다시 가져간다. 결과는 lease_token 확인으로 한 번만 반영되지만, 연산은 중복된다. 처리 시간 편차가 크면 heartbeat(처리 중 lease 연장)를 붙인다. review-worker를 만들 때 `REVIEW_LEASE_SECONDS`를 따로 둔다.
 - **Python 버전:** 3.11로 통일했다(수정 4). document-ai를 backend 의존성에 넣을 때 `pyyaml==6.0.2`로 내려간다.
+- **extract-worker는 `platform: linux/amd64`로 고정했다.** paddlepaddle 3.3.1에 Linux arm64(aarch64) wheel이 없어서(Python 버전과 무관), arm64 이미지에는 OCR 의존성을 설치할 수 없다. Apple Silicon Mac에서는 amd64 에뮬레이션으로 돌아서 빌드·실행이 느리다. api는 OCR 의존성이 없어서 고정하지 않았다(호스트 아키텍처 그대로).
+- **EKS 노드 아키텍처를 11/16(네임스페이스 수령일)에 확인한다.** Graviton(arm64) 노드라면 extract-worker를 x86_64 노드 그룹에 배치하거나(nodeSelector `kubernetes.io/arch: amd64`), paddle을 소스 빌드해야 한다.
 - **review 작업 단위:** jobs가 `document_id`를 필수로 가져서 review도 문서 단위로 등록했다. 신청 하나에 문서가 여러 개이면 review는 신청 단위가 맞을 수 있으니, 11/11 공통 DB에서 jobs에 `claim_id`를 넣을지 정한다.
 - **작업 SQL은 `app/jobs/postgres.py` 한 곳에만 있다.** 업무 코드(업로드 API, 워커 runner)는 `JobQueue` 메서드만 부른다.
 - **api 시작 시 마이그레이션(`alembic upgrade head`)은 시험 구현 한정이다.** api를 여러 개 띄우면 마이그레이션이 겹칠 수 있다. EKS에서는 마이그레이션을 Kubernetes Job으로 분리한다.

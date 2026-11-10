@@ -45,6 +45,8 @@ services:
 
   extract-worker:
     build: .
+    # paddlepaddle has no Linux arm64 wheel; Apple Silicon runs this under amd64 emulation.
+    platform: linux/amd64
     env_file:
       - path: .env
         required: false  # Docker Compose 2.24.0+
