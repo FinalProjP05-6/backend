@@ -2,7 +2,7 @@
 name = "backend"
 version = "0.1.0"
 description = "HR 증빙 검수 BE (API + worker)"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.11,<3.12"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.162.2",
