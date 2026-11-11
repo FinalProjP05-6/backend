@@ -1,0 +1,37 @@
+{
+  "id": 22,
+  "created_at": "2026-11-11T08:59:16.505715Z",
+  "screen_status": "system_failed",
+  "documents": [
+    {
+      "id": 24,
+      "original_filename": "receipt-fail.pdf",
+      "size_bytes": 462,
+      "created_at": "2026-11-11T08:59:16.513220Z",
+      "screen_status": "system_failed",
+      "processing": {
+        "status": "failed",
+        "job_id": 22,
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "updated_at": "2026-11-11T08:59:18.863313Z",
+        "error": {
+          "code": "MODEL_FILES_MISSING",
+          "category": "system"
+        }
+      },
+      "reading": {
+        "status": "not_available"
+      },
+      "authenticity": {
+        "status": "not_available"
+      }
+    }
+  ],
+  "policy_check": {
+    "status": "not_available"
+  },
+  "hr_decision": {
+    "status": "pending"
+  }
+}
