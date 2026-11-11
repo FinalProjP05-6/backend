@@ -1,0 +1,67 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      # Local container DB only, never used for RDS. Override in .env.
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    # No env_file: db needs only the variables above (.env still feeds the ${...} interpolation).
+    ports:
+      # Loopback only: the default password below must not be reachable from the LAN.
+      - "127.0.0.1:${DB_PORT:-15432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    # Rebuild on every `up` (layer cache keeps it fast) so a pulled branch never runs a stale image.
+    pull_policy: build
+    env_file:
+      - path: .env
+        required: false  # Docker Compose 2.24.0+
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
+      UPLOAD_DIR: /data/uploads
+    # Spike only: migrate on start. On EKS this becomes a separate Job.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  extract-worker:
+    build: .
+    pull_policy: build
+    # paddlepaddle has no Linux arm64 wheel; Apple Silicon runs this under amd64 emulation.
+    platform: linux/amd64
+    env_file:
+      - path: .env
+        required: false  # Docker Compose 2.24.0+
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
+      UPLOAD_DIR: /data/uploads
+    command: python -m app.worker.extract
+    volumes:
+      - ./data:/data
+    stop_grace_period: 10s
+    depends_on:
+      # api runs the migrations on start, so wait until it is healthy.
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
