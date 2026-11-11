@@ -52,6 +52,7 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 - API 키는 하드코딩하지 않고 `.env`에만 둔다. `.env`는 `.gitignore`에 넣고 `.env.example`만 커밋한다.
 - 키 값을 출력, 로그, 커밋, 이슈, PR 어디에도 남기지 않는다. 외부(GitHub, Notion 등)에 올리면 즉시 폐기 대상이다.
 - Jev 키는 review-worker 컨테이너에만 넣는다. api와 extract-worker에는 넣지 않는다. CI는 목업을 쓴다.
+- compose의 `env_file`은 `.env`에 든 변수 전체를 컨테이너에 넘긴다. 필요한 변수만 `environment`로 넘기고, Jev 키는 review-worker 전용 env 파일로만 전달한다.
 - 로그에 개인정보(이름, 생년월일, 계좌 등)를 그대로 남기지 않는다.
 
 ## 관련 레포 (FinalProjP05-6)
