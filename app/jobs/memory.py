@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app import error_codes
 from app.config import settings
 from app.jobs.base import ClaimedJob, NewJob
 
@@ -36,12 +37,15 @@ class MemoryJob:
     run_id: uuid.UUID | None = None
     lease_expires_at: datetime | None = None
     last_error: str | None = None
+    last_error_code: str | None = None
     result: dict[str, Any] | None = None
 
 
 class MemoryJobQueue:
     def __init__(self, clock: Callable[[], datetime] = _utcnow) -> None:
         self.jobs: dict[int, MemoryJob] = {}
+        # Rows passed to complete(records=...); a real queue writes them to the DB.
+        self.records: list[object] = []
         self._ids = count(1)
         self._lock = threading.Lock()
         self._clock = clock
@@ -77,6 +81,7 @@ class MemoryJobQueue:
                 if j.status == "running" and j.lease_expires_at < now and j.attempt_count >= j.max_attempts:
                     j.status, j.lease_token, j.lease_expires_at = "dead", None, None
                     j.last_error = "lease expired after max attempts"
+                    j.last_error_code = error_codes.LEASE_EXPIRED
             queued = sorted(
                 (j for j in mine if j.status == "queued" and j.next_retry_at <= now),
                 key=lambda j: (j.next_retry_at, j.id),
@@ -104,18 +109,28 @@ class MemoryJobQueue:
         return job
 
     def complete(
-        self, job_id: int, lease_token: uuid.UUID, result: dict[str, Any], *, then: Sequence[NewJob] = ()
+        self,
+        job_id: int,
+        lease_token: uuid.UUID,
+        result: dict[str, Any],
+        *,
+        then: Sequence[NewJob] = (),
+        records: Sequence[object] = (),
     ) -> bool:
         with self._lock:
             job = self._owned(job_id, lease_token)
             if job is None:
                 return False
-            job.status, job.result, job.lease_expires_at, job.last_error = "succeeded", result, None, None
+            job.status, job.result, job.lease_expires_at = "succeeded", result, None
+            job.last_error = job.last_error_code = None
+            self.records.extend(records)
         for nj in then:
             self.enqueue(None, kind=nj.kind, document_id=nj.document_id, input_sha256=nj.input_sha256)
         return True
 
-    def fail(self, job_id: int, lease_token: uuid.UUID, *, error: str, retryable: bool = True) -> str | None:
+    def fail(
+        self, job_id: int, lease_token: uuid.UUID, *, error: str, code: str, retryable: bool = True
+    ) -> str | None:
         with self._lock:
             job = self._owned(job_id, lease_token)
             if job is None:
@@ -129,5 +144,5 @@ class MemoryJobQueue:
                 job.next_retry_at = self._clock() + timedelta(seconds=delay)
             else:
                 job.status = "dead"
-            job.lease_token, job.lease_expires_at, job.last_error = None, None, error
+            job.lease_token, job.lease_expires_at, job.last_error, job.last_error_code = None, None, error, code
             return job.status

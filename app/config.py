@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,7 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str
     upload_dir: Path = Path("data/uploads")
-    # Input limits from document-ai docs/contract.md (document-result-v0-draft).
+    # Input limits from document-ai docs/contract.md (document-result-v1-draft).
     max_upload_bytes: int = 12 * 1024 * 1024
     max_upload_pages: int = 3
 
@@ -18,6 +19,10 @@ class Settings(BaseSettings):
     job_retry_base_seconds: int = 5
     job_retry_cap_seconds: int = 300
     worker_poll_seconds: float = 1.0
+
+    # mock: tests, CI and api development (no document-ai install). document_ai: real OCR,
+    # needs the `extract` dependency group (extract-worker image only).
+    extractor: Literal["mock", "document_ai"] = "mock"
 
 
 settings = Settings()

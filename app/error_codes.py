@@ -1,0 +1,53 @@
+"""Job error codes and how the worker and the API treat them.
+
+document-ai codes are taken as-is from document_ai.ExtractionError (PR #18, 4f8af6f).
+BE adds its own codes only for failures that happen outside document-ai.
+
+Neither category is the applicant's fault on screen: both end as "system failure".
+`input` only tells HR/operators that a re-upload would likely fix it.
+"""
+
+from typing import Literal
+
+Category = Literal["input", "config", "transient", "internal"]
+
+# The file itself cannot be processed. Retrying gives the same answer.
+INPUT = frozenset({
+    "FILE_TOO_LARGE", "UNSUPPORTED_FILE", "INVALID_DOCUMENT", "ENCRYPTED_DOCUMENT",
+    "IMAGE_TOO_LARGE", "PAGE_LIMIT_EXCEEDED",
+})
+
+# Deployment or caller (BE) mistake. Retrying gives the same answer until someone fixes it.
+CONFIG = frozenset({
+    "MODEL_NOT_CONFIGURED", "MODEL_FILES_MISSING",
+    "OCR_DEPENDENCY_MISSING", "PDF_DEPENDENCY_MISSING", "PREPROCESS_DEPENDENCY_MISSING",
+    "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT",
+})
+
+# BE-side failures that retrying will not fix.
+DOCUMENT_NOT_FOUND = "DOCUMENT_NOT_FOUND"
+INPUT_FILE_MISSING = "INPUT_FILE_MISSING"
+INPUT_SHA256_MISMATCH = "INPUT_SHA256_MISMATCH"
+UNEXPECTED_RESULT = "UNEXPECTED_RESULT"
+INTERNAL = frozenset({DOCUMENT_NOT_FOUND, INPUT_FILE_MISSING, INPUT_SHA256_MISMATCH, UNEXPECTED_RESULT})
+
+# Unclassified exception in the worker: retried like document-ai's EXTRACTION_FAILED.
+WORKER_ERROR = "WORKER_ERROR"
+# Set by the queue when a worker kept losing its lease until max_attempts.
+LEASE_EXPIRED = "LEASE_EXPIRED"
+
+
+def category(code: str | None) -> Category:
+    if code in INPUT:
+        return "input"
+    if code in CONFIG:
+        return "config"
+    if code in INTERNAL:
+        return "internal"
+    # EXTRACTION_FAILED, OCR_*_FAILED, INPUT_UNAVAILABLE, INVALID_EXTRACTION_RESPONSE,
+    # unknown future codes, WORKER_ERROR, LEASE_EXPIRED
+    return "transient"
+
+
+def retryable(code: str) -> bool:
+    return category(code) == "transient"

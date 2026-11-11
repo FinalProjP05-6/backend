@@ -47,6 +47,8 @@ def test_status_follows_jobs_through_pipeline(client, upload):
 
 
 class InputError:
+    version = "mock"
+
     def extract(self, path, *, document_id, extraction_run_id):
         raise ExtractionError("PAGE_LIMIT_EXCEEDED", "too many pages")
 

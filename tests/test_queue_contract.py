@@ -100,14 +100,14 @@ def test_expired_lease_is_reclaimed(h):
 def test_fail_backoff_then_dead_and_non_retryable(h):
     job_id = h.enqueue(h.document_id)
     c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert h.queue.fail(c.id, c.lease_token, error="boom") == "queued"
+    assert h.queue.fail(c.id, c.lease_token, error="boom", code="EXTRACTION_FAILED") == "queued"
     assert h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60) is None  # backoff
     for expected in ("queued", "dead"):
         h.make_due(job_id)
         c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-        assert h.queue.fail(c.id, c.lease_token, error="boom") == expected
+        assert h.queue.fail(c.id, c.lease_token, error="boom", code="EXTRACTION_FAILED") == expected
 
     h.enqueue(h.document_id)
     c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert h.queue.fail(c.id, c.lease_token, error="bad", retryable=False) == "failed"
-    assert h.queue.fail(c.id, c.lease_token, error="again") is None
+    assert h.queue.fail(c.id, c.lease_token, error="bad", code="EXTRACTION_FAILED", retryable=False) == "failed"
+    assert h.queue.fail(c.id, c.lease_token, error="again", code="EXTRACTION_FAILED") is None

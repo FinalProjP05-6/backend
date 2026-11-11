@@ -33,7 +33,7 @@ from app.main import app  # noqa: E402
 @pytest.fixture(autouse=True)
 def clean_db():
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE jobs, documents, claims RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture(autouse=True)
@@ -49,13 +49,15 @@ def client():
     app.dependency_overrides.clear()
 
 
-def make_pdf(pages: int = 1) -> bytes:
+def make_pdf(pages: int = 1, marker: str | None = None) -> bytes:
+    """marker (e.g. MOCK-UNREADABLE, see app/worker/extract_mock.py) is appended as a PDF comment.
+    Metadata strings would not work: pypdf escapes '-' and ':' there."""
     writer = PdfWriter()
     for _ in range(pages):
         writer.add_blank_page(width=595, height=842)
     buf = io.BytesIO()
     writer.write(buf)
-    return buf.getvalue()
+    return buf.getvalue() + (f"%{marker}\n".encode() if marker else b"")
 
 
 @pytest.fixture

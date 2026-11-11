@@ -4,14 +4,12 @@ so the in-process import can later be swapped for an HTTP client."""
 from pathlib import Path
 from typing import Any, Protocol
 
-SCHEMA_VERSION = "document-result-v0-draft"
+from app import error_codes
 
-# Input problems: retrying gives the same answer. Everything else is treated as a
-# system error and retried (contract: system failures must not reject the applicant).
-NON_RETRYABLE_CODES = frozenset({
-    "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT", "FILE_TOO_LARGE", "UNSUPPORTED_FILE",
-    "INVALID_DOCUMENT", "ENCRYPTED_DOCUMENT", "IMAGE_TOO_LARGE", "PAGE_LIMIT_EXCEEDED",
-})
+# Contract versions agreed 11/11 (document-ai PR #18).
+EXTRACTION_SCHEMA_VERSION = "document-result-v1-draft"
+REVIEW_SCHEMA_VERSION = "document-review-v2-draft"
+FOLLOWUP_ACTIONS = frozenset({"ready_for_policy_check", "hr_review", "reject_and_request_reupload"})
 
 
 class ExtractionError(Exception):
@@ -23,10 +21,15 @@ class ExtractionError(Exception):
 
     @property
     def retryable(self) -> bool:
-        return self.code not in NON_RETRYABLE_CODES
+        return error_codes.retryable(self.code)
 
 
 class Extractor(Protocol):
+    # Identifies the code that produced a result (document-ai commit, or "mock").
+    # Results are reused only for the same input_sha256 and the same version.
+    version: str
+
     def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
-        """Same shape as document_ai.extract_document. Raises ExtractionError on failure."""
+        """Same shape as document_ai.review.extract_for_review: {extraction, review, timing}.
+        Raises ExtractionError on failure."""
         ...

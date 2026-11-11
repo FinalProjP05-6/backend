@@ -6,6 +6,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from app import error_codes
 from app.config import settings
 from app.db import SessionLocal
 from app.jobs.base import ClaimedJob, NewJob
@@ -50,7 +51,7 @@ WITH next AS (
 _REAP_EXHAUSTED = text("""
 UPDATE jobs
 SET status = 'dead', lease_token = NULL, lease_expires_at = NULL,
-    last_error = 'lease expired after max attempts', updated_at = now()
+    last_error = 'lease expired after max attempts', last_error_code = :code, updated_at = now()
 WHERE id IN (
     SELECT id FROM jobs
     WHERE status = 'running' AND kind = :kind AND lease_expires_at < now() AND attempt_count >= max_attempts
@@ -60,7 +61,8 @@ WHERE id IN (
 
 _COMPLETE = text("""
 UPDATE jobs
-SET status = 'succeeded', result = :result, lease_expires_at = NULL, last_error = NULL, updated_at = now()
+SET status = 'succeeded', result = :result, lease_expires_at = NULL,
+    last_error = NULL, last_error_code = NULL, updated_at = now()
 WHERE id = :id AND lease_token = :token AND status = 'running'
 """).bindparams(bindparam("result", type_=JSONB))
 
@@ -76,7 +78,7 @@ SET status = CASE
         THEN now() + LEAST(:base * power(2, attempt_count - 1), :cap) * interval '1 second'
         ELSE next_retry_at
     END,
-    lease_token = NULL, lease_expires_at = NULL, last_error = :error, updated_at = now()
+    lease_token = NULL, lease_expires_at = NULL, last_error = :error, last_error_code = :code, updated_at = now()
 WHERE id = :id AND lease_token = :token AND status = 'running'
 RETURNING status
 """)
@@ -95,24 +97,33 @@ class PostgresJobQueue:
     def claim(self, *, kind: str, lease_seconds: int) -> ClaimedJob | None:
         params = {"kind": kind, "token": uuid.uuid4(), "run_id": uuid.uuid4(), "lease_seconds": lease_seconds}
         with self._sessions() as session, session.begin():
-            session.execute(_REAP_EXHAUSTED, {"kind": kind})
+            session.execute(_REAP_EXHAUSTED, {"kind": kind, "code": error_codes.LEASE_EXPIRED})
             row = session.execute(_CLAIM_QUEUED, params).first()
             if row is None:
                 row = session.execute(_CLAIM_EXPIRED, params).first()
         return ClaimedJob(**row._mapping) if row else None
 
     def complete(
-        self, job_id: int, lease_token: uuid.UUID, result: dict[str, Any], *, then: Sequence[NewJob] = ()
+        self,
+        job_id: int,
+        lease_token: uuid.UUID,
+        result: dict[str, Any],
+        *,
+        then: Sequence[NewJob] = (),
+        records: Sequence[object] = (),
     ) -> bool:
         with self._sessions() as session, session.begin():
             res = session.execute(_COMPLETE, {"id": job_id, "token": lease_token, "result": result})
             if res.rowcount != 1:
                 return False
+            session.add_all(records)
             for job in then:
                 self.enqueue(session, kind=job.kind, document_id=job.document_id, input_sha256=job.input_sha256)
         return True
 
-    def fail(self, job_id: int, lease_token: uuid.UUID, *, error: str, retryable: bool = True) -> str | None:
+    def fail(
+        self, job_id: int, lease_token: uuid.UUID, *, error: str, code: str, retryable: bool = True
+    ) -> str | None:
         with self._sessions() as session, session.begin():
             return session.execute(
                 _FAIL,
@@ -120,6 +131,7 @@ class PostgresJobQueue:
                     "id": job_id,
                     "token": lease_token,
                     "error": error,
+                    "code": code,
                     "retryable": retryable,
                     "base": settings.job_retry_base_seconds,
                     "cap": settings.job_retry_cap_seconds,
