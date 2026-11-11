@@ -41,6 +41,11 @@ docker compose up
 - 포트는 `127.0.0.1`에만 열립니다. API `http://localhost:8000/docs`, DB `localhost:15432`.
 - DB 호스트 포트가 5432가 아니라 15432인 이유: 로컬에 설치한 Postgres가 5432를 쓰면 충돌하기 때문입니다. 바꾸려면 `.env`의 `DB_PORT`를 고칩니다. 컨테이너끼리는 `db:5432`로 접속합니다.
 
+### 로컬 실행 문제 해결
+
+- **브랜치를 바꾸거나 pull한 뒤에도 `docker compose up`만 하면 됩니다.** api와 extract-worker에 `pull_policy: build`가 있어 `up`할 때마다 이미지를 다시 빌드합니다. 예전 이미지를 직접 지울 필요가 없습니다.
+- **`POSTGRES_PASSWORD`를 바꿨더니 DB 접속이 실패하는 경우:** Postgres 비밀번호는 DB 볼륨을 처음 만들 때만 적용됩니다. `docker compose down -v`로 볼륨을 지운 뒤 다시 `docker compose up` 합니다. 로컬 DB 데이터도 함께 지워집니다.
+
 ## 협업
 
 - `main`은 함께 실행 가능한 상태로 유지하고 `feat/...`, `fix/...`, `docs/...` 브랜치에서 작업한 뒤 PR을 만듭니다.
