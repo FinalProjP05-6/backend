@@ -71,10 +71,12 @@ revalidate_limits(policy: ValidatedPolicy, candidate, latest_history) -> LimitRe
 - `PolicyRef`: `program_code`, `policy_version`, `policy_sha256`. 버전명과 파일명 및 내용 해시를 구분한다. 현재 날짜로 최신 정책을 자동 선택하지 않는다.
 - `CheckRequest`: 요청·제출 ID, 정책 참조, 문서/추출 실행 참조, 신청·구성원·이력의 상태 있는 `facts`.
 - `CheckResult`: 실제 실행한 조건별 결과와 `pending_condition_ids`. stage 1의 AI 판단 및 stage 2 계산 조건을 stage 0 통과로 위장하지 않는다. 기존 J5에는 실행한 결과만 투영한다.
-- `CalculationRequest`: 같은 제출·정책의 `CheckResult`, 문서/실행/행별 금액 의미와 분류 결과, 신청액·차감액·실납입액, `items_complete`, stage 2용 이력·자격 facts. 상세 행별 중복을 방지한다. 교차 문서의 같은 비용 중복 제거는 BE에서 명시적인 비용 식별 계약이 필요하다.
-- `CalculationResult`: `status`, `amount`, `eligible_amount`, `result_code`, 사유·조건별 근거·정책 참조. `calculated/NORMAL`도 HR 검토용 후보이며 `route=hr_review`로 유지한다. `undetermined/REVIEW_REQUIRED`, `policy_violation/POLICY_VIOLATION`은 `amount: null`. 계산 가능한 상한 후보가 있으면 `eligible_amount`에 별도로 기록할 수 있다.
+- `CalculationRequest`: 같은 제출·정책의 `CheckResult`, 문서/실행/행별 금액 의미와 분류 결과, 신청액·차감액·실납입액, `items_complete`, stage 2용 이력·자격 facts. 상세 행별 중복과 항목 간 분류 `request_id` 공유를 거부한다. 교차 문서의 같은 비용 중복 제거는 BE에서 명시적인 비용 식별 계약이 필요하다.
+- `CalculationResult`: `status`, `amount`, `eligible_amount`, `result_code`, 사유·조건별 근거·정책 참조와 필수 `required_condition_ids`·`pending_condition_ids`. `calculated/NORMAL`도 HR 검토용 후보이며 `route=hr_review`로 유지한다. `undetermined/REVIEW_REQUIRED`, `policy_violation/POLICY_VIOLATION`은 `amount: null`. 계산 가능한 상한 후보가 있으면 `eligible_amount`에 별도로 기록할 수 있다.
 
-스키마 검증은 ID·타입·버전 연결과 잘못된 상태 조합을 확인한다. 필수 조건 전체가 실행됐는지, facts의 실제 근거가 맞는지, 입력 목록이 완전한지 또는 계산식이 사규를 충족하는지는 아직 구현하지 않은 엔진/어댑터 책임이다. `CalculationResult`를 직접 구성하는 것만으로 정책 검사를 실행했다고 볼 수 없다.
+PR #12의 추가 리뷰 보완에서 계산 결과만 `rule-calculate-result-v2-draft`로 갱신했다. 새 필수 필드를 생략하거나 v1을 입력하면 거부하며 빈 목록으로 자동 보충하지 않는다. 나머지 요청·결과 버전은 유지한다. 필수 조건 목록은 비어 있으면 안 되고, 각 필수 조건은 실행 결과 또는 미실행 목록에 반드시 존재해야 한다. 두 목록의 ID 중복과 실행·미실행 겹침을 거부한다. `calculated`는 미실행 목록이 비어 있고 모든 필수 조건을 포함한 전달 결과가 전부 `pass`일 때만 허용한다.
+
+스키마 검증은 ID·타입·버전 연결과 잘못된 상태 조합, 선언된 필수 조건의 결과 누락을 확인한다. 필수 조건 목록 자체가 선택 정책과 일치하는지, 실제 조건이 실행됐는지, facts의 실제 근거가 맞는지, 입력 목록이 완전한지 또는 계산식이 사규를 충족하는지는 아직 구현하지 않은 엔진/어댑터 책임이다. `CalculationResult`를 직접 구성하는 것만으로 정책 검사를 실행했다고 볼 수 없다. 후속 엔진은 선택 정책의 모든 적용 조건을 확정하고, 입력 `CheckResult`의 실행·미실행 조건을 인계해 계산 뒤에도 누락된 조건을 미실행으로 유지해야 한다. 후속 작업은 [follow-up.md](follow-up.md)에 기록한다.
 
 ## 정책 초안과 출처
 
@@ -160,7 +162,8 @@ python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q
 ## 이번 준비 변경의 검증 기록
 
 - Python 3.11.15, Pydantic 2.14.3, pytest 9.2.0, PyYAML 6.0.3의 별도 `/tmp` 환경에서 위 명령 실행.
-- 최초 계약·스냅샷 테스트 45개 통과. PR #12 리뷰 보완 후 59개 통과. 가상 입력/기대 출력 15쌍은 JSON 직렬화까지 확인했으며 계산 실행 결과가 아님.
+- 최초 계약·스냅샷 테스트 45개 통과. 첫 리뷰 보완 후 59개, 추가 리뷰 보완 후 72개 통과. 가상 입력/기대 출력 15쌍은 JSON 직렬화까지 확인했으며 계산 실행 결과가 아님.
 - 리뷰 보완: 계산 결과의 조건 ID 중복을 거부하고, `classified`에는 실행 완료와 처리 결과를 요구한다. 정책의 전체 조항 참조 49회와 고유 조항 47개를 구분해 검증한다. 필드·타입·필수 여부·상태값은 유지하며 초안의 잘못된 조합 검증을 강화했으므로 기존 `schema_version` 식별자를 유지한다.
+- 추가 리뷰 보완: 항목 간 분류 요청 ID 공유를 거부한다. 계산 결과의 필수·미실행 조건 필드를 추가해 결과 버전을 v2로 갱신했다. 회귀 테스트는 조건 누락·미실행·중복·v1 입력 거부 및 보류 결과의 null과 JSON 왕복을 검증한다. PyYAML 6.0.2의 별도 환경에서 재검증했으며 실제 계산은 실행하지 않았다.
 - RAG 원본과 초안의 19개 조건 ID·stage·method·출처·조항 목록 및 참조 조항 47개의 레이블·버전·출처를 대조. 누락/버전 혼합 없음. NAMING 조건 ID 집합 일치.
 - 새 파일의 공백 오류 검사와 기존 추적 파일 미변경 확인. API·DB 통합 테스트 및 OCR·Jev 호출은 실행하지 않음.

@@ -181,11 +181,14 @@ class CalculationRequest(DraftModel):
             raise ValueError("calculation items must not be duplicated")
         if any(item.classification.policy_version != self.policy.policy_version for item in self.items):
             raise ValueError("classification and calculation policy versions must match")
+        classification_ids = [item.classification.request_id for item in self.items]
+        if len(classification_ids) != len(set(classification_ids)):
+            raise ValueError("classification request IDs must not be shared across items")
         return self
 
 
 class CalculationResult(DraftModel):
-    schema_version: Literal["rule-calculate-result-v1-draft"] = "rule-calculate-result-v1-draft"
+    schema_version: Literal["rule-calculate-result-v2-draft"] = "rule-calculate-result-v2-draft"
     request_id: Identifier
     submission_id: Identifier
     policy: PolicyRef
@@ -195,6 +198,9 @@ class CalculationResult(DraftModel):
     eligible_amount: Won | None
     reasons: list[Identifier] = Field(min_length=1)
     condition_results: list[RuleResult]
+    # 선택한 정책에서 엔진이 확보할 필수 조건이다. 빈 목록이나 생략을 허용하지 않는다.
+    required_condition_ids: list[Identifier] = Field(min_length=1)
+    pending_condition_ids: list[Identifier]
     result_code: Literal["NORMAL", "REVIEW_REQUIRED", "POLICY_VIOLATION"]
     route: Literal["hr_review"] = "hr_review"
 
@@ -218,6 +224,18 @@ class CalculationResult(DraftModel):
         ids = [result.condition_id for result in self.condition_results]
         if len(ids) != len(set(ids)):
             raise ValueError("condition IDs must be unique")
+        required = set(self.required_condition_ids)
+        pending = set(self.pending_condition_ids)
+        if len(required) != len(self.required_condition_ids) or len(pending) != len(self.pending_condition_ids):
+            raise ValueError("required and pending condition IDs must be unique")
+        if set(ids) & pending:
+            raise ValueError("an executed condition cannot also be pending")
+        if not pending <= required:
+            raise ValueError("pending conditions must belong to required conditions")
+        if not required <= set(ids) | pending:
+            raise ValueError("missing required results must be explicitly pending")
+        if self.status == "calculated" and pending:
+            raise ValueError("pending conditions cannot yield a calculated amount")
         for result in self.condition_results:
             if any(c.policy_version != self.policy.policy_version for c in result.clauses):
                 raise ValueError("clause and selected policy versions must match")

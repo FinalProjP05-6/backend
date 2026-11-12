@@ -33,15 +33,10 @@ def request_for(case):
 
 
 def result_for(case, request):
-    status = {"calculated": "pass", "undetermined": "review", "policy_violation": "fail"}
     expected = case["expected"]
     return {
         **deepcopy(expected), "request_id": request["request_id"],
         "submission_id": request["submission_id"], "policy": request["policy"],
-        "condition_results": [{
-            "condition_id": "amount_match", "status": status[expected["status"]],
-            "reason": expected["reasons"][0],
-        }],
     }
 
 
@@ -130,6 +125,65 @@ def test_calculation_rejects_cross_submission_or_mixed_policy_inputs(mutation):
         request["items"][0]["classification"]["policy_version"] = "OTHER-REG-v1"
     with pytest.raises(ValidationError):
         CalculationRequest.model_validate(request)
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_classification_request_id_cannot_be_shared_across_distinct_items(shared):
+    request = deepcopy(FIXTURES["base_request"])
+    other = deepcopy(request["items"][0])
+    other["item_id"] = "row-2"
+    if not shared:
+        other["classification"]["request_id"] = "synthetic-decision-2"
+    request["items"].append(other)
+    if shared:
+        with pytest.raises(ValidationError, match="request IDs must not be shared"):
+            CalculationRequest.model_validate(request)
+    else:
+        assert len(CalculationRequest.model_validate(request).items) == 2
+
+
+@pytest.mark.parametrize("mutation", [
+    "missing_result", "pending", "required_empty", "required_duplicate",
+    "pending_duplicate", "overlap", "unknown_pending", "missing_required_field",
+    "missing_pending_field", "old_schema_version",
+])
+def test_calculation_result_requires_explicit_condition_coverage(mutation):
+    result = result_for(FIXTURES["cases"][0], FIXTURES["base_request"])
+    if mutation == "missing_result":
+        result["condition_results"] = result["condition_results"][1:]
+    elif mutation == "pending":
+        result["condition_results"] = result["condition_results"][1:]
+        result["pending_condition_ids"] = ["claim_match"]
+    elif mutation == "required_empty":
+        result["required_condition_ids"] = []
+    elif mutation == "required_duplicate":
+        result["required_condition_ids"] *= 2
+    elif mutation == "pending_duplicate":
+        result["pending_condition_ids"] = ["claim_match", "claim_match"]
+    elif mutation == "overlap":
+        result["pending_condition_ids"] = ["claim_match"]
+    elif mutation == "unknown_pending":
+        result["pending_condition_ids"] = ["unknown"]
+    elif mutation == "missing_required_field":
+        del result["required_condition_ids"]
+    elif mutation == "missing_pending_field":
+        del result["pending_condition_ids"]
+    else:
+        result["schema_version"] = "rule-calculate-result-v1-draft"
+    with pytest.raises(ValidationError):
+        CalculationResult.model_validate(result)
+
+
+def test_unexecuted_required_condition_is_explicitly_pending_and_amount_is_null():
+    result = result_for(FIXTURES["cases"][0], FIXTURES["base_request"])
+    result.update(status="undetermined", result_code="REVIEW_REQUIRED", amount=None,
+                  pending_condition_ids=["claim_match"])
+    result["condition_results"] = result["condition_results"][1:]
+    validated = CalculationResult.model_validate(result)
+    assert validated.pending_condition_ids == ["claim_match"]
+    assert validated.amount is None
+    assert validated.schema_version == "rule-calculate-result-v2-draft"
+    assert CalculationResult.model_validate_json(validated.model_dump_json()) == validated
 
 
 @pytest.mark.parametrize("execution,status", [("skipped", "needs_review"), ("failed", "error"), ("completed", "needs_review")])

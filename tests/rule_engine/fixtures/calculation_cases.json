@@ -92,7 +92,31 @@
         "reasons": [
           "Synthetic paid amount equals requested amount"
         ],
-        "result_code": "NORMAL"
+        "result_code": "NORMAL",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "pass",
+            "reason": "Synthetic paid amount equals requested amount"
+          }
+        ]
       }
     },
     {
@@ -110,7 +134,31 @@
         "reasons": [
           "All required amounts are explicitly zero"
         ],
-        "result_code": "NORMAL"
+        "result_code": "NORMAL",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "pass",
+            "reason": "All required amounts are explicitly zero"
+          }
+        ]
       }
     },
     {
@@ -126,7 +174,31 @@
         "reasons": [
           "Requested amount exceeds synthetic eligible amount"
         ],
-        "result_code": "POLICY_VIOLATION"
+        "result_code": "POLICY_VIOLATION",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "fail",
+            "reason": "Requested amount exceeds synthetic eligible amount"
+          }
+        ]
       }
     },
     {
@@ -143,7 +215,31 @@
         "reasons": [
           "Payment amount is not_present"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is not_present"
+          }
+        ]
       }
     },
     {
@@ -160,7 +256,31 @@
         "reasons": [
           "Payment amount is unreadable"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is unreadable"
+          }
+        ]
       }
     },
     {
@@ -177,7 +297,31 @@
         "reasons": [
           "Payment amount is unavailable"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is unavailable"
+          }
+        ]
       }
     },
     {
@@ -194,7 +338,31 @@
         "reasons": [
           "Payment amount is not_in_template"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is not_in_template"
+          }
+        ]
       }
     },
     {
@@ -210,7 +378,31 @@
         "reasons": [
           "Payment amount is needs_review"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is needs_review"
+          }
+        ]
       }
     },
     {
@@ -226,7 +418,31 @@
         "reasons": [
           "Payment amount is conflict"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Payment amount is conflict"
+          }
+        ]
       }
     },
     {
@@ -243,7 +459,31 @@
         "reasons": [
           "Deduction completeness is unavailable"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Deduction completeness is unavailable"
+          }
+        ]
       }
     },
     {
@@ -261,7 +501,31 @@
         "reasons": [
           "Only gross amount is available; actual payment is unavailable"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Only gross amount is available; actual payment is unavailable"
+          }
+        ]
       }
     },
     {
@@ -279,7 +543,28 @@
         "reasons": [
           "Item classification was skipped"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [
+          "item_class"
+        ],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Item classification was skipped"
+          }
+        ]
       }
     },
     {
@@ -295,7 +580,31 @@
         "reasons": [
           "A required deterministic condition needs review"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "review",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "A required deterministic condition needs review"
+          }
+        ]
       }
     },
     {
@@ -311,7 +620,31 @@
         "reasons": [
           "A required deterministic condition failed"
         ],
-        "result_code": "POLICY_VIOLATION"
+        "result_code": "POLICY_VIOLATION",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "fail",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "pass",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "fail",
+            "reason": "A required deterministic condition failed"
+          }
+        ]
       }
     },
     {
@@ -328,7 +661,31 @@
         "reasons": [
           "Item coverage is unknown"
         ],
-        "result_code": "REVIEW_REQUIRED"
+        "result_code": "REVIEW_REQUIRED",
+        "schema_version": "rule-calculate-result-v2-draft",
+        "required_condition_ids": [
+          "claim_match",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "condition_id": "claim_match",
+            "status": "pass",
+            "reason": "Synthetic claim check result"
+          },
+          {
+            "condition_id": "item_class",
+            "status": "review",
+            "reason": "Synthetic classification coverage result"
+          },
+          {
+            "condition_id": "amount_match",
+            "status": "review",
+            "reason": "Item coverage is unknown"
+          }
+        ]
       }
     }
   ]
