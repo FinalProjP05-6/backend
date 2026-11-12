@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,7 @@ from app.worker.extractor import (
 from app.worker.loop import run_forever
 
 log = logging.getLogger("extract-worker")
+_SAFE_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
 
 
 class PermanentError(Exception):
@@ -64,7 +66,8 @@ def _input_path(job: ClaimedJob, rel: str) -> Path:
     return path
 
 
-def _check(result: Any) -> None:
+def _check(result: Any, *, source_sha256: str, document_id: str | None = None,
+           extraction_run_id: str | None = None) -> None:
     try:
         extraction, review = result["extraction"], result["review"]
         ok = (
@@ -73,6 +76,11 @@ def _check(result: Any) -> None:
             and review["schema_version"] == REVIEW_SCHEMA_VERSION
             and review["followup"]["action"] in FOLLOWUP_ACTIONS
             and isinstance(result["timing"], dict)
+            and extraction["document_id"] == review["document_id"]
+            and extraction["extraction_run_id"] == review["extraction_run_id"]
+            and extraction["source_sha256"] == review["source_sha256"] == source_sha256
+            and (document_id is None or extraction["document_id"] == document_id)
+            and (extraction_run_id is None or extraction["extraction_run_id"] == extraction_run_id)
         )
     except (KeyError, TypeError):
         ok = False
@@ -96,18 +104,24 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
     t1 = time.perf_counter()
     try:
         rel, prior = _load(job, extractor.version, session_factory)
+        # A reusable result does not prove the current upload still exists or matches its DB hash.
+        path = _input_path(job, rel)
         if prior is not None:
             data = {"extraction": prior.extraction, "review": prior.review, "timing": prior.timing}
+            _check(data, source_sha256=job.input_sha256)
         else:
             data = extractor.extract(
-                _input_path(job, rel), document_id=str(job.document_id), extraction_run_id=str(job.run_id)
+                path, document_id=str(job.document_id), extraction_run_id=str(job.run_id)
             )
-            _check(data)
+            _check(data, source_sha256=job.input_sha256, document_id=str(job.document_id),
+                   extraction_run_id=str(job.run_id))
     except (ExtractionError, PermanentError) as e:
-        retryable = isinstance(e, ExtractionError) and e.retryable
-        outcome = queue.fail(job.id, job.lease_token, error=str(e)[:1000], code=e.code, retryable=retryable)
-    except Exception as e:
-        outcome = queue.fail(job.id, job.lease_token, error=f"{type(e).__name__}: {e}"[:1000],
+        code = e.code if isinstance(e.code, str) and _SAFE_CODE.fullmatch(e.code) else error_codes.WORKER_ERROR
+        retryable = isinstance(e, ExtractionError) and error_codes.retryable(code)
+        # Provider messages can contain OCR text, paths or personal data. Persist only the code.
+        outcome = queue.fail(job.id, job.lease_token, error=code, code=code, retryable=retryable)
+    except Exception:
+        outcome = queue.fail(job.id, job.lease_token, error=error_codes.WORKER_ERROR,
                              code=error_codes.WORKER_ERROR)
     else:
         # Every followup action (also reject_and_request_reupload) is a normal result: saved, never
