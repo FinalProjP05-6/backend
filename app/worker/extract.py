@@ -67,6 +67,21 @@ def _input_path(job: ClaimedJob, rel: str) -> Path:
     return path
 
 
+# Keys GET /claims/{id} reads from a saved result (app/api/claims.py _reading/_document), with the
+# types its response model expects. A result without them would be saved, reused, and then break
+# every GET of that claim, so it is rejected here as a contract error instead.
+_API_KEYS: dict[str, dict[str, type]] = {
+    "extraction": {"document_type": str, "quality_status": str, "issues": list, "evidence": list, "pages": list},
+    "review": {"fields": dict, "followup": dict, "authenticity_status": str},
+}
+
+
+def _has_api_keys(result: dict[str, Any]) -> bool:
+    return all(
+        isinstance(result[part].get(key), kind) for part, keys in _API_KEYS.items() for key, kind in keys.items()
+    ) and isinstance(result["review"].get("derived_fields", {}), dict)
+
+
 def _check(result: Any, *, source_sha256: str, document_id: str | None = None,
            extraction_run_id: str | None = None) -> None:
     try:
@@ -77,13 +92,14 @@ def _check(result: Any, *, source_sha256: str, document_id: str | None = None,
             and review["schema_version"] == REVIEW_SCHEMA_VERSION
             and review["followup"]["action"] in FOLLOWUP_ACTIONS
             and isinstance(result["timing"], dict)
+            and _has_api_keys(result)
             and extraction["document_id"] == review["document_id"]
             and extraction["extraction_run_id"] == review["extraction_run_id"]
             and extraction["source_sha256"] == review["source_sha256"] == source_sha256
             and (document_id is None or extraction["document_id"] == document_id)
             and (extraction_run_id is None or extraction["extraction_run_id"] == extraction_run_id)
         )
-    except (KeyError, TypeError):
+    except (KeyError, TypeError, AttributeError):
         ok = False
     if not ok:
         raise PermanentError(error_codes.UNEXPECTED_RESULT, "result does not match the agreed contract versions")

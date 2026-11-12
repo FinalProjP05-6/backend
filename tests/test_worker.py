@@ -123,6 +123,40 @@ def test_wrong_result_provenance_is_not_saved(upload, part, key, value):
     assert _results() == [] and _jobs(kinds.REVIEW) == []
 
 
+@pytest.mark.parametrize("part,key,value", [
+    # Keys GET /claims/{id} reads: a result without them must not be saved (and later reused).
+    ("extraction", "document_type", None),
+    ("extraction", "quality_status", None),
+    ("extraction", "issues", None),
+    ("extraction", "evidence", None),
+    ("extraction", "pages", None),
+    ("review", "fields", None),
+    ("review", "authenticity_status", None),
+    ("extraction", "evidence", {"not": "a list"}),
+    ("review", "fields", ["not a dict"]),
+    ("review", "derived_fields", "not a dict"),
+])
+def test_result_missing_keys_the_api_reads_is_not_saved(client, upload, part, key, value):
+    up = upload()
+
+    class MissingKey(MockExtractor):
+        version = "missing-key"
+
+        def extract(self, *args, **kwargs):
+            result = super().extract(*args, **kwargs)
+            if value is None:
+                del result[part][key]
+            else:
+                result[part][key] = value
+            return result
+
+    run_once(PostgresJobQueue(), MissingKey(sleep=lambda _: None))
+    job = _job(up["job_id"])
+    assert (job.status, job.last_error_code) == ("failed", "UNEXPECTED_RESULT")
+    assert _results() == [] and _jobs(kinds.REVIEW) == []
+    assert client.get(f"/claims/{up['claim_id']}").status_code == 200
+
+
 def test_different_version_is_not_reused(upload):
     content = make_pdf()
     upload(content)
