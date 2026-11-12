@@ -61,7 +61,7 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 - decision-ai: Jev 판단 라이브러리
 
 ## Git
-- 제목 형식: `유형: 내용` (feat, fix, chore, docs, refactor, test). 머지는 squash만 쓴다.
+- 이슈·PR·커밋 제목 형식: `유형: 작업 내용` (feature, fix, hotfix, perf, refactor, docs, test, chore). 머지는 squash만 쓰고, PR 제목이 그대로 main 커밋 제목이 된다.
 - 기본 브랜치에 바로 push하지 않고 브랜치 → PR로 올린다. 다른 레포 이슈는 `Closes FinalProjP05-6/<repo>#N`로 연결한다.
 
 ## 일정

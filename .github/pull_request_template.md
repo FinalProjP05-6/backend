@@ -1,4 +1,4 @@
-<!-- PR 제목이 squash 머지 커밋 제목이 됩니다. `유형: 내용` 형식으로 써 주세요. -->
+<!-- 제목은 `유형: 작업 내용` 형식 (feature, fix, hotfix, perf, refactor, docs, test, chore). squash 머지하면 PR 제목이 그대로 main 커밋 제목이 됩니다. -->
 ## 관련 Issue
 Closes #
 

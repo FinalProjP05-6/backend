@@ -1,9 +1,9 @@
 ---
 name: 계약 변경
 about: 요청/응답 스키마를 바꾸는 이슈
-title: "계약: "
+title: "refactor: "
 ---
-
+<!-- 제목은 `유형: 작업 내용` 형식 (feature, fix, hotfix, perf, refactor, docs, test, chore). squash 머지하면 PR 제목이 그대로 main 커밋 제목이 됩니다. -->
 ## 목적
 어떤 요청/응답 스키마를 왜 바꾸는지 적어 주세요.
 
