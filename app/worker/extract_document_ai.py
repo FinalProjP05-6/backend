@@ -72,7 +72,9 @@ class DocumentAiExtractor:
                 document_id=document_id,
                 extraction_run_id=extraction_run_id,
                 image_reader=None,  # VLM image reading is off: no key in extract-worker
-                document_quality=None,  # TODO: who supplies it is open (docs/real-ocr.md)
+                # Kept None (agreed 11/12): missing OCR values alone never mean "unreadable";
+                # HR decides re-upload requests (docs/real-ocr.md).
+                document_quality=None,
                 mode=self._mode,
                 **self._reader_options(),
             )

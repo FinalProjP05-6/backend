@@ -95,8 +95,56 @@ paddlepaddle 3.3.1은 linux aarch64 wheel이 없어서 extract-worker는 linux/a
 
 PNG(OCR)에서는 `student_name`, `payment_month`, `gross_education_amount` 등이 `not_found`, `academic_year`, `education_burden_amount`가 `needs_review`였습니다. 텍스트 PDF에서는 모두 `extracted`였습니다(서식에 없는 `applicant_name`, `student_relationship`, `use_purpose`는 `not_found`). OCR 품질 판단은 document-ai 쪽 일이고, BE는 결과를 그대로 저장합니다.
 
-## 확인 필요
+## 실행 기록 (4단계: 문서별 대기·처리 시간)
 
-- **실제 OCR에서 `reject_and_request_reupload`가 나오지 않음.** document-ai `4f8af6f`의 `review_extraction`은 호출자가 `document_quality="unreadable"`을 넘길 때만 이 followup을 냅니다(허용 값 `None`/`readable`/`unreadable`, 근거 `basis: caller_quality_assessment`). docstring에는 이 값이 OCR이나 신청값이 아니라 이미지를 따로 읽어 판단한 결과여야 한다고 적혀 있습니다. BE는 지금 `document_quality=None`으로 호출하므로, 판독이 나빠도 `hr_review`까지만 나옵니다. 누가(BE·document-ai) 어떤 값을 만들어 넘길지 태관 님과 정해야 합니다. 정하기 전까지 코드는 바꾸지 않습니다. 그동안 "보완 요청 후보" 화면 예시는 목업 추출기로 만든 것만 있습니다.
+extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/worker/job_log.py`). id·코드·시간만 들어가고 파일명·필드 값·오류 메시지는 넣지 않습니다. 처리 시간이 `EXTRACT_SLOW_SECONDS`(기본 30초)를 넘으면 같은 줄이 `"level":"WARNING"`, `"slow":true`로 나옵니다. 강제 중단은 하지 않습니다(멈춘 작업은 lease가 만료되면 다시 가져감).
+
+```json
+{"ts":"2026-11-12T00:39:...","level":"INFO","event":"extract_job","job_id":3,"document_id":2,"run_id":"…","attempt":1,"max_attempts":3,"outcome":"succeeded","error_code":null,"document_ai_version":"4f8af6fb…","reused":false,"followup_action":"hr_review","queue_wait_ms":861,"since_enqueue_ms":861,"claim_ms":5.6,"process_ms":9294,"extraction_ms":9258,"review_ms":13,"document_ai_total_ms":9271,"slow":false,"slow_threshold_s":30.0}
+```
+
+- `queue_wait_ms`: 실행할 수 있게 된 때(처음 등록, 재시도 대기가 끝난 때, lease 만료)부터 claim까지. `since_enqueue_ms`: 작업 등록부터 이번 claim까지(이전 시도와 재시도 대기 포함). 둘 다 DB 시계로 claim 쿼리 안에서 계산합니다.
+- `process_ms`: 워커가 잰 처리 전체(파일 읽기 + document-ai + 저장). `extraction_ms`/`review_ms`/`document_ai_total_ms`: document-ai `timing`. 이전 결과를 재사용하면(`reused: true`) document-ai를 돌리지 않았으므로 `null`입니다.
+
+### 사례별 결과
+
+11/12 09:39~09:41, 새 DB(재사용 없음), 개발 스택과 분리한 compose 프로젝트, extract-worker 1개, 맥 에뮬레이션. 예열(Reader 생성) 2.81초. 입력은 모두 1190×1684 가상 문서입니다.
+
+| 사례 | 입력 | 시도 | 대기 (`queue_wait_ms`) | 처리 (`process_ms`) | 그중 추출 / 검토 | followup | 필드 상태 | 화면 |
+|---|---|---|---|---|---|---|---|---|
+| 정상 | 텍스트 PDF | 1 | 842ms | 170ms | 119 / 9ms | `ready_for_policy_check` | extracted 10, not_found 3 | `hr_review` |
+| 정상(OCR) | 같은 PDF를 렌더링한 PNG | 1 | 861ms | 9,294ms | 9,258 / 13ms | `hr_review` | extracted 3, not_found 8, needs_review 2 | `hr_review` |
+| 판독 불가 | 저해상도·흐림 처리 PNG | 1 | 751ms | 6,581ms | 6,541 / 10ms | `hr_review` (`READING_REVIEW_REQUIRED`) | not_found 9 | `hr_review` |
+| 파일 손상 | 뒷부분을 자른 PNG (2,000바이트) | 3 | 612 / 44 / 93ms | 19 / 11 / 21ms | – | – | – | `system_failed` (`EXTRACTION_FAILED`, `category: system`) |
+
+동시에 3건(서로 다른 PNG)을 올렸을 때:
+
+| 순서 | 대기 | 처리 |
+|---|---|---|
+| 1 | 756ms | 8,970ms |
+| 2 | 9,695ms | 9,464ms |
+| 3 | 19,132ms | 9,660ms |
+
+- 혼자 올린 문서의 대기 0.6~0.9초는 워커가 할 일이 없을 때 1초마다 확인하기 때문입니다(`WORKER_POLL_SECONDS=1.0`).
+- 워커가 1개라 동시에 올린 문서는 하나씩 처리되고, 뒤 문서의 대기가 앞 문서 처리 시간만큼 늘었습니다. 업무량(회차당 약 120건)에서 몰리면 어떻게 될지는 재지 않았습니다.
+- 30초를 넘은 문서는 없어 경고 로그는 나오지 않았습니다. 경고 동작은 테스트(`tests/test_job_log.py`)로 확인했습니다.
+- 호출당 모델 초기화 시간: 지금 document-ai는 OCR 문서마다 Reader를 새로 만들고, 그 비용은 2번째 호출부터 약 0.3초입니다(위 "PaddleReader 생성만" 측정).
+- 예열 시간은 실행마다 2.74 / 3.26 / 3.30 / 2.81초였습니다.
+
+### 고칠 대상: 손상된 이미지가 시스템 실패로 3번 재시도됨
+
+뒷부분이 잘린 PNG를 document-ai가 `INVALID_DOCUMENT`(입력 문제, 재시도 안 함)가 아니라 `EXTRACTION_FAILED`(시스템 오류, 재시도)로 돌려줍니다. 그래서 같은 실패를 3번 반복하고(약 16초) 화면에 `category: system`으로 나옵니다. 파일을 다시 올리면 해결되는 문제인데 시스템 장애처럼 보입니다. 업로드 API는 PDF만 열어 확인하고 PNG·JPEG는 앞 8바이트만 봅니다. 두 가지 방법이 있고 아직 고치지 않았습니다.
+- document-ai가 이미지 열기·렌더링 실패를 `INVALID_DOCUMENT`로 분류 (태관 님 확인 필요)
+- BE 업로드 검사(`app/upload_rules.py`)에서 이미지도 한 번 열어 보고 422로 거절
+
+## 결정
+
+- **`document_quality`는 `None`으로 유지 (11/12 태관 님과 합의).** OCR에서 값이 빠졌다는 이유만으로 `unreadable`을 넣지 않습니다. 보완 요청은 HR이 확정합니다.
+  - 근거: document-ai `4f8af6f`의 `review_extraction`은 호출자가 `document_quality="unreadable"`을 넘길 때만 `reject_and_request_reupload`를 냅니다(허용 값 `None`/`readable`/`unreadable`, 근거 `basis: caller_quality_assessment`). docstring에는 이 값이 OCR이나 신청값이 아니라 이미지를 따로 읽어 판단한 결과여야 한다고 적혀 있습니다. OCR 누락은 흐린 사진 말고도 서식 차이 등으로 생기므로, 그것만으로 판독 불가라고 정하면 신청자 잘못처럼 보일 수 있습니다.
+  - 결과: 실제 OCR에서는 판독이 나빠도 followup이 `hr_review`까지만 나옵니다(아래 판독 불가 사례). 화면의 `reupload_candidate`(파일 보완 요청 후보)는 document-ai가 이 followup을 낼 때만 나오므로 지금 실제 OCR에서는 나오지 않습니다. 보완 요청은 HR 결정 단계(`hr_decision`)에서 다룹니다. `docs/api-examples/claim-reupload-candidate.json`은 목업 추출기로 만든 예시로 남겨 둡니다.
+  - ~~확인 필요: 누가(BE·document-ai) 어떤 `document_quality` 값을 만들어 넘길지 태관 님과 정해야 함~~ → 위 결정으로 닫음(11/12).
+
+## 남은 일
+
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
-- **#18 머지 후 SHA 교체**: squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, 머지 직후 `pyproject.toml`의 `rev`와 lock을 main SHA로 바꿔야 합니다.
+- **#18 머지 후 SHA 교체**: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.
