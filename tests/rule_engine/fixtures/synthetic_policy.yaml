@@ -1,0 +1,67 @@
+# 전부 가상 데이터이며 실제 지원 자격·한도·승인 기준이 아니다.
+schema_version: rule-policy-v1-draft
+program_code: DEMO_SUPPORT
+policy_version: SYNTHETIC-REG-v1
+approval_status: draft
+execution_enabled: false
+clauses:
+  - chunk_id: DEMO-A01-P1
+    clause_label: 가상 규정 제1조 제1항
+    policy_version: SYNTHETIC-REG-v1
+    sources: [SYNTHETIC]
+conditions:
+  - id: doc_required
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: required
+        fields: [claim.requested_amount, employee.role]
+  - id: claim_match
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: equals
+        left: claim.year
+        right: document.year
+  - id: employee_eligibility
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: allowed_values
+        field: employee.role
+        values: [synthetic_employee]
+  - id: duplicate_couple
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: no_duplicate
+        flag_field: history.duplicate_exists
+  - id: amount_match
+    stage: 2
+    method: code
+    configuration_status: unconfirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: limit
+        field: claim.requested_amount
+        maximum: null
+  - id: item_class
+    stage: 1
+    method: jev
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks: []
