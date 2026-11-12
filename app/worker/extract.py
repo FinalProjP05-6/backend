@@ -67,32 +67,64 @@ def _input_path(job: ClaimedJob, rel: str) -> Path:
     return path
 
 
-# Keys GET /claims/{id} reads from a saved result (app/api/claims.py _reading/_document), with the
-# types its response model expects. A result without them would be saved, reused, and then break
-# every GET of that claim, so it is rejected here as a contract error instead.
+# The shape GET /claims/{id} needs from a saved result. Without it the result would be saved,
+# reused, and then break every GET of that claim (500), so it is a contract error instead.
+# - Top-level keys and types: what app/api/claims.py _reading/_document read and what its response
+#   model validates (issues/evidence/pages are list[dict], fields/followup/derived_fields dict).
+# - Keys inside list items and field values: what docs/api-examples/README.md promises FE
+#   (evidence bbox/page/id for highlighting, pages width/height for bbox scaling, field status,
+#   issue code). Other keys pass through unchecked, as document-ai's contract may add more.
 _API_KEYS: dict[str, dict[str, type]] = {
     "extraction": {"document_type": str, "quality_status": str, "issues": list, "evidence": list, "pages": list},
     "review": {"fields": dict, "followup": dict, "authenticity_status": str},
 }
 
 
-def _has_api_keys(result: dict[str, Any]) -> bool:
-    return all(
-        isinstance(result[part].get(key), kind) for part, keys in _API_KEYS.items() for key, kind in keys.items()
-    ) and isinstance(result["review"].get("derived_fields", {}), dict)
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _check(result: Any, *, source_sha256: str, document_id: str | None = None,
-           extraction_run_id: str | None = None) -> None:
+def _evidence_ok(e: Any) -> bool:
+    bbox = e.get("bbox") if isinstance(e, dict) else None
+    return (isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("page"), int)
+            and isinstance(bbox, list) and len(bbox) == 4 and all(_num(v) for v in bbox))
+
+
+def _page_ok(p: Any) -> bool:
+    return isinstance(p, dict) and isinstance(p.get("page"), int) and _num(p.get("width")) and _num(p.get("height"))
+
+
+def _issue_ok(i: Any) -> bool:
+    return isinstance(i, dict) and isinstance(i.get("code"), str)
+
+
+def _field_ok(f: Any) -> bool:
+    return isinstance(f, dict) and isinstance(f.get("status"), str)
+
+
+def _api_shape_ok(result: dict[str, Any]) -> bool:
+    extraction, review = result["extraction"], result["review"]
+    return (
+        all(isinstance(result[part].get(key), kind) for part, keys in _API_KEYS.items() for key, kind in keys.items())
+        and isinstance(review.get("derived_fields", {}), dict)
+        and all(_issue_ok(i) for i in extraction["issues"])
+        and all(_evidence_ok(e) for e in extraction["evidence"])
+        and all(_page_ok(p) for p in extraction["pages"])
+        and all(isinstance(k, str) and _field_ok(f) for k, f in review["fields"].items())
+    )
+
+
+def _valid(result: Any, *, source_sha256: str, document_id: str | None = None,
+           extraction_run_id: str | None = None) -> bool:
     try:
         extraction, review = result["extraction"], result["review"]
-        ok = (
+        return bool(
             extraction["schema_version"] == EXTRACTION_SCHEMA_VERSION
             and extraction["extraction_status"] == "completed"
             and review["schema_version"] == REVIEW_SCHEMA_VERSION
             and review["followup"]["action"] in FOLLOWUP_ACTIONS
             and isinstance(result["timing"], dict)
-            and _has_api_keys(result)
+            and _api_shape_ok(result)
             and extraction["document_id"] == review["document_id"]
             and extraction["extraction_run_id"] == review["extraction_run_id"]
             and extraction["source_sha256"] == review["source_sha256"] == source_sha256
@@ -100,8 +132,11 @@ def _check(result: Any, *, source_sha256: str, document_id: str | None = None,
             and (extraction_run_id is None or extraction["extraction_run_id"] == extraction_run_id)
         )
     except (KeyError, TypeError, AttributeError):
-        ok = False
-    if not ok:
+        return False
+
+
+def _check(result: Any, **expected: Any) -> None:
+    if not _valid(result, **expected):
         raise PermanentError(error_codes.UNEXPECTED_RESULT, "result does not match the agreed contract versions")
 
 
@@ -128,8 +163,12 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         path = _input_path(job, rel)
         if prior is not None:
             data = {"extraction": prior.extraction, "review": prior.review, "timing": prior.timing}
-            _check(data, source_sha256=job.input_sha256)
-        else:
+            if not _valid(data, source_sha256=job.input_sha256):
+                # Saved before the current checks existed (or altered since): never reuse it.
+                # Run document-ai again; the new valid row becomes the one reused next time.
+                log.warning("stored result id=%s fails the contract check; extracting again", prior.id)
+                prior = data = None
+        if prior is None:
             data = extractor.extract(
                 path, document_id=str(job.document_id), extraction_run_id=str(job.run_id)
             )

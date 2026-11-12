@@ -293,3 +293,101 @@ def test_extract_worker_ignores_review_jobs(upload):
     queue = PostgresJobQueue()
     assert run_once(queue, mock) is True       # extract job -> review queued
     assert run_once(queue, mock) is False      # review job is not ours
+
+
+def _set(part, key, value):
+    def mutate(result):
+        result[part][key] = value
+    return mutate
+
+
+def _edit_first(part, key, fn):
+    def mutate(result):
+        fn(result[part][key][0])
+    return mutate
+
+
+def _first_field(fn):
+    def mutate(result):
+        fn(next(iter(result["review"]["fields"].values())))
+    return mutate
+
+
+# Shapes that passed the old top-level type check but break GET /claims/{id} or what it promises FE.
+BAD_ITEMS = {
+    "evidence item not a dict": _set("extraction", "evidence", ["invalid"]),  # reported in PR #6 review
+    "evidence without bbox": _edit_first("extraction", "evidence", lambda e: e.pop("bbox")),
+    "evidence bbox of 3": _edit_first("extraction", "evidence", lambda e: e.update(bbox=[0, 0, 1])),
+    "evidence bbox text": _edit_first("extraction", "evidence", lambda e: e.update(bbox=["0", 0, 1, 1])),
+    "evidence without page": _edit_first("extraction", "evidence", lambda e: e.pop("page")),
+    "evidence without id": _edit_first("extraction", "evidence", lambda e: e.pop("id")),
+    "page item not a dict": _set("extraction", "pages", [1]),
+    "page without width": _edit_first("extraction", "pages", lambda p: p.pop("width")),
+    "page height bool": _edit_first("extraction", "pages", lambda p: p.update(height=True)),
+    "issue item not a dict": _set("extraction", "issues", ["invalid"]),
+    "issue without code": _set("extraction", "issues", [{"reason": "x"}]),
+    "field value not a dict": _set("review", "fields", {"school_name": "서울대학교"}),
+    "field without status": _first_field(lambda f: f.pop("status")),
+}
+
+
+class Mutating(MockExtractor):
+    def __init__(self, mutate, version="mock"):
+        super().__init__(sleep=lambda _: None)
+        self.mutate, self.version = mutate, version
+
+    def extract(self, *args, **kwargs):
+        result = super().extract(*args, **kwargs)
+        self.mutate(result)
+        return result
+
+
+@pytest.mark.parametrize("mutate", BAD_ITEMS.values(), ids=BAD_ITEMS.keys())
+def test_new_result_with_bad_list_items_is_not_saved(client, upload, mutate):
+    up = upload()
+    run_once(PostgresJobQueue(), Mutating(mutate))
+    job = _job(up["job_id"])
+    assert (job.status, job.last_error_code) == ("failed", "UNEXPECTED_RESULT")
+    assert _results() == [] and _jobs(kinds.REVIEW) == []
+    assert client.get(f"/claims/{up['claim_id']}").status_code == 200
+
+
+def _corrupt_stored(result_id: int) -> None:
+    """A row saved before the item checks existed (taken from the review report)."""
+    with SessionLocal() as s, s.begin():
+        row = s.get(ExtractionResult, result_id)
+        row.extraction = {**row.extraction, "evidence": ["invalid"]}
+
+
+def test_bad_stored_result_is_not_reused_and_is_extracted_again(client, upload):
+    content = make_pdf()
+    upload(content)
+    run_once(PostgresJobQueue(), mock)
+    [bad] = _results()
+    _corrupt_stored(bad.id)
+    second = upload(content)
+
+    run_once(PostgresJobQueue(), mock)
+    job = _job(second["job_id"])
+    assert job.status == "succeeded" and job.result["reused_from_id"] is None
+    _, fresh = _results()
+    assert fresh.reused_from_id is None and fresh.document_id == second["document_id"]
+    assert fresh.extraction["evidence"] != ["invalid"]
+    assert len(_jobs(kinds.REVIEW)) == 2
+    assert client.get(f"/claims/{second['claim_id']}").status_code == 200
+
+
+def test_bad_stored_result_and_bad_new_result_save_nothing(client, upload):
+    content = make_pdf()
+    upload(content)
+    run_once(PostgresJobQueue(), mock)
+    [bad] = _results()
+    _corrupt_stored(bad.id)
+    second = upload(content)
+
+    run_once(PostgresJobQueue(), Mutating(BAD_ITEMS["evidence item not a dict"]))
+    job = _job(second["job_id"])
+    assert (job.status, job.last_error_code) == ("failed", "UNEXPECTED_RESULT")
+    assert [r.id for r in _results()] == [bad.id]
+    assert all(j.document_id != second["document_id"] for j in _jobs(kinds.REVIEW))
+    assert client.get(f"/claims/{second['claim_id']}").status_code == 200
