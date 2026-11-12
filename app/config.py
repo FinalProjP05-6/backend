@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     # mock: tests, CI and api development (no document-ai install). document_ai: real OCR,
     # needs the `extract` dependency group (extract-worker image only).
     extractor: Literal["mock", "document_ai"] = "mock"
+    # EXTRACTOR=document_ai only. The extract-worker image sets both (Dockerfile); models are
+    # baked into the image at build time and never downloaded at run time.
+    document_ai_model_dir: Path | None = None
+    # auto: PDF text layer first, OCR when a page has none (images always OCR). paddle: OCR every page.
+    document_ai_mode: Literal["auto", "paddle"] = "auto"
 
 
 settings = Settings()

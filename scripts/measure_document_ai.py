@@ -1,0 +1,73 @@
+"""Time document-ai in one fresh process: N documents in a row, no DB or queue.
+
+Run inside the extract-worker image (needs the `extract` group), one process per mode:
+    python scripts/measure_document_ai.py --mode auto   FILE [--repeat 3]
+    python scripts/measure_document_ai.py --mode paddle FILE
+    python scripts/measure_document_ai.py --reader-init      # PaddleReader() alone, N times
+
+Call 1 includes loading Paddle into the process. Calls 2..N show what each document still pays
+while document-ai builds a new PaddleReader per call (see DocumentAiExtractor._reader_options).
+Prints one JSON object. Only timings and statuses, no field values.
+"""
+
+import argparse
+import json
+import platform
+import resource
+import time
+from pathlib import Path
+
+started = time.perf_counter()
+
+from app.config import settings  # noqa: E402
+from app.worker.extract_document_ai import DocumentAiExtractor  # noqa: E402
+
+import_seconds = time.perf_counter() - started
+
+
+def _rss_mb() -> float:
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)  # Linux: KiB
+
+
+def measure_extract(path: Path, mode: str, repeat: int) -> dict:
+    extractor = DocumentAiExtractor(model_dir=settings.document_ai_model_dir, mode=mode)
+    calls = []
+    for i in range(1, repeat + 1):
+        t = time.perf_counter()
+        result = extractor.extract(path, document_id="MEASURE", extraction_run_id=f"MEASURE-{i}")
+        calls.append({
+            "call": i,
+            "wall_seconds": round(time.perf_counter() - t, 3),
+            "timing": result["timing"],
+            "page_methods": [p["method"] for p in result["extraction"]["pages"]],
+            "followup_action": result["review"]["followup"]["action"],
+            "max_rss_mb": _rss_mb(),
+        })
+    return {"mode": mode, "file_suffix": path.suffix, "document_ai_version": extractor.version, "calls": calls}
+
+
+def measure_reader_init(repeat: int) -> dict:
+    from document_ai.ocr import PaddleReader
+
+    calls = []
+    for i in range(1, repeat + 1):
+        t = time.perf_counter()
+        PaddleReader(settings.document_ai_model_dir)
+        calls.append({"call": i, "seconds": round(time.perf_counter() - t, 3), "max_rss_mb": _rss_mb()})
+    return {"reader_init": calls}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("file", nargs="?", type=Path)
+    parser.add_argument("--mode", choices=["auto", "paddle"], default="auto")
+    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--reader-init", action="store_true")
+    args = parser.parse_args()
+    out = measure_reader_init(args.repeat) if args.reader_init else measure_extract(args.file, args.mode, args.repeat)
+    out.update(machine=platform.machine(), import_seconds=round(import_seconds, 3))
+    print(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

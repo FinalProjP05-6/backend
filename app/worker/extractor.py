@@ -29,6 +29,11 @@ class Extractor(Protocol):
     # Results are reused only for the same input_sha256 and the same version.
     version: str
 
+    def warm_up(self) -> float:
+        """Load models once at worker start; raise ExtractionError on a deployment problem.
+        Returns the seconds it took."""
+        ...
+
     def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
         """Same shape as document_ai.review.extract_for_review: {extraction, review, timing}.
         Raises ExtractionError on failure."""

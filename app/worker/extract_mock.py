@@ -55,6 +55,9 @@ class MockExtractor:
     def __init__(self, sleep: Callable[[float], None] = time.sleep) -> None:
         self._sleep = sleep
 
+    def warm_up(self) -> float:
+        return 0.0
+
     def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
         source = Path(path).read_bytes()
         self._sleep(random.uniform(1.0, 2.0))

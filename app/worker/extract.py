@@ -155,7 +155,12 @@ def make_extractor() -> Extractor:
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     queue, extractor = get_job_queue(), make_extractor()
+    # Fails fast on a deployment problem (missing models or OCR dependency): the worker exits
+    # before claiming jobs, so queued documents wait instead of all ending as system failures.
+    warm_up_seconds = extractor.warm_up()
+    log.info("extractor ready version=%s warm_up_seconds=%.2f", extractor.version, warm_up_seconds)
     run_forever("extract-worker", lambda: run_once(queue, extractor))
 
 
