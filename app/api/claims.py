@@ -162,7 +162,10 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None) -> 
         reading: Reading | StageStatus = _reading(result)
         authenticity = StageStatus(status=result.review["authenticity_status"])
     else:
-        reading = NOT_AVAILABLE if proc_status == "failed" else PENDING
+        # succeeded without a row: only a job from before extraction_results existed (the spike
+        # kept a v0 mock result in jobs.result, which is not migrated). complete() writes the row
+        # and the job status in one transaction, so a new job never ends up like this.
+        reading = NOT_AVAILABLE if proc_status in ("failed", "succeeded") else PENDING
         authenticity = reading
     return DocumentView(
         id=d.id,

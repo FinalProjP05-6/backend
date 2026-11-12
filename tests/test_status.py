@@ -153,3 +153,20 @@ def test_document_screen_status(processing, action, expected):
 )
 def test_claim_screen_status(docs, expected):
     assert claim_screen_status(docs) == expected
+
+
+def test_legacy_succeeded_job_without_result_row_is_not_available(client, upload):
+    # A spike-era job: succeeded with a v0 mock result in jobs.result and no extraction_results row
+    # (not migrated). GET must not fail and must not pretend reading is still coming.
+    up = upload()
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE jobs SET status = 'succeeded', attempt_count = 1, "
+            "result = CAST(:r AS jsonb) WHERE id = :id"
+        ), {"id": up["job_id"], "r": '{"schema_version": "document-result-v0-draft", "fields": {}}'})
+    r = client.get(f"/claims/{up['claim_id']}")
+    assert r.status_code == 200
+    [doc] = r.json()["documents"]
+    assert doc["processing"]["status"] == "succeeded"
+    assert doc["reading"] == {"status": "not_available"}
+    assert doc["authenticity"] == {"status": "not_available"}
