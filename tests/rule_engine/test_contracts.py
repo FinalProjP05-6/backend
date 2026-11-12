@@ -141,6 +141,55 @@ def test_unresolved_ai_classification_cannot_offer_support(execution, status):
         )
 
 
+@pytest.mark.parametrize("execution", ["completed", "skipped", "failed"])
+def test_classified_item_requires_a_treatment(execution):
+    with pytest.raises(ValidationError, match="classified item requires"):
+        ItemClassification(
+            request_id="decision", policy_version="TEST-v1", execution_status=execution,
+            condition_status="classified", treatment=None,
+        )
+
+
+@pytest.mark.parametrize("treatment", ["support", "exclude"])
+def test_completed_classification_preserves_treatment(treatment):
+    classification = ItemClassification(
+        request_id="decision", policy_version="TEST-v1", execution_status="completed",
+        condition_status="classified", treatment=treatment,
+    )
+    assert classification.treatment == treatment
+
+
+@pytest.mark.parametrize("execution,status", [
+    ("completed", "needs_review"), ("skipped", "needs_review"), ("failed", "error"),
+])
+def test_unresolved_classification_preserves_missing_treatment(execution, status):
+    # 분류 미완료와 처리 결과 없음의 조합은 그대로 유지한다.
+    classification = ItemClassification(
+        request_id="decision", policy_version="TEST-v1",
+        execution_status=execution, condition_status=status, treatment=None,
+    )
+    assert classification.treatment is None
+
+
+@pytest.mark.parametrize("status,code", [
+    ("calculated", "NORMAL"), ("undetermined", "REVIEW_REQUIRED"),
+    ("policy_violation", "POLICY_VIOLATION"),
+])
+@pytest.mark.parametrize("conflicting", [False, True])
+def test_calculation_result_rejects_duplicate_condition_ids(status, code, conflicting):
+    result = result_for(FIXTURES["cases"][0], FIXTURES["base_request"])
+    result.update(status=status, result_code=code)
+    if status != "calculated":
+        result["amount"] = None
+    duplicate = deepcopy(result["condition_results"][0])
+    if conflicting:
+        duplicate["status"] = "fail"
+    result["condition_results"].append(duplicate)
+    message = "unresolved or failed conditions" if status == "calculated" and conflicting else "condition IDs must be unique"
+    with pytest.raises(ValidationError, match=message):
+        CalculationResult.model_validate(result)
+
+
 @pytest.mark.parametrize("status,code", [("undetermined", "REVIEW_REQUIRED"), ("policy_violation", "POLICY_VIOLATION")])
 def test_uncertain_or_violating_result_cannot_be_converted_to_zero(status, code):
     result = result_for(FIXTURES["cases"][0], FIXTURES["base_request"])
@@ -169,6 +218,10 @@ def test_policy_snapshot_is_disabled_and_all_references_are_same_version():
     assert POLICY["policy_version"] == "TU-REG-v0.2"
     ids = [c["id"] for c in POLICY["conditions"]]
     assert len(ids) == len(set(ids)) == 19
+    # 같은 조항을 여러 조건이 참조하므로 전체 참조 수와 고유 조항 수를 구분한다.
+    clause_ids = [clause for condition in POLICY["conditions"] for clause in condition["clauses"]]
+    assert len(clause_ids) == 49
+    assert len(set(clause_ids)) == 47
     for condition in POLICY["conditions"]:
         assert condition["implementation_status"] == "pending"
         assert condition["sources"] and condition["clause_sources"]

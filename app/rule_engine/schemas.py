@@ -137,6 +137,10 @@ class ItemClassification(DraftModel):
 
     @model_validator(mode="after")
     def validate_treatment(self):
+        if self.condition_status == "classified" and (
+            self.execution_status != "completed" or self.treatment is None
+        ):
+            raise ValueError("a classified item requires completed execution and a treatment")
         if self.treatment is not None and (
             self.execution_status != "completed" or self.condition_status != "classified"
         ):
@@ -211,6 +215,9 @@ class CalculationResult(DraftModel):
                 raise ValueError("unresolved or failed conditions cannot yield a calculated amount")
         elif self.amount is not None:
             raise ValueError("an undetermined or violating request has no confirmed candidate amount")
+        ids = [result.condition_id for result in self.condition_results]
+        if len(ids) != len(set(ids)):
+            raise ValueError("condition IDs must be unique")
         for result in self.condition_results:
             if any(c.policy_version != self.policy.policy_version for c in result.clauses):
                 raise ValueError("clause and selected policy versions must match")
