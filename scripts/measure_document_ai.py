@@ -1,9 +1,17 @@
 """Time document-ai in one fresh process: N documents in a row, no DB or queue.
 
-Run inside the extract-worker image (needs the `extract` group), one process per mode:
-    python scripts/measure_document_ai.py --mode auto   FILE [--repeat 3]
-    python scripts/measure_document_ai.py --mode paddle FILE
-    python scripts/measure_document_ai.py --reader-init      # PaddleReader() alone, N times
+Run as a module from the repo root (`python -m`, so `app` is importable; `python scripts/...`
+would put only scripts/ on sys.path). It needs the `extract` group, i.e. the extract-worker image,
+which does not contain scripts/, so mount it (DATABASE_URL only satisfies settings; no DB is used):
+
+    docker run --rm --platform linux/amd64 -e DATABASE_URL=postgresql+psycopg://u@h/d \
+      -v "$PWD/scripts:/srv/scripts:ro" -v "<dir with samples>:/w:ro" \
+      --entrypoint python backend-extract-worker -m scripts.measure_document_ai --mode auto /w/sample.pdf
+
+One process per mode:
+    python -m scripts.measure_document_ai --mode auto   FILE [--repeat 3]
+    python -m scripts.measure_document_ai --mode paddle FILE
+    python -m scripts.measure_document_ai --reader-init      # PaddleReader() alone, N times
 
 Call 1 includes loading Paddle into the process. Calls 2..N show what each document still pays
 while document-ai builds a new PaddleReader per call (see DocumentAiExtractor._reader_options).
