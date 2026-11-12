@@ -41,6 +41,13 @@ class PgHarness:
     def make_due(self, job_id: int) -> None:
         self._exec("UPDATE jobs SET next_retry_at = now() WHERE id = :id", job_id)
 
+    def backdate(self, job_id: int, *, created: int, ready: int) -> None:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE jobs SET created_at = now() - :c * interval '1 second', "
+                "next_retry_at = now() - :r * interval '1 second' WHERE id = :id"
+            ), {"id": job_id, "c": created, "r": ready})
+
 
 class MemoryHarness:
     def __init__(self) -> None:
@@ -55,6 +62,11 @@ class MemoryHarness:
 
     def make_due(self, job_id: int) -> None:
         self.queue.jobs[job_id].next_retry_at = self.clock.now
+
+    def backdate(self, job_id: int, *, created: int, ready: int) -> None:
+        job = self.queue.jobs[job_id]
+        job.created_at = self.clock.now - timedelta(seconds=created)
+        job.next_retry_at = self.clock.now - timedelta(seconds=ready)
 
 
 @pytest.fixture(params=["postgres", "memory"])
@@ -100,14 +112,23 @@ def test_expired_lease_is_reclaimed(h):
 def test_fail_backoff_then_dead_and_non_retryable(h):
     job_id = h.enqueue(h.document_id)
     c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert h.queue.fail(c.id, c.lease_token, error="boom") == "queued"
+    assert h.queue.fail(c.id, c.lease_token, error="boom", code="EXTRACTION_FAILED") == "queued"
     assert h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60) is None  # backoff
     for expected in ("queued", "dead"):
         h.make_due(job_id)
         c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-        assert h.queue.fail(c.id, c.lease_token, error="boom") == expected
+        assert h.queue.fail(c.id, c.lease_token, error="boom", code="EXTRACTION_FAILED") == expected
 
     h.enqueue(h.document_id)
     c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert h.queue.fail(c.id, c.lease_token, error="bad", retryable=False) == "failed"
-    assert h.queue.fail(c.id, c.lease_token, error="again") is None
+    assert h.queue.fail(c.id, c.lease_token, error="bad", code="EXTRACTION_FAILED", retryable=False) == "failed"
+    assert h.queue.fail(c.id, c.lease_token, error="again", code="EXTRACTION_FAILED") is None
+
+
+def test_claim_reports_queue_wait_and_time_since_enqueue(h):
+    # Enqueued 10s ago, runnable (next_retry_at) since 4s ago, e.g. after a retry backoff.
+    job_id = h.enqueue(h.document_id)
+    h.backdate(job_id, created=10, ready=4)
+    c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
+    assert c.queue_wait_seconds == pytest.approx(4, abs=1)
+    assert c.since_enqueue_seconds == pytest.approx(10, abs=1)

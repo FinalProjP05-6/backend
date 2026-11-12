@@ -6,6 +6,7 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.162.2",
+    "pillow>=12.3.0",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
     "pypdf>=7.0.0",
@@ -25,3 +26,13 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.2.0",
 ]
+# extract-worker image only (EXTRACTOR=document_ai). Not a default group: the api image, tests
+# and CI never install it, so they need neither Paddle nor access to the private document-ai repo.
+# Install with `uv sync --group extract` (see docs/real-ocr.md for building without a GitHub token).
+extract = [
+    "skala-document-ai[ocr,preprocess]",
+]
+
+[tool.uv.sources]
+# document-ai PR #18 (not merged yet). Replace with the main SHA once #18 is merged.
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4f8af6fb52673417c18bb918af2beecab47b7dca" }

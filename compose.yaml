@@ -19,7 +19,9 @@ services:
       retries: 30
 
   api:
-    build: .
+    build:
+      context: .
+      target: api
     # Rebuild on every `up` (layer cache keeps it fast) so a pulled branch never runs a stale image.
     pull_policy: build
     env_file:
@@ -44,7 +46,13 @@ services:
       retries: 20
 
   extract-worker:
-    build: .
+    build:
+      context: .
+      target: extract-worker
+      additional_contexts:
+        # Local clone of the private document-ai repo; the build reads the commit pinned in
+        # uv.lock from it, so no GitHub token is needed (docs/real-ocr.md).
+        document-ai: ${DOCUMENT_AI_DIR:-../document-ai}
     pull_policy: build
     # paddlepaddle has no Linux arm64 wheel; Apple Silicon runs this under amd64 emulation.
     platform: linux/amd64
