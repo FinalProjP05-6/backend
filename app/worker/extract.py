@@ -166,6 +166,32 @@ def _sqlstate(e: SQLAlchemyError) -> str | None:
     return getattr(getattr(e, "orig", None), "sqlstate", None)
 
 
+def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: ExtractionResult | None
+                  ) -> tuple[ExtractionResult, dict[str, Any], NewJob]:
+    """Build everything complete() saves. Pure computation on the result: may raise on odd content."""
+    record = ExtractionResult(
+        document_id=job.document_id,
+        job_id=job.id,
+        extraction_run_id=job.run_id,
+        input_sha256=job.input_sha256,
+        extraction_schema_version=data["extraction"]["schema_version"],
+        review_schema_version=data["review"]["schema_version"],
+        document_ai_version=version,
+        # Point at the row that actually ran document-ai, not at another copy.
+        reused_from_id=(prior.reused_from_id or prior.id) if prior is not None else None,
+        extraction=data["extraction"],
+        review=data["review"],
+        timing=data["timing"],
+    )
+    summary = {
+        "followup_action": data["review"]["followup"]["action"],
+        "reused_from_id": record.reused_from_id,
+    }
+    review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
+                        input_sha256=_sha256({"extraction": data["extraction"], "review": data["review"]}))
+    return record, summary, review_job
+
+
 def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session],
              job: ClaimedJob, claim_ms: float) -> None:
     t1 = time.perf_counter()
@@ -202,40 +228,32 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
     else:
         # Every followup action (also reject_and_request_reupload) is a normal result: saved, never
         # auto-rejected. HR sees reject_and_request_reupload as a re-upload candidate.
-        record = ExtractionResult(
-            document_id=job.document_id,
-            job_id=job.id,
-            extraction_run_id=job.run_id,
-            input_sha256=job.input_sha256,
-            extraction_schema_version=data["extraction"]["schema_version"],
-            review_schema_version=data["review"]["schema_version"],
-            document_ai_version=extractor.version,
-            # Point at the row that actually ran document-ai, not at another copy.
-            reused_from_id=(prior.reused_from_id or prior.id) if prior is not None else None,
-            extraction=data["extraction"],
-            review=data["review"],
-            timing=data["timing"],
-        )
-        summary = {
-            "followup_action": data["review"]["followup"]["action"],
-            "reused_from_id": record.reused_from_id,
-        }
-        review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
-                            input_sha256=_sha256({"extraction": data["extraction"], "review": data["review"]}))
         try:
-            saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
-        except SQLAlchemyError as e:
-            # complete() ran in one transaction, already rolled back: nothing of this job was saved.
-            # Log the code and SQLSTATE only; the message can quote OCR text (e.g. JSONB CONTEXT).
-            # The result is not altered to make it fit (e.g. NUL removed): document-ai's output is kept as is.
-            sqlstate = _sqlstate(e)
-            retryable = not (sqlstate or "").startswith("22")  # 22xxx: data exception, same every time
+            record, summary, review_job = _prepare_save(job, extractor.version, data, prior)
+        except Exception as e:
+            # Same input, same failure on every attempt (e.g. a lone surrogate in OCR text cannot be
+            # encoded for the hash; a structure outside the contract raises KeyError). Not retried.
+            # Only the exception type is logged: the message can quote the value. Nothing is altered.
             error_code = error_codes.RESULT_SAVE_FAILED
-            log.warning("result save failed job_id=%s code=%s sqlstate=%s retry=%s",
-                        job.id, error_code, sqlstate, retryable)
-            outcome = queue.fail(job.id, job.lease_token, error=error_code, code=error_code, retryable=retryable)
+            log.warning("result save failed job_id=%s code=%s stage=prepare type=%s retry=False",
+                        job.id, error_code, type(e).__name__)
+            outcome = queue.fail(job.id, job.lease_token, error=error_code, code=error_code, retryable=False)
         else:
-            outcome = "succeeded" if saved else None
+            try:
+                saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
+            except SQLAlchemyError as e:
+                # complete() ran in one transaction, already rolled back: nothing of this job was saved.
+                # Log the code and SQLSTATE only; the message can quote OCR text (e.g. JSONB CONTEXT).
+                # The result is not altered to make it fit (e.g. NUL removed): document-ai's output is kept as is.
+                sqlstate = _sqlstate(e)
+                retryable = not (sqlstate or "").startswith("22")  # 22xxx: data exception, same every time
+                error_code = error_codes.RESULT_SAVE_FAILED
+                log.warning("result save failed job_id=%s code=%s sqlstate=%s retry=%s",
+                            job.id, error_code, sqlstate, retryable)
+                outcome = queue.fail(job.id, job.lease_token, error=error_code, code=error_code,
+                                     retryable=retryable)
+            else:
+                outcome = "succeeded" if saved else None
     process_seconds = time.perf_counter() - t1
     # On failure `data` may be absent or not match the contract, so it is not logged.
     _emit(job, extractor.version, outcome, error_code, data if error_code is None else None,
