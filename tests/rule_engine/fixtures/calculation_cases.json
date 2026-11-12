@@ -1,0 +1,335 @@
+{
+  "notice": "SYNTHETIC design expectations only; no engine was executed; no real tuition policy approval implied.",
+  "base_request": {
+    "request_id": "synthetic-calculate-1",
+    "submission_id": "synthetic-submission-1",
+    "policy": {
+      "program_code": "DEMO_SUPPORT",
+      "policy_version": "SYNTHETIC-REG-v1",
+      "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "checks": {
+      "request_id": "synthetic-check-1",
+      "submission_id": "synthetic-submission-1",
+      "policy": {
+        "program_code": "DEMO_SUPPORT",
+        "policy_version": "SYNTHETIC-REG-v1",
+        "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "results": [
+        {
+          "condition_id": "claim_match",
+          "status": "pass",
+          "reason": "Synthetic condition result",
+          "clauses": [],
+          "evidence_refs": []
+        }
+      ],
+      "pending_condition_ids": [
+        "item_class",
+        "amount_match"
+      ]
+    },
+    "items": [
+      {
+        "document_id": "synthetic-document-1",
+        "extraction_run_id": "synthetic-run-1",
+        "item_id": "row-1",
+        "amount": {
+          "state": "available",
+          "value": 800000,
+          "reason": "Synthetic contract example",
+          "method": "synthetic_fixture",
+          "evidence_refs": [],
+          "unit": "KRW"
+        },
+        "amount_basis": "paid_amount",
+        "classification": {
+          "request_id": "synthetic-decision-1",
+          "policy_version": "SYNTHETIC-REG-v1",
+          "execution_status": "completed",
+          "condition_status": "classified",
+          "treatment": "support"
+        }
+      }
+    ],
+    "requested_amount": {
+      "state": "available",
+      "value": 800000,
+      "reason": "Synthetic contract example",
+      "method": "synthetic_fixture",
+      "evidence_refs": [],
+      "unit": "KRW"
+    },
+    "deductible_amount": {
+      "state": "available",
+      "value": 0,
+      "reason": "Synthetic contract example",
+      "method": "synthetic_fixture",
+      "evidence_refs": [],
+      "unit": "KRW"
+    },
+    "paid_amount": {
+      "state": "available",
+      "value": 800000,
+      "reason": "Synthetic contract example",
+      "method": "synthetic_fixture",
+      "evidence_refs": [],
+      "unit": "KRW"
+    },
+    "items_complete": "complete",
+    "facts": {}
+  },
+  "cases": [
+    {
+      "id": "normal",
+      "description": "Confirmed eligible paid item; no deductions",
+      "request_overrides": {},
+      "expected": {
+        "status": "calculated",
+        "amount": 800000,
+        "eligible_amount": 800000,
+        "reasons": [
+          "Synthetic paid amount equals requested amount"
+        ],
+        "result_code": "NORMAL"
+      }
+    },
+    {
+      "id": "zero",
+      "description": "Explicitly available zero is not missing",
+      "request_overrides": {
+        "items.0.amount.value": 0,
+        "requested_amount.value": 0,
+        "paid_amount.value": 0
+      },
+      "expected": {
+        "status": "calculated",
+        "amount": 0,
+        "eligible_amount": 0,
+        "reasons": [
+          "All required amounts are explicitly zero"
+        ],
+        "result_code": "NORMAL"
+      }
+    },
+    {
+      "id": "violation",
+      "description": "Requested exceeds known eligible amount in synthetic policy",
+      "request_overrides": {
+        "requested_amount.value": 800001
+      },
+      "expected": {
+        "status": "policy_violation",
+        "amount": null,
+        "eligible_amount": 800000,
+        "reasons": [
+          "Requested amount exceeds synthetic eligible amount"
+        ],
+        "result_code": "POLICY_VIOLATION"
+      }
+    },
+    {
+      "id": "paid_not_present",
+      "description": "Required payment amount state: not_present",
+      "request_overrides": {
+        "paid_amount.state": "not_present",
+        "paid_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is not_present"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "paid_unreadable",
+      "description": "Required payment amount state: unreadable",
+      "request_overrides": {
+        "paid_amount.state": "unreadable",
+        "paid_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is unreadable"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "paid_unavailable",
+      "description": "Required payment amount state: unavailable",
+      "request_overrides": {
+        "paid_amount.state": "unavailable",
+        "paid_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is unavailable"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "paid_not_in_template",
+      "description": "Required payment amount state: not_in_template",
+      "request_overrides": {
+        "paid_amount.state": "not_in_template",
+        "paid_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is not_in_template"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "paid_needs_review",
+      "description": "Required payment amount state: needs_review",
+      "request_overrides": {
+        "paid_amount.state": "needs_review"
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is needs_review"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "paid_conflict",
+      "description": "Required payment amount state: conflict",
+      "request_overrides": {
+        "paid_amount.state": "conflict"
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Payment amount is conflict"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "missing_deduction",
+      "description": "Missing scholarship information cannot imply zero deduction",
+      "request_overrides": {
+        "deductible_amount.state": "unavailable",
+        "deductible_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Deduction completeness is unavailable"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "gross_only",
+      "description": "Classification of gross expense does not prove paid cost",
+      "request_overrides": {
+        "items.0.amount_basis": "gross_education_amount",
+        "paid_amount.state": "unavailable",
+        "paid_amount.value": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Only gross amount is available; actual payment is unavailable"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "classification_skipped",
+      "description": "Missing classification cannot imply exclusion",
+      "request_overrides": {
+        "items.0.classification.execution_status": "skipped",
+        "items.0.classification.condition_status": "needs_review",
+        "items.0.classification.treatment": null
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Item classification was skipped"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "rule_review",
+      "description": "Successful item classification does not override rule review",
+      "request_overrides": {
+        "checks.results.0.status": "review"
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "A required deterministic condition needs review"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "id": "rule_fail",
+      "description": "Classification does not override known eligibility failure",
+      "request_overrides": {
+        "checks.results.0.status": "fail"
+      },
+      "expected": {
+        "status": "policy_violation",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "A required deterministic condition failed"
+        ],
+        "result_code": "POLICY_VIOLATION"
+      }
+    },
+    {
+      "id": "incomplete_items",
+      "description": "Empty unknown item list cannot imply eligible amount zero",
+      "request_overrides": {
+        "items": [],
+        "items_complete": "unknown"
+      },
+      "expected": {
+        "status": "undetermined",
+        "amount": null,
+        "eligible_amount": null,
+        "reasons": [
+          "Item coverage is unknown"
+        ],
+        "result_code": "REVIEW_REQUIRED"
+      }
+    }
+  ]
+}
