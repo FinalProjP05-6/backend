@@ -115,3 +115,46 @@ def test_loop_logs_traceback_only_when_debug_setting_is_on(caplog, monkeypatch):
     with caplog.at_level(logging.DEBUG):
         run_step("extract-worker", _crash(7))
     assert "Traceback" in caplog.text and SECRET in caplog.text
+
+
+# --- Preparing the record before complete(): exceptions there must end as a failed job, not a crash ---
+
+def _lone_surrogate(result):
+    # json.dumps(ensure_ascii=False) keeps it; .encode() for the review job hash then raises.
+    result["extraction"]["evidence"][0]["text"] = SECRET + "\ud800tail"
+
+
+def test_unencodable_text_fails_the_job_at_once_before_saving(client, upload, caplog, events):
+    up = upload()
+    with caplog.at_level(logging.DEBUG):
+        assert run_once(PostgresJobQueue(), Mutating(_lone_surrogate)) is True  # handled, not raised
+
+    job = _job(up["job_id"])
+    assert (job.status, job.attempt_count) == ("failed", 1)  # not left running, not retried
+    assert (job.last_error_code, job.last_error) == ("RESULT_SAVE_FAILED", "RESULT_SAVE_FAILED")
+    assert _results() == [] and _jobs(kinds.REVIEW) == []
+    assert "UnicodeEncodeError" in caplog.text and "retry=False" in caplog.text
+    assert SECRET not in caplog.text and "tail" not in caplog.text and "ud800" not in caplog.text.lower()
+    [e] = events
+    assert (e["outcome"], e["error_code"]) == ("failed", "RESULT_SAVE_FAILED")
+    assert SECRET not in json.dumps(e)
+
+    doc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]
+    assert doc["screen_status"] == "system_failed"
+    assert doc["processing"]["error"] == {"code": "RESULT_SAVE_FAILED", "category": "system"}
+
+
+def test_record_building_error_also_fails_the_job_at_once(upload, monkeypatch, caplog):
+    # Any exception while building the record/summary/hash is the same input every attempt.
+    import app.worker.extract as extract
+
+    def broken(obj):
+        raise KeyError(f"missing {SECRET}")
+
+    monkeypatch.setattr(extract, "_sha256", broken)
+    up = upload()
+    with caplog.at_level(logging.DEBUG):
+        assert run_once(PostgresJobQueue(), Mutating(lambda r: None)) is True
+    job = _job(up["job_id"])
+    assert (job.status, job.last_error_code) == ("failed", "RESULT_SAVE_FAILED")
+    assert "KeyError" in caplog.text and SECRET not in caplog.text
