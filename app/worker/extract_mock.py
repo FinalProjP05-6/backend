@@ -28,7 +28,7 @@ from app.worker.extractor import ExtractionError
 _DATA = Path(__file__).with_name("mock_data")
 _NORMAL = json.loads((_DATA / "integrated_receipt.json").read_text(encoding="utf-8"))
 _UNREADABLE = json.loads((_DATA / "unreadable_followup.json").read_text(encoding="utf-8"))
-_FAIL = re.compile(rb"MOCK-FAIL-([A-Z_]+)")
+_FAIL = re.compile(rb"MOCK-FAIL-([A-Z0-9_]+)")  # codes may contain digits (INPUT_SHA256_MISMATCH)
 
 MOCK_VERSION = "mock"
 

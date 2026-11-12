@@ -223,11 +223,13 @@ def test_extraction_error_retry_classification(upload, code, status):
     assert _results() == [] and _jobs(kinds.REVIEW) == []
 
 
-def test_mock_failure_marker_raises_that_code(upload):
-    up = upload(make_pdf(marker="MOCK-FAIL-MODEL_FILES_MISSING"))
+@pytest.mark.parametrize("code", ["MODEL_FILES_MISSING", "INPUT_SHA256_MISMATCH"])
+def test_mock_failure_marker_raises_that_code(upload, code):
+    # Codes can contain digits; the whole code must survive the marker.
+    up = upload(make_pdf(marker=f"MOCK-FAIL-{code}"))
     run_once(PostgresJobQueue(), mock)
     job = _job(up["job_id"])
-    assert (job.status, job.last_error_code) == ("failed", "MODEL_FILES_MISSING")
+    assert (job.status, job.last_error_code) == ("failed", code)
 
 
 class WrongSchema:
