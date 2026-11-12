@@ -13,7 +13,9 @@ from app.jobs.base import ClaimedJob, NewJob
 from app.models import Job
 
 _RETURNING = """
-RETURNING j.id, j.kind, j.document_id, j.input_sha256, j.lease_token, j.run_id, j.attempt_count, j.max_attempts
+RETURNING j.id, j.kind, j.document_id, j.input_sha256, j.lease_token, j.run_id, j.attempt_count, j.max_attempts,
+    extract(epoch FROM now() - next.ready_at)::float8 AS queue_wait_seconds,
+    extract(epoch FROM now() - j.created_at)::float8 AS since_enqueue_seconds
 """
 
 _TAKE = """
@@ -31,7 +33,7 @@ WHERE j.id = next.id
 # Served by the partial index ix_jobs_queued_kind (kind, next_retry_at, id) WHERE status = 'queued'.
 _CLAIM_QUEUED = text("""
 WITH next AS (
-    SELECT id FROM jobs
+    SELECT id, next_retry_at AS ready_at FROM jobs
     WHERE status = 'queued' AND kind = :kind AND next_retry_at <= now()
     ORDER BY next_retry_at, id
     FOR UPDATE SKIP LOCKED
@@ -41,7 +43,7 @@ WITH next AS (
 # A worker died or stalled past its lease; someone else may pick the job up.
 _CLAIM_EXPIRED = text("""
 WITH next AS (
-    SELECT id FROM jobs
+    SELECT id, lease_expires_at AS ready_at FROM jobs
     WHERE status = 'running' AND kind = :kind AND lease_expires_at < now() AND attempt_count < max_attempts
     ORDER BY lease_expires_at, id
     FOR UPDATE SKIP LOCKED

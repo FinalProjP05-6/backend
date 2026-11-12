@@ -33,6 +33,7 @@ class MemoryJob:
     attempt_count: int = 0
     max_attempts: int = 3
     next_retry_at: datetime = field(default_factory=_utcnow)
+    created_at: datetime = field(default_factory=_utcnow)
     lease_token: uuid.UUID | None = None
     run_id: uuid.UUID | None = None
     lease_expires_at: datetime | None = None
@@ -51,7 +52,7 @@ class MemoryJobQueue:
         self._clock = clock
 
     def enqueue(self, session: Session | None, *, kind: str, document_id: int, input_sha256: str) -> int:
-        job = MemoryJob(next(self._ids), kind, document_id, input_sha256, next_retry_at=self._clock())
+        job = MemoryJob(next(self._ids), kind, document_id, input_sha256, next_retry_at=self._clock(), created_at=self._clock())
         if session is None:
             self._publish(job)
         else:
@@ -94,13 +95,16 @@ class MemoryJobQueue:
             job = (queued or expired or [None])[0]
             if job is None:
                 return None
+            ready_at = job.next_retry_at if job.status == "queued" else job.lease_expires_at
             job.status = "running"
             job.lease_token = uuid.uuid4()
             job.run_id = uuid.uuid4()
             job.lease_expires_at = now + timedelta(seconds=lease_seconds)
             job.attempt_count += 1
             return ClaimedJob(job.id, job.kind, job.document_id, job.input_sha256,
-                              job.lease_token, job.run_id, job.attempt_count, job.max_attempts)
+                              job.lease_token, job.run_id, job.attempt_count, job.max_attempts,
+                              queue_wait_seconds=(now - ready_at).total_seconds(),
+                              since_enqueue_seconds=(now - job.created_at).total_seconds())
 
     def _owned(self, job_id: int, lease_token: uuid.UUID) -> MemoryJob | None:
         job = self.jobs.get(job_id)

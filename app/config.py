@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     job_retry_base_seconds: int = 5
     job_retry_cap_seconds: int = 300
     worker_poll_seconds: float = 1.0
+    # A job whose processing takes longer is logged as a warning (not stopped; a stuck job is
+    # re-claimed when its lease expires).
+    extract_slow_seconds: float = 30.0
 
     # mock: tests, CI and api development (no document-ai install). document_ai: real OCR,
     # needs the `extract` dependency group (extract-worker image only).

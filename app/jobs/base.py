@@ -18,6 +18,11 @@ class ClaimedJob:
     run_id: uuid.UUID
     attempt_count: int
     max_attempts: int
+    # Seconds the job was runnable before this claim: since next_retry_at (queued) or since the
+    # lease expired (re-claim). Retry backoff is not counted. Measured on the queue's clock.
+    queue_wait_seconds: float
+    # Seconds from enqueue (job row created) to this claim, including earlier attempts and backoff.
+    since_enqueue_seconds: float
 
 
 @dataclass(frozen=True)

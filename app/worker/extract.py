@@ -18,6 +18,7 @@ from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue, NewJob
 from app.models import Document, ExtractionResult
+from app.worker import job_log
 from app.worker.extractor import (
     EXTRACTION_SCHEMA_VERSION,
     FOLLOWUP_ACTIONS,
@@ -94,6 +95,9 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         return False
 
     t1 = time.perf_counter()
+    data: dict[str, Any] | None = None
+    prior: ExtractionResult | None = None
+    error_code: str | None = None
     try:
         rel, prior = _load(job, extractor.version, session_factory)
         if prior is not None:
@@ -105,8 +109,10 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
             _check(data)
     except (ExtractionError, PermanentError) as e:
         retryable = isinstance(e, ExtractionError) and e.retryable
+        error_code = e.code
         outcome = queue.fail(job.id, job.lease_token, error=str(e)[:1000], code=e.code, retryable=retryable)
     except Exception as e:
+        error_code = error_codes.WORKER_ERROR
         outcome = queue.fail(job.id, job.lease_token, error=f"{type(e).__name__}: {e}"[:1000],
                              code=error_codes.WORKER_ERROR)
     else:
@@ -134,14 +140,47 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
                             input_sha256=_sha256({"extraction": data["extraction"], "review": data["review"]}))
         saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
         outcome = "succeeded" if saved else None
-    process_ms = (time.perf_counter() - t1) * 1000
-
-    log.info(
-        "job id=%s kind=%s run_id=%s attempt=%s/%s outcome=%s claim_ms=%.1f process_ms=%.0f",
-        job.id, job.kind, job.run_id, job.attempt_count, job.max_attempts,
-        outcome or "lease_lost", claim_ms, process_ms,
-    )
+    process_seconds = time.perf_counter() - t1
+    # On failure `data` may be absent or not match the contract, so it is not logged.
+    _emit(job, extractor.version, outcome, error_code, data if error_code is None else None,
+          reused=prior is not None,
+          claim_ms=claim_ms, process_seconds=process_seconds)
     return True
+
+
+def _ms(seconds: Any) -> int | None:
+    return round(seconds * 1000) if isinstance(seconds, (int, float)) else None
+
+
+def _emit(job: ClaimedJob, version: str, outcome: str | None, error_code: str | None,
+          data: dict[str, Any] | None, *, reused: bool, claim_ms: float, process_seconds: float) -> None:
+    """One JSON line per job. ids, codes and timings only: no file name, field value or message."""
+    # document-ai's own timing; absent when the result was reused (document-ai did not run).
+    timing = data["timing"] if data is not None and not reused else {}
+    slow = process_seconds > settings.extract_slow_seconds
+    job_log.emit({
+        "event": "extract_job",
+        "job_id": job.id,
+        "document_id": job.document_id,
+        "run_id": str(job.run_id),
+        "attempt": job.attempt_count,
+        "max_attempts": job.max_attempts,
+        "outcome": outcome or "lease_lost",
+        "error_code": error_code,
+        "document_ai_version": version,
+        "reused": reused,
+        "followup_action": data["review"]["followup"]["action"] if data is not None else None,
+        "queue_wait_ms": round(job.queue_wait_seconds * 1000),
+        "since_enqueue_ms": round(job.since_enqueue_seconds * 1000),
+        "claim_ms": round(claim_ms, 1),
+        # Worker side: load + document-ai (or reuse) + save.
+        "process_ms": round(process_seconds * 1000),
+        "extraction_ms": _ms(timing.get("extraction_seconds")),
+        "review_ms": _ms(timing.get("review_seconds")),
+        "document_ai_total_ms": _ms(timing.get("total_seconds")),
+        "slow": slow,
+        "slow_threshold_s": settings.extract_slow_seconds,
+    }, warning=slow)
 
 
 def make_extractor() -> Extractor:
