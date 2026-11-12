@@ -59,7 +59,7 @@ paddlepaddle 3.3.1은 linux aarch64 wheel이 없어서 extract-worker는 linux/a
 
 ## 처리 시간 측정 (태관 님 요청)
 
-`scripts/measure_document_ai.py`로 모드마다 **새 프로세스**에서 같은 파일을 연속 3번 처리했습니다. DB·큐 없이 `DocumentAiExtractor.extract`만 호출합니다. 워커의 예열(`warm_up`)은 하지 않은 상태라 1번째에 Paddle 로딩이 포함됩니다.
+`scripts/measure_document_ai.py`(`python -m scripts.measure_document_ai`로 실행. 명령은 파일 맨 위 설명)로 모드마다 **새 프로세스**에서 같은 파일을 연속 3번 처리했습니다. DB·큐 없이 `DocumentAiExtractor.extract`만 호출합니다. 워커의 예열(`warm_up`)은 하지 않은 상태라 1번째에 Paddle 로딩이 포함됩니다.
 
 - 환경: 맥북 Apple Silicon, Docker Desktop(CPU 10, 메모리 7.75GiB), extract-worker 이미지(linux/amd64 에뮬레이션), document-ai `4f8af6f`
 - 입력: `sample.pdf`(generate_sample.py, 텍스트 PDF 1쪽), `sample.png`(같은 PDF를 2배로 렌더링한 1190×1684 PNG)
@@ -162,6 +162,7 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - **태관 님께 `EXTRACTION_FAILED` → `INVALID_DOCUMENT` 분류 요청**: 잘린 이미지를 열거나 렌더링하다 실패하면 지금은 `EXTRACTION_FAILED`(재시도 대상)가 나옵니다. BE 업로드 검사로 막았지만, document-ai를 직접 쓰는 다른 곳에서도 입력 문제로 분류되도록 요청합니다. BE는 document-ai를 고치지 않습니다.
 - **PNG 압축 데이터 손상은 아직 업로드에서 못 막음 (11/12 확인)**: chunk 구조·CRC는 맞고 압축 데이터(IDAT)만 깨진 PNG는 Pillow `verify()`를 통과합니다(`verify()`는 압축을 풀지 않음. 같은 파일을 `load()`하면 `broken data stream`으로 실패). 그래서 업로드 검사를 통과해 작업이 등록됩니다. document-ai에서 어떤 코드로 실패하는지는 돌려 보지 않았습니다(잘린 PNG처럼 `EXTRACTION_FAILED`일 것으로 추정). 위 `INVALID_DOCUMENT` 분류 수정과 맞춰서 처리하기로 했습니다(BE에서 디코딩까지 할지, document-ai 분류만 고칠지 그때 정함).
 - **조회 쪽 방어 (안 함)**: 검사 추가 전에 이미 저장된 잘못된 `extraction_results` 행은 그 문서의 `GET /claims/{id}`를 500으로 깨뜨립니다(테스트로 확인, 11/12 개발 DB 16행 중 0건). 저장·재사용은 `_check`가 막고, 조회 쪽 방어는 필요해지면 추가합니다.
+- **저장 실패 로그의 남은 노출 경로 (11/12 확인, 안 고침)**: `hide_parameters=True`(app/db.py)는 SQLAlchemy가 붙이는 매개변수 값만 숨깁니다. Postgres 오류 메시지 자체에 값이 들어가는 경우(예: `invalid input syntax for type integer: "…"`, JSON 오류의 `CONTEXT: JSON data, line 1: …` 앞부분)는 그대로 남습니다. 실제로 OCR 텍스트에 NUL 문자(`\x00`)가 있으면 `extraction_results` 저장이 JSONB 오류로 실패하고, 그 CONTEXT에 NUL 앞 텍스트 일부가 들어갑니다. 이 예외가 `run_once` 밖으로 나가는 것까지 재현했습니다. 그 뒤 작업은 `running`으로 남아 lease 만료 후 재시도되다가 `LEASE_EXPIRED`로 끝날 것으로 추정합니다(큐 동작 기준, 실행해 보지 않음). 저장 실패를 잡아 코드만 남기고 `fail()`하는 처리와 NUL 처리 방식은 따로 정합니다.
 - **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
 - **#18 머지 후 SHA 교체**: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.
