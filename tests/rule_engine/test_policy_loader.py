@@ -53,6 +53,18 @@ def test_yaml_rejects_ambiguous_unsafe_or_invalid_documents(content):
         parse_policy_yaml(content)
 
 
+@pytest.mark.parametrize("content", [
+    b"program_code: !!int bad\n",
+    b"program_code: !!float bad\n",
+    b"program_code: !!timestamp 2026-99-99\n",
+])
+def test_invalid_yaml_scalar_is_a_policy_parse_error(content):
+    with pytest.raises(PolicyParseError) as caught:
+        parse_policy_yaml(content)
+    assert isinstance(caught.value.__cause__, ValueError)
+    assert "program_code" not in str(caught.value)
+
+
 def test_file_limit_and_io_error_remain_distinct(tmp_path):
     path = tmp_path / "too-large.yaml"
     path.write_bytes(b" " * (MAX_POLICY_BYTES + 1))

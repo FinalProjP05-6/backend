@@ -109,6 +109,25 @@ def test_real_loader_errors_keep_compatibility_and_are_converted_at_the_boundary
     assert to_be_failure(invalid_stage.value).info.code == "POLICY_VALIDATION_FAILED"
 
 
+@pytest.mark.parametrize("scalar", ["!!int bad", "!!float bad", "!!timestamp 2026-99-99"])
+def test_invalid_yaml_scalar_keeps_safe_non_retryable_parse_failure(tmp_path, scalar):
+    path = tmp_path / "private-policy.yaml"
+    path.write_text(f"program_code: {scalar}\n", encoding="utf-8")
+    with pytest.raises(PolicyParseError) as caught:
+        load_policy_file(path)
+    failure = to_be_failure(caught.value)
+    assert failure.info.code == "POLICY_PARSE_FAILED"
+    assert failure.info.category == "config"
+    assert failure.queue_kwargs() == {
+        "error": "POLICY_PARSE_FAILED", "code": "POLICY_PARSE_FAILED", "retryable": False,
+    }
+    assert failure.processing_error() == {"code": "POLICY_PARSE_FAILED", "category": "system"}
+    # 원본 YAML·파일 경로·하위 예외 문구는 응답에 포함하지 않는다.
+    response = json.dumps(failure.info.to_result(), ensure_ascii=False)
+    for private_value in [scalar, str(path), str(caught.value.__cause__)]:
+        assert private_value not in response
+
+
 @pytest.mark.parametrize("value", [None, {"status": "fail"}, {"status": "review", "amount": None}])
 def test_business_results_cannot_be_converted_to_execution_errors(value):
     with pytest.raises(TypeError):

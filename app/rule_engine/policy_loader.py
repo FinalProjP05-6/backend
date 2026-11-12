@@ -61,7 +61,10 @@ def parse_policy_yaml(content: bytes) -> dict:
             elif isinstance(event, (yaml.events.MappingEndEvent, yaml.events.SequenceEndEvent)):
                 depth -= 1
         data = yaml.load(text, Loader=_PolicyYamlLoader)
-    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+    except PolicyParseError:
+        # 별칭·중복 키·깊이 제한의 기존 진단을 그대로 유지한다.
+        raise
+    except (ValueError, yaml.YAMLError) as exc:
         raise PolicyParseError("정책은 올바른 UTF-8 단일 YAML 문서여야 합니다.") from exc
     if not isinstance(data, dict):
         raise PolicyParseError("정책의 최상위 값은 객체여야 합니다.")
