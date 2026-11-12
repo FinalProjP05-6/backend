@@ -77,6 +77,6 @@ def test_worker_failure_path_with_memory_queue(client):
     job_id = _upload(client).json()["job_id"]
     run_once(queue, Flaky())
     job = queue.jobs[job_id]
-    assert (job.status, job.attempt_count, job.last_error_code, job.last_error) == ("queued", 1, "EXTRACTION_FAILED", "boom")
+    assert (job.status, job.attempt_count, job.last_error_code, job.last_error) == ("queued", 1, "EXTRACTION_FAILED", "EXTRACTION_FAILED")
     assert queue.records == []
     assert not any(j.kind == kinds.REVIEW for j in queue.jobs.values())

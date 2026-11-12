@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.jobs import kinds
 from app.jobs.postgres import PostgresJobQueue
-from app.models import ExtractionResult, Job
+from app.models import Document, ExtractionResult, Job
 from app.worker.extract import run_once
 from app.worker.extract_mock import MockExtractor
 from app.worker.extractor import ExtractionError
@@ -86,6 +86,43 @@ def test_same_file_and_version_is_reused_without_running_extractor(upload):
     assert len(_jobs(kinds.REVIEW)) == 2
 
 
+def test_reuse_does_not_hide_missing_current_upload(upload, tmp_upload_dir):
+    content = make_pdf()
+    upload(content)
+    run_once(PostgresJobQueue(), mock)
+    second = upload(content)
+    with SessionLocal() as s:
+        path = tmp_upload_dir / s.get(Document, second["document_id"]).storage_path
+    path.unlink()
+
+    run_once(PostgresJobQueue(), mock)
+    assert _job(second["job_id"]).last_error_code == "INPUT_FILE_MISSING"
+    assert len(_results()) == 1
+    assert len(_jobs(kinds.REVIEW)) == 1
+
+
+@pytest.mark.parametrize("part,key,value", [
+    ("extraction", "source_sha256", "0" * 64),
+    ("review", "document_id", "other-document"),
+    ("review", "extraction_run_id", "other-run"),
+])
+def test_wrong_result_provenance_is_not_saved(upload, part, key, value):
+    up = upload()
+
+    class WrongProvenance(MockExtractor):
+        version = "wrong-provenance"
+
+        def extract(self, *args, **kwargs):
+            result = super().extract(*args, **kwargs)
+            result[part][key] = value
+            return result
+
+    run_once(PostgresJobQueue(), WrongProvenance(sleep=lambda _: None))
+    job = _job(up["job_id"])
+    assert (job.status, job.last_error_code) == ("failed", "UNEXPECTED_RESULT")
+    assert _results() == [] and _jobs(kinds.REVIEW) == []
+
+
 def test_different_version_is_not_reused(upload):
     content = make_pdf()
     upload(content)
@@ -148,7 +185,7 @@ def test_extraction_error_retry_classification(upload, code, status):
     up = upload()
     run_once(PostgresJobQueue(), FailingExtractor(code))
     job = _job(up["job_id"])
-    assert (job.status, job.last_error_code, job.last_error) == (status, code, "boom")
+    assert (job.status, job.last_error_code, job.last_error) == (status, code, code)
     assert _results() == [] and _jobs(kinds.REVIEW) == []
 
 
@@ -196,6 +233,23 @@ def test_unclassified_exception_is_retried(upload):
     run_once(PostgresJobQueue(), Crash())
     job = _job(up["job_id"])
     assert (job.status, job.last_error_code) == ("queued", "WORKER_ERROR")
+    assert job.last_error == "WORKER_ERROR"
+
+
+def test_provider_error_message_and_invalid_code_are_not_saved(upload):
+    up = upload()
+    private_text = "private-document-text"
+
+    class UnsafeError:
+        version = "mock"
+
+        def extract(self, *args, **kwargs):
+            raise ExtractionError(private_text, private_text)
+
+    run_once(PostgresJobQueue(), UnsafeError())
+    job = _job(up["job_id"])
+    assert (job.last_error_code, job.last_error) == ("WORKER_ERROR", "WORKER_ERROR")
+    assert private_text not in str(job.result)
 
 
 def test_extract_worker_ignores_review_jobs(upload):

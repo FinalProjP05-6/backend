@@ -58,6 +58,7 @@ class JobQueue(Protocol):
     def fail(
         self, job_id: int, lease_token: uuid.UUID, *, error: str, code: str, retryable: bool = True
     ) -> str | None:
-        """Requeue with backoff, or mark failed/dead. `code` is an app.error_codes code, `error` the
-        message. Returns the new status, None if the lease was lost."""
+        """Requeue with backoff, or mark failed/dead. `code` is an app.error_codes code. `error` is
+        stored as last_error; callers pass only safe text (the worker passes the code itself, never a
+        provider message). Returns the new status, None if the lease was lost."""
         ...

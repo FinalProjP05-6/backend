@@ -63,7 +63,8 @@ class Job(Timestamps, Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     input_sha256: Mapped[str] = mapped_column(String(64))
     last_error: Mapped[str | None] = mapped_column(Text)
-    # Machine-readable code for last_error (app.error_codes). last_error keeps the message.
+    # Machine-readable code (app.error_codes). The worker stores the same safe code in last_error,
+    # never a provider message (it may contain OCR text, paths or personal data).
     last_error_code: Mapped[str | None] = mapped_column(String(64))
     # Small summary only. Extraction output lives in extraction_results.
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
