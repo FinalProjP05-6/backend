@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,7 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str
     upload_dir: Path = Path("data/uploads")
-    # Input limits from document-ai docs/contract.md (document-result-v0-draft).
+    # Input limits from document-ai docs/contract.md (document-result-v1-draft).
     max_upload_bytes: int = 12 * 1024 * 1024
     max_upload_pages: int = 3
 
@@ -18,6 +19,21 @@ class Settings(BaseSettings):
     job_retry_base_seconds: int = 5
     job_retry_cap_seconds: int = 300
     worker_poll_seconds: float = 1.0
+    # A job whose processing takes longer is logged as a warning (not stopped; a stuck job is
+    # re-claimed when its lease expires).
+    extract_slow_seconds: float = 30.0
+    # Debug only: also log full tracebacks of unexpected worker errors. Off by default because
+    # exception messages can carry OCR text or file names (DB errors quote values).
+    log_tracebacks: bool = False
+
+    # mock: tests, CI and api development (no document-ai install). document_ai: real OCR,
+    # needs the `extract` dependency group (extract-worker image only).
+    extractor: Literal["mock", "document_ai"] = "mock"
+    # EXTRACTOR=document_ai only. The extract-worker image sets both (Dockerfile); models are
+    # baked into the image at build time and never downloaded at run time.
+    document_ai_model_dir: Path | None = None
+    # auto: PDF text layer first, OCR when a page has none (images always OCR). paddle: OCR every page.
+    document_ai_mode: Literal["auto", "paddle"] = "auto"
 
 
 settings = Settings()

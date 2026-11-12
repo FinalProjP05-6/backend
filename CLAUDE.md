@@ -61,7 +61,12 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 - decision-ai: Jev 판단 라이브러리
 
 ## Git
-- 제목 형식: `유형: 내용` (feat, fix, chore, docs, refactor, test). 머지는 squash만 쓴다.
+- 작업 흐름: Issue 작성(Assignees·유형 라벨 지정) → 최신 `main`에서 브랜치 → 커밋 → PR → 사람 1명 이상 승인 → squash 머지. 팀 규칙 원본은 Slack 캔버스 "Github 협업 규칙"이다.
+- 이슈·PR 제목: `유형: 작업 내용` (이슈 번호는 넣지 않고 PR 본문에 `Closes #N` 또는 `관련 이슈: #N`). 유형: feature, fix, hotfix, refactor, perf, style, design, test, docs, build, ci, chore, revert.
+- 커밋 메시지: `유형: 변경 내용 (#이슈번호)`. squash 머지하면 PR 제목이 main 커밋 제목이 된다.
+- 브랜치명: `유형/이슈번호-영문-작업명` (예: `feature/12-document-extraction`).
+- AI 동작을 바꾸는 PR은 태관 님이 최종 확인한다.
+- 이슈와 PR을 만들 때는 유형 라벨(예: `feature`, `chore`)과 담당자 라벨(`형민`)을 달고 Assignees에 `viixix`를 지정한다. 해당 유형 라벨이 없으면 담당자 라벨만 단다.
 - 기본 브랜치에 바로 push하지 않고 브랜치 → PR로 올린다. 다른 레포 이슈는 `Closes FinalProjP05-6/<repo>#N`로 연결한다.
 
 ## 일정

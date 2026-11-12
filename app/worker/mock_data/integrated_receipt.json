@@ -1,0 +1,705 @@
+{
+  "extraction": {
+    "schema_version": "document-result-v1-draft",
+    "document_id": "SYNTHETIC-RECEIPT",
+    "extraction_run_id": "INTEGRATION-20261111",
+    "scenario_id": "tuition",
+    "document_type": "tuition_receipt",
+    "document_schema_version": "tuition-receipt-20261111-v2-draft",
+    "document_schema_sha256": "37066730d60258ecedf2594e45015953b02dfc4dfb79002fd2db717ae38e45b1",
+    "parser_version": "education-table-20261111-integrated-v1-draft",
+    "source_sha256": "87971733e78ff6e257fac89b8e77dd396dad7c24b636cecb9c0c9201f35b7841",
+    "extraction_status": "completed",
+    "quality_status": "needs_review",
+    "fields": {
+      "school_name": {
+        "raw_value": "서울대학교",
+        "normalized_value": "서울대학교",
+        "value_type": "school_name",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l3"
+        ],
+        "reason": ""
+      },
+      "student_name": {
+        "raw_value": "김하늘",
+        "normalized_value": "김하늘",
+        "value_type": "name",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l4"
+        ],
+        "reason": ""
+      },
+      "academic_year": {
+        "raw_value": "2026학년도2학기",
+        "normalized_value": 2026,
+        "value_type": "year",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l5"
+        ],
+        "reason": ""
+      },
+      "semester": {
+        "raw_value": "2026학년도2학기",
+        "normalized_value": 2,
+        "value_type": "semester",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l5"
+        ],
+        "reason": ""
+      },
+      "payment_date": {
+        "raw_value": "2026/08/25",
+        "normalized_value": "2026-08-25",
+        "value_type": "date",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l6"
+        ],
+        "reason": ""
+      },
+      "issue_date": {
+        "raw_value": "2026/08/26",
+        "normalized_value": "2026-08-26",
+        "value_type": "date",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l7"
+        ],
+        "reason": ""
+      },
+      "gross_amount": {
+        "raw_value": "4,000,000원",
+        "normalized_value": 4000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l10"
+        ],
+        "reason": ""
+      },
+      "scholarship_amount": {
+        "raw_value": "1,000,000원",
+        "normalized_value": 1000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l9"
+        ],
+        "reason": ""
+      },
+      "paid_amount": {
+        "raw_value": "3,000,000원",
+        "normalized_value": 3000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l11"
+        ],
+        "reason": ""
+      }
+    },
+    "tables": [],
+    "evidence": [
+      {
+        "id": "p1-l1",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "검증용 가상 문서 · 실제 납부·학교 발급 사실 없음",
+        "bbox": [
+          96.0,
+          82.0,
+          734.0,
+          108.4000015258789
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l2",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "등록금 납입 영수증",
+        "bbox": [
+          96.0,
+          150.0,
+          556.0,
+          205.1999969482422
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l3",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "학교명: 서울대학교",
+        "bbox": [
+          96.0,
+          266.0,
+          356.0,
+          297.20001220703125
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l4",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "학생명: 김하늘",
+        "bbox": [
+          96.0,
+          334.0,
+          304.0,
+          365.20001220703125
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l5",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "2026학년도 2학기",
+        "bbox": [
+          96.0,
+          402.0,
+          382.0,
+          433.20001220703125
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l6",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "납부일: 2026/08/25",
+        "bbox": [
+          96.0,
+          470.0,
+          486.0,
+          501.20001220703125
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l7",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "발급일: 2026/08/26",
+        "bbox": [
+          96.0,
+          538.0,
+          486.0,
+          569.2000122070312
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l8",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "수업료  4,000,000원",
+        "bbox": [
+          96.0,
+          666.0,
+          486.0,
+          697.2000122070312
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l9",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "장학금(수업료감면)  1,000,000원",
+        "bbox": [
+          96.0,
+          906.0,
+          668.0,
+          937.2000122070312
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l10",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "총납부항목액: 4,000,000원",
+        "bbox": [
+          96.0,
+          1002.0,
+          564.0,
+          1033.199951171875
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l11",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "실납입액: 3,000,000원",
+        "bbox": [
+          96.0,
+          1078.0,
+          512.0,
+          1109.199951171875
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l12",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "위 금액을 납부 완료하였음을 확인합니다.",
+        "bbox": [
+          96.0,
+          1204.0,
+          624.0,
+          1232.800048828125
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l13",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "가상 문서의 날인 모양 · 진본 확인 수단 아님",
+        "bbox": [
+          96.0,
+          1312.0,
+          616.0,
+          1336.0
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l14",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "가상",
+        "bbox": [
+          894.0,
+          1390.0,
+          974.0,
+          1438.0
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      },
+      {
+        "id": "p1-l15",
+        "document_id": "SYNTHETIC-RECEIPT",
+        "page": 1,
+        "text": "직인",
+        "bbox": [
+          894.0,
+          1452.0,
+          974.0,
+          1500.0
+        ],
+        "coordinate_space": "rendered_image_px",
+        "image_width": 1190,
+        "image_height": 1684,
+        "recognition_score": null,
+        "method": "pymupdf"
+      }
+    ],
+    "issues": [
+      {
+        "code": "pdf_visual_comparison_not_performed",
+        "reason": "PDF 저장 텍스트는 화면과 다를 수 있습니다. 이미지 대조·진위 검증은 미실행입니다."
+      }
+    ],
+    "pages": [
+      {
+        "page": 1,
+        "width": 1190,
+        "height": 1684,
+        "method": "pymupdf"
+      }
+    ],
+    "seconds": 0.091,
+    "authenticity_status": "not_checked"
+  },
+  "review": {
+    "schema_version": "document-review-v2-draft",
+    "version": "review-20261111-v2-draft",
+    "normalizer_version": "normalize-20261110-v2-draft",
+    "document_id": "SYNTHETIC-RECEIPT",
+    "extraction_run_id": "INTEGRATION-20261111",
+    "source_sha256": "87971733e78ff6e257fac89b8e77dd396dad7c24b636cecb9c0c9201f35b7841",
+    "fields": {
+      "school_name": {
+        "raw_value": "서울대학교",
+        "normalized_value": "서울대학교",
+        "value_type": "school_name",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l3"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "서울대학교",
+          "normalized_value": "서울대학교",
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "student_name": {
+        "raw_value": "김하늘",
+        "normalized_value": "김하늘",
+        "value_type": "name",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l4"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "김하늘",
+          "normalized_value": "김하늘",
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "academic_year": {
+        "raw_value": "2026학년도2학기",
+        "normalized_value": 2026,
+        "value_type": "year",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l5"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "2026학년도2학기",
+          "normalized_value": 2026,
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "semester": {
+        "raw_value": "2026학년도2학기",
+        "normalized_value": 2,
+        "value_type": "semester",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l5"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "2026학년도2학기",
+          "normalized_value": 2,
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "payment_date": {
+        "raw_value": "2026/08/25",
+        "normalized_value": "2026-08-25",
+        "value_type": "date",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l6"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "2026/08/25",
+          "normalized_value": "2026-08-25",
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "issue_date": {
+        "raw_value": "2026/08/26",
+        "normalized_value": "2026-08-26",
+        "value_type": "date",
+        "unit": null,
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l7"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "2026/08/26",
+          "normalized_value": "2026-08-26",
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "gross_amount": {
+        "raw_value": "4,000,000원",
+        "normalized_value": 4000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l10"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "4,000,000원",
+          "normalized_value": 4000000,
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "scholarship_amount": {
+        "raw_value": "1,000,000원",
+        "normalized_value": 1000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l9"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "1,000,000원",
+          "normalized_value": 1000000,
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      },
+      "paid_amount": {
+        "raw_value": "3,000,000원",
+        "normalized_value": 3000000,
+        "value_type": "money",
+        "unit": "KRW",
+        "status": "extracted",
+        "method": "receipt_label_mapping",
+        "evidence_refs": [
+          "p1-l11"
+        ],
+        "reason": "",
+        "normalization": {
+          "raw_value": "3,000,000원",
+          "normalized_value": 3000000,
+          "status": "extracted",
+          "reason": "",
+          "version": "normalize-20261110-v2-draft"
+        }
+      }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+      "version": "review-20261111-v2-draft",
+      "needed": false,
+      "field_ids": [],
+      "definitions": {
+        "school_name": {
+          "label": "학교명",
+          "type": "school_name",
+          "aliases": [
+            "학교명",
+            "교육기관명"
+          ]
+        },
+        "student_name": {
+          "label": "대상자 이름",
+          "type": "name",
+          "aliases": [
+            "학생명",
+            "학생성명",
+            "대상자명"
+          ]
+        },
+        "academic_year": {
+          "label": "학년도",
+          "type": "year",
+          "aliases": [
+            "학년도"
+          ]
+        },
+        "semester": {
+          "label": "학기",
+          "type": "semester",
+          "aliases": [
+            "학기"
+          ]
+        },
+        "payment_date": {
+          "label": "납부일",
+          "type": "date",
+          "aliases": [
+            "납부일",
+            "납입일"
+          ]
+        },
+        "issue_date": {
+          "label": "발급일",
+          "type": "date",
+          "aliases": [
+            "발급일",
+            "발행일"
+          ]
+        },
+        "gross_amount": {
+          "label": "납부 항목 합계",
+          "type": "money",
+          "aliases": [
+            "총납부항목액",
+            "등록금총액",
+            "항목합계"
+          ]
+        },
+        "scholarship_amount": {
+          "label": "장학금 감면",
+          "type": "money",
+          "aliases": [
+            "장학금(수업료감면)",
+            "장학금감면",
+            "학비감면",
+            "장학금"
+          ]
+        },
+        "paid_amount": {
+          "label": "실납입액",
+          "type": "money",
+          "aliases": [
+            "실납입액",
+            "실제납부액",
+            "납부완료금액"
+          ]
+        }
+      },
+      "diagnostics": [],
+      "document_type_unrecognized": false,
+      "detected_characters": 188,
+      "request_limit": 1,
+      "reason": "중요 필드를 확보해 이미지 재판독을 생략합니다.",
+      "required_field_ids": [
+        "school_name",
+        "student_name",
+        "academic_year",
+        "semester",
+        "payment_date",
+        "issue_date",
+        "gross_amount",
+        "scholarship_amount",
+        "paid_amount"
+      ]
+    },
+    "recovery": {
+      "requested": false,
+      "calls": 0,
+      "status": "skipped",
+      "seconds": 0,
+      "automatic_retry": false,
+      "field_ids": []
+    },
+    "followup": {
+      "action": "ready_for_policy_check",
+      "reason_code": "REQUIRED_FIELDS_AVAILABLE",
+      "basis": "field_status",
+      "can_resubmit": false,
+      "applicant_message": null,
+      "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+  },
+  "timing": {
+    "extraction_seconds": 0.091,
+    "review_seconds": 0.005,
+    "image_callback_seconds": 0,
+    "total_seconds": 0.096
+  }
+}

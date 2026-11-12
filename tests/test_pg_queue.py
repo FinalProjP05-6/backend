@@ -73,7 +73,7 @@ def test_expired_lease_is_reclaimed_and_old_worker_loses(upload):
 def test_fail_requeues_with_backoff_then_dead(upload):
     upload()
     claimed = queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert queue.fail(claimed.id, claimed.lease_token, error="boom") == "queued"
+    assert queue.fail(claimed.id, claimed.lease_token, error="boom", code="EXTRACTION_FAILED") == "queued"
     job = _job(claimed.id)
     assert job.last_error == "boom" and job.lease_token is None
     # Not due yet because of backoff.
@@ -83,14 +83,14 @@ def test_fail_requeues_with_backoff_then_dead(upload):
         with engine.begin() as conn:
             conn.execute(text("UPDATE jobs SET next_retry_at = now() WHERE id = :id"), {"id": claimed.id})
         again = queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-        assert queue.fail(again.id, again.lease_token, error="boom") == expected
+        assert queue.fail(again.id, again.lease_token, error="boom", code="EXTRACTION_FAILED") == expected
     assert _job(claimed.id).attempt_count == 3
 
 
 def test_non_retryable_failure_is_failed(upload):
     upload()
     claimed = queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
-    assert queue.fail(claimed.id, claimed.lease_token, error="bad input", retryable=False) == "failed"
+    assert queue.fail(claimed.id, claimed.lease_token, error="bad input", code="EXTRACTION_FAILED", retryable=False) == "failed"
 
 
 def test_expired_lease_after_max_attempts_goes_dead(upload):
