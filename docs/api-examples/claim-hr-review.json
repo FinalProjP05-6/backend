@@ -1,30 +1,30 @@
 {
-  "id": 20,
-  "created_at": "2026-11-11T08:59:11.851558Z",
+  "id": 1,
+  "created_at": "2026-11-12T00:41:31.916609Z",
   "screen_status": "hr_review",
   "documents": [
     {
-      "id": 22,
-      "original_filename": "receipt.pdf",
-      "size_bytes": 431,
-      "created_at": "2026-11-11T08:59:11.861423Z",
+      "id": 1,
+      "original_filename": "sample.pdf",
+      "size_bytes": 4211,
+      "created_at": "2026-11-12T00:41:31.931974Z",
       "screen_status": "hr_review",
       "processing": {
         "status": "succeeded",
-        "job_id": 18,
+        "job_id": 1,
         "attempt_count": 1,
         "max_attempts": 3,
-        "updated_at": "2026-11-11T08:59:13.680794Z",
+        "updated_at": "2026-11-12T00:41:32.360238Z",
         "error": null
       },
       "reading": {
         "status": "completed",
         "result_id": 1,
-        "document_ai_version": "mock",
+        "document_ai_version": "4f8af6fb52673417c18bb918af2beecab47b7dca",
         "extraction_schema_version": "document-result-v1-draft",
         "review_schema_version": "document-review-v2-draft",
         "reused": false,
-        "document_type": "tuition_receipt",
+        "document_type": "education_tax_certificate",
         "quality_status": "needs_review",
         "followup": {
           "basis": "field_status",
@@ -37,87 +37,11 @@
         "fields": {
           "semester": {
             "unit": null,
-            "method": "receipt_label_mapping",
+            "method": "header_spatial_mapping",
             "reason": "",
             "status": "extracted",
-            "raw_value": "2026학년도2학기",
+            "raw_value": "수업료(2026학년도 2학기)",
             "value_type": "semester",
-            "evidence_refs": [
-              "p1-l5"
-            ],
-            "normalization": {
-              "reason": "",
-              "status": "extracted",
-              "version": "normalize-20261110-v2-draft",
-              "raw_value": "2026학년도2학기",
-              "normalized_value": 2
-            },
-            "normalized_value": 2
-          },
-          "issue_date": {
-            "unit": null,
-            "method": "receipt_label_mapping",
-            "reason": "",
-            "status": "extracted",
-            "raw_value": "2026/08/26",
-            "value_type": "date",
-            "evidence_refs": [
-              "p1-l7"
-            ],
-            "normalization": {
-              "reason": "",
-              "status": "extracted",
-              "version": "normalize-20261110-v2-draft",
-              "raw_value": "2026/08/26",
-              "normalized_value": "2026-08-26"
-            },
-            "normalized_value": "2026-08-26"
-          },
-          "paid_amount": {
-            "unit": "KRW",
-            "method": "receipt_label_mapping",
-            "reason": "",
-            "status": "extracted",
-            "raw_value": "3,000,000원",
-            "value_type": "money",
-            "evidence_refs": [
-              "p1-l11"
-            ],
-            "normalization": {
-              "reason": "",
-              "status": "extracted",
-              "version": "normalize-20261110-v2-draft",
-              "raw_value": "3,000,000원",
-              "normalized_value": 3000000
-            },
-            "normalized_value": 3000000
-          },
-          "school_name": {
-            "unit": null,
-            "method": "receipt_label_mapping",
-            "reason": "",
-            "status": "extracted",
-            "raw_value": "서울대학교",
-            "value_type": "school_name",
-            "evidence_refs": [
-              "p1-l3"
-            ],
-            "normalization": {
-              "reason": "",
-              "status": "extracted",
-              "version": "normalize-20261110-v2-draft",
-              "raw_value": "서울대학교",
-              "normalized_value": "서울대학교"
-            },
-            "normalized_value": "서울대학교"
-          },
-          "gross_amount": {
-            "unit": "KRW",
-            "method": "receipt_label_mapping",
-            "reason": "",
-            "status": "extracted",
-            "raw_value": "4,000,000원",
-            "value_type": "money",
             "evidence_refs": [
               "p1-l10"
             ],
@@ -125,20 +49,21 @@
               "reason": "",
               "status": "extracted",
               "version": "normalize-20261110-v2-draft",
-              "raw_value": "4,000,000원",
-              "normalized_value": 4000000
+              "raw_value": "수업료(2026학년도 2학기)",
+              "input_fragment": "2학기",
+              "normalized_value": 2
             },
-            "normalized_value": 4000000
+            "normalized_value": 2
           },
-          "payment_date": {
+          "issue_date": {
             "unit": null,
-            "method": "receipt_label_mapping",
+            "method": "existing_metadata_mapping",
             "reason": "",
             "status": "extracted",
             "raw_value": "2026/08/25",
             "value_type": "date",
             "evidence_refs": [
-              "p1-l6"
+              "p1-l4"
             ],
             "normalization": {
               "reason": "",
@@ -149,51 +74,81 @@
             },
             "normalized_value": "2026-08-25"
           },
-          "student_name": {
+          "school_name": {
             "unit": null,
-            "method": "receipt_label_mapping",
+            "method": "existing_metadata_mapping",
             "reason": "",
             "status": "extracted",
-            "raw_value": "김하늘",
-            "value_type": "name",
+            "raw_value": "가상대학교",
+            "value_type": "school_name",
             "evidence_refs": [
-              "p1-l4"
+              "p1-l2"
             ],
             "normalization": {
               "reason": "",
               "status": "extracted",
               "version": "normalize-20261110-v2-draft",
-              "raw_value": "김하늘",
-              "normalized_value": "김하늘"
+              "raw_value": "가상대학교",
+              "normalized_value": "가상대학교"
             },
-            "normalized_value": "김하늘"
+            "normalized_value": "가상대학교"
+          },
+          "use_purpose": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "text",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "student_name": {
+            "unit": null,
+            "method": "existing_metadata_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "테스트학생",
+            "value_type": "name",
+            "evidence_refs": [
+              "p1-l3"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v2-draft",
+              "raw_value": "테스트학생",
+              "normalized_value": "테스트학생"
+            },
+            "normalized_value": "테스트학생"
           },
           "academic_year": {
             "unit": null,
-            "method": "receipt_label_mapping",
+            "method": "header_spatial_mapping",
             "reason": "",
             "status": "extracted",
-            "raw_value": "2026학년도2학기",
+            "raw_value": "수업료(2026학년도 2학기)",
             "value_type": "year",
             "evidence_refs": [
-              "p1-l5"
+              "p1-l10"
             ],
             "normalization": {
               "reason": "",
               "status": "extracted",
               "version": "normalize-20261110-v2-draft",
-              "raw_value": "2026학년도2학기",
+              "raw_value": "수업료(2026학년도 2학기)",
+              "input_fragment": "2026학년도",
               "normalized_value": 2026
             },
             "normalized_value": 2026
           },
-          "scholarship_amount": {
-            "unit": "KRW",
-            "method": "receipt_label_mapping",
+          "payment_month": {
+            "unit": null,
+            "method": "visible_detail_month",
             "reason": "",
             "status": "extracted",
-            "raw_value": "1,000,000원",
-            "value_type": "money",
+            "raw_value": "2026/08",
+            "value_type": "year_month",
             "evidence_refs": [
               "p1-l9"
             ],
@@ -201,14 +156,154 @@
               "reason": "",
               "status": "extracted",
               "version": "normalize-20261110-v2-draft",
-              "raw_value": "1,000,000원",
+              "raw_value": "2026/08",
+              "normalized_value": "2026-08"
+            },
+            "normalized_value": "2026-08"
+          },
+          "applicant_name": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "name",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "scholarship_direct": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "0",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l18",
+              "p1-l7"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v2-draft",
+              "raw_value": "0",
+              "normalized_value": 0
+            },
+            "normalized_value": 0
+          },
+          "student_relationship": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "text",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "scholarship_reduction": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "1,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l17",
+              "p1-l6"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v2-draft",
+              "raw_value": "1,000,000",
               "normalized_value": 1000000
             },
             "normalized_value": 1000000
+          },
+          "gross_education_amount": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "5,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l16",
+              "p1-l5"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v2-draft",
+              "raw_value": "5,000,000",
+              "normalized_value": 5000000
+            },
+            "normalized_value": 5000000
+          },
+          "education_burden_amount": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "4,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l19",
+              "p1-l8"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v2-draft",
+              "raw_value": "4,000,000",
+              "normalized_value": 4000000
+            },
+            "normalized_value": 4000000
           }
         },
-        "derived_fields": {},
+        "derived_fields": {
+          "semester": {
+            "method": "derived_from_payment_month",
+            "reason": "납부연월 2026-08로 판단했습니다. 문서에 학기가 적혀 있지는 않습니다.",
+            "status": "extracted",
+            "raw_value": "2026-08",
+            "source_field": "payment_month",
+            "evidence_refs": [
+              "p1-l9"
+            ],
+            "normalized_value": 2,
+            "document_read_value": 2
+          },
+          "academic_year": {
+            "method": "derived_from_payment_month",
+            "reason": "납부연월 2026-08로 판단했습니다. 문서에 학기가 적혀 있지는 않습니다.",
+            "status": "extracted",
+            "raw_value": "2026-08",
+            "source_field": "payment_month",
+            "evidence_refs": [
+              "p1-l9"
+            ],
+            "normalized_value": 2026,
+            "document_read_value": 2026
+          }
+        },
         "issues": [
+          {
+            "code": "field_not_found",
+            "field": "applicant_name",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
+          {
+            "code": "field_not_found",
+            "field": "student_relationship",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
+          {
+            "code": "field_not_found",
+            "field": "use_purpose",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
           {
             "code": "pdf_visual_comparison_not_performed",
             "reason": "PDF 저장 텍스트는 화면과 다를 수 있습니다. 이미지 대조·진위 검증은 미실행입니다."
@@ -218,15 +313,15 @@
           {
             "id": "p1-l1",
             "bbox": [
-              96.0,
-              82.0,
-              734.0,
-              108.4000015258789
+              50.0,
+              38.5,
+              590.0799560546875,
+              65.9800033569336
             ],
             "page": 1,
-            "text": "검증용 가상 문서 · 실제 납부·학교 발급 사실 없음",
+            "text": "SYNTHETIC TEST ONLY - NOT AN ISSUED CERTIFICATE",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -235,15 +330,15 @@
           {
             "id": "p1-l2",
             "bbox": [
-              96.0,
-              150.0,
-              556.0,
-              205.1999969482422
+              50.0,
+              104.0,
+              210.0,
+              123.19999694824219
             ],
             "page": 1,
-            "text": "등록금 납입 영수증",
+            "text": "학교명: 가상대학교",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -252,15 +347,15 @@
           {
             "id": "p1-l3",
             "bbox": [
-              96.0,
-              266.0,
-              356.0,
-              297.20001220703125
+              50.0,
+              144.0,
+              210.0,
+              163.1999969482422
             ],
             "page": 1,
-            "text": "학교명: 서울대학교",
+            "text": "학생명: 테스트학생",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -269,15 +364,15 @@
           {
             "id": "p1-l4",
             "bbox": [
-              96.0,
-              334.0,
-              304.0,
-              365.20001220703125
+              50.0,
+              184.0,
+              290.0,
+              203.1999969482422
             ],
             "page": 1,
-            "text": "학생명: 김하늘",
+            "text": "발급일: 2026/08/25",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -286,15 +381,15 @@
           {
             "id": "p1-l5",
             "bbox": [
-              96.0,
-              402.0,
-              382.0,
-              433.20001220703125
+              480.0,
+              344.0,
+              592.0,
+              363.20001220703125
             ],
             "page": 1,
-            "text": "2026학년도 2학기",
+            "text": "총교육비(A)",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -303,15 +398,15 @@
           {
             "id": "p1-l6",
             "bbox": [
-              96.0,
-              470.0,
-              486.0,
-              501.20001220703125
+              640.0,
+              344.0,
+              704.0,
+              363.20001220703125
             ],
             "page": 1,
-            "text": "납부일: 2026/08/25",
+            "text": "학비감면",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -320,15 +415,15 @@
           {
             "id": "p1-l7",
             "bbox": [
-              96.0,
-              538.0,
-              486.0,
-              569.2000122070312
+              800.0,
+              344.0,
+              880.0,
+              363.20001220703125
             ],
             "page": 1,
-            "text": "발급일: 2026/08/26",
+            "text": "직접지급액",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -337,15 +432,15 @@
           {
             "id": "p1-l8",
             "bbox": [
-              96.0,
-              666.0,
-              486.0,
-              697.2000122070312
+              960.0,
+              344.0,
+              1104.0,
+              363.20001220703125
             ],
             "page": 1,
-            "text": "수업료  4,000,000원",
+            "text": "교육비부담액(C)",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -354,15 +449,15 @@
           {
             "id": "p1-l9",
             "bbox": [
-              96.0,
-              906.0,
-              668.0,
-              937.2000122070312
+              50.0,
+              404.0,
+              162.0,
+              423.20001220703125
             ],
             "page": 1,
-            "text": "장학금(수업료감면)  1,000,000원",
+            "text": "2026/08",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -371,15 +466,15 @@
           {
             "id": "p1-l10",
             "bbox": [
-              96.0,
-              1002.0,
-              564.0,
-              1033.199951171875
+              180.0,
+              404.0,
+              436.0,
+              423.20001220703125
             ],
             "page": 1,
-            "text": "총납부항목액: 4,000,000원",
+            "text": "수업료(2026학년도 2학기)",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -388,15 +483,15 @@
           {
             "id": "p1-l11",
             "bbox": [
-              96.0,
-              1078.0,
-              512.0,
-              1109.199951171875
+              50.0,
+              484.0,
+              66.0,
+              503.20001220703125
             ],
             "page": 1,
-            "text": "실납입액: 3,000,000원",
+            "text": "계",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -405,15 +500,15 @@
           {
             "id": "p1-l12",
             "bbox": [
-              96.0,
-              1204.0,
+              480.0,
+              404.0,
               624.0,
-              1232.800048828125
+              423.20001220703125
             ],
             "page": 1,
-            "text": "위 금액을 납부 완료하였음을 확인합니다.",
+            "text": "5,000,000",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -422,15 +517,15 @@
           {
             "id": "p1-l13",
             "bbox": [
-              96.0,
-              1312.0,
-              616.0,
-              1336.0
+              640.0,
+              404.0,
+              784.0,
+              423.20001220703125
             ],
             "page": 1,
-            "text": "가상 문서의 날인 모양 · 진본 확인 수단 아님",
+            "text": "1,000,000",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -439,15 +534,15 @@
           {
             "id": "p1-l14",
             "bbox": [
-              894.0,
-              1390.0,
-              974.0,
-              1438.0
+              800.0,
+              404.0,
+              816.0,
+              423.20001220703125
             ],
             "page": 1,
-            "text": "가상",
+            "text": "0",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -456,15 +551,83 @@
           {
             "id": "p1-l15",
             "bbox": [
-              894.0,
-              1452.0,
-              974.0,
-              1500.0
+              960.0,
+              404.0,
+              1104.0,
+              423.20001220703125
             ],
             "page": 1,
-            "text": "직인",
+            "text": "4,000,000",
             "method": "pymupdf",
-            "document_id": "22",
+            "document_id": "1",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l16",
+            "bbox": [
+              480.0,
+              484.0,
+              624.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "5,000,000",
+            "method": "pymupdf",
+            "document_id": "1",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l17",
+            "bbox": [
+              640.0,
+              484.0,
+              784.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "1,000,000",
+            "method": "pymupdf",
+            "document_id": "1",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l18",
+            "bbox": [
+              800.0,
+              484.0,
+              816.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "0",
+            "method": "pymupdf",
+            "document_id": "1",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l19",
+            "bbox": [
+              960.0,
+              484.0,
+              1104.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "4,000,000",
+            "method": "pymupdf",
+            "document_id": "1",
             "image_width": 1190,
             "image_height": 1684,
             "coordinate_space": "rendered_image_px",
@@ -480,9 +643,9 @@
           }
         ],
         "timing": {
-          "total_seconds": 0.096,
-          "review_seconds": 0.005,
-          "extraction_seconds": 0.091,
+          "total_seconds": 0.121,
+          "review_seconds": 0.009,
+          "extraction_seconds": 0.112,
           "image_callback_seconds": 0
         }
       },

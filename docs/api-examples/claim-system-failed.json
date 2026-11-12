@@ -1,22 +1,22 @@
 {
-  "id": 22,
-  "created_at": "2026-11-11T08:59:16.505715Z",
+  "id": 2,
+  "created_at": "2026-11-12T00:41:32.457375Z",
   "screen_status": "system_failed",
   "documents": [
     {
-      "id": 24,
-      "original_filename": "receipt-fail.pdf",
-      "size_bytes": 462,
-      "created_at": "2026-11-11T08:59:16.513220Z",
+      "id": 2,
+      "original_filename": "sample_truncated.png",
+      "size_bytes": 2000,
+      "created_at": "2026-11-12T00:41:32.469386Z",
       "screen_status": "system_failed",
       "processing": {
         "status": "failed",
-        "job_id": 22,
-        "attempt_count": 1,
+        "job_id": 3,
+        "attempt_count": 3,
         "max_attempts": 3,
-        "updated_at": "2026-11-11T08:59:18.863313Z",
+        "updated_at": "2026-11-12T00:41:48.544130Z",
         "error": {
-          "code": "MODEL_FILES_MISSING",
+          "code": "EXTRACTION_FAILED",
           "category": "system"
         }
       },

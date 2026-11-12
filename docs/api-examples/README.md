@@ -1,14 +1,15 @@
 # `GET /claims/{id}` 응답 예시
 
-실제 API 응답을 `scripts/capture_api_examples.py`로 저장한 파일입니다. 손으로 쓰지 않았습니다.
-지금 파일은 목업 추출기(`EXTRACTOR=mock`, 데이터는 document-ai `docs/examples` 4f8af6f)로 만든 것입니다. 실제 OCR 결과로 다시 저장할 예정입니다.
+실제 API 응답을 `scripts/capture_api_examples.py`로 저장한 파일입니다. 손으로 쓰지 않았습니다. 입력은 모두 가상 문서입니다(document-ai `examples/generate_sample.py`).
 
-| 파일 | `screen_status` | 화면 |
-|---|---|---|
-| `claim-processing.json` | `processing` | 시스템 처리 중 |
-| `claim-hr-review.json` | `hr_review` | HR 확인 필요 (판독 완료) |
-| `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 |
-| `claim-system-failed.json` | `system_failed` | 시스템 실패 |
+| 파일 | `screen_status` | 화면 | 만든 방법 (11/12) |
+|---|---|---|---|
+| `claim-processing.json` | `processing` | 시스템 처리 중 | 실제 OCR(document-ai 4f8af6f), 텍스트 PDF 업로드 직후 |
+| `claim-hr-review.json` | `hr_review` | HR 확인 필요 (판독 완료) | 실제 OCR, 텍스트 PDF |
+| `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 | **목업 추출기** (11/11). 실제 OCR에서는 이 화면이 나오지 않음 (아래) |
+| `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 뒷부분이 잘린 PNG (`EXTRACTION_FAILED`, 3회 시도 후 실패) |
+
+- `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
 
 ## 구조
 
@@ -33,5 +34,5 @@
 - `reading`(완료 시)의 `fields`, `followup`, `document_type`, `quality_status`, `issues`, `evidence`, `pages`는 document-ai 결과를 그대로 옮깁니다. 이름을 BE가 바꾸지 않습니다.
   - `fields`는 review 결과(`document-review-v2-draft`)의 정규화된 필드입니다. `status`: `extracted`, `not_found`, `needs_review`, `conflict`, `unreadable`, `not_present`, `not_in_template`.
   - `followup.action`: `ready_for_policy_check` / `hr_review` / `reject_and_request_reupload`.
-  - `evidence[].bbox`는 144 DPI로 렌더링한 페이지 이미지 픽셀 좌표 `[left, top, right, bottom]`입니다.
+  - `evidence[].bbox`는 document-ai가 렌더링한 페이지 이미지의 픽셀 좌표 `[left, top, right, bottom]`이고, 그 이미지 크기는 `pages[].width/height`입니다. PDF는 144 DPI(1190×1684 등)입니다. **PNG·JPEG는 업로드한 이미지 픽셀과 다릅니다**(1190×1684 PNG → 1785×2526). 화면에 그릴 때는 항상 `pages[].width/height` 기준으로 비율을 맞춥니다.
 - `screen_status` 계산 규칙은 `app/claim_status.py`에 있습니다. 문서가 여러 개면 `system_failed` > `processing` > `reupload_candidate` > `hr_review` 순으로 우선합니다. 문서가 없으면 `no_documents`입니다.
