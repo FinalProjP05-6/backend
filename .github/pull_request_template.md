@@ -1,4 +1,4 @@
-<!-- PR 제목이 squash 머지 커밋 제목이 됩니다. `유형: 내용` 형식으로 써 주세요. -->
+<!-- 제목은 `유형: 작업 내용` 형식이고 이슈 번호는 넣지 않습니다. 유형: feature, fix, hotfix, refactor, perf, style, design, test, docs, build, ci, chore, revert (Slack "Github 협업 규칙" 참고). squash 머지하면 PR 제목이 그대로 main 커밋 제목이 됩니다. -->
 ## 관련 Issue
 Closes #
 
