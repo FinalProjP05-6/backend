@@ -31,6 +31,11 @@ INPUT_SHA256_MISMATCH = "INPUT_SHA256_MISMATCH"
 UNEXPECTED_RESULT = "UNEXPECTED_RESULT"
 INTERNAL = frozenset({DOCUMENT_NOT_FOUND, INPUT_FILE_MISSING, INPUT_SHA256_MISMATCH, UNEXPECTED_RESULT})
 
+# Saving the result (extraction_results + job status, one transaction) failed and was rolled back.
+# Retried, except for SQLSTATE class 22 (data exception, e.g. a NUL character in OCR text that JSONB
+# rejects), which fails the same way every time; the worker decides from the SQLSTATE.
+RESULT_SAVE_FAILED = "RESULT_SAVE_FAILED"
+
 # Unclassified exception in the worker: retried like document-ai's EXTRACTION_FAILED.
 WORKER_ERROR = "WORKER_ERROR"
 # Set by the queue when a worker kept losing its lease until max_attempts.

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # A job whose processing takes longer is logged as a warning (not stopped; a stuck job is
     # re-claimed when its lease expires).
     extract_slow_seconds: float = 30.0
+    # Debug only: also log full tracebacks of unexpected worker errors. Off by default because
+    # exception messages can carry OCR text or file names (DB errors quote values).
+    log_tracebacks: bool = False
 
     # mock: tests, CI and api development (no document-ai install). document_ai: real OCR,
     # needs the `extract` dependency group (extract-worker image only).

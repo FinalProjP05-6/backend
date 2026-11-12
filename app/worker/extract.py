@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import error_codes
@@ -27,7 +28,7 @@ from app.worker.extractor import (
     ExtractionError,
     Extractor,
 )
-from app.worker.loop import run_forever
+from app.worker.loop import JobCrashed, run_forever
 
 log = logging.getLogger("extract-worker")
 _SAFE_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
@@ -152,7 +153,21 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
     claim_ms = (time.perf_counter() - t0) * 1000
     if job is None:
         return False
+    try:
+        _process(queue, extractor, session_factory, job, claim_ms)
+    except Exception as e:
+        # Left to the loop, which logs only the type and job id. The job stays running and is
+        # re-claimed when its lease expires.
+        raise JobCrashed(job.id) from e
+    return True
 
+
+def _sqlstate(e: SQLAlchemyError) -> str | None:
+    return getattr(getattr(e, "orig", None), "sqlstate", None)
+
+
+def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session],
+             job: ClaimedJob, claim_ms: float) -> None:
     t1 = time.perf_counter()
     data: dict[str, Any] | None = None
     prior: ExtractionResult | None = None
@@ -207,14 +222,25 @@ def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         }
         review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
                             input_sha256=_sha256({"extraction": data["extraction"], "review": data["review"]}))
-        saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
-        outcome = "succeeded" if saved else None
+        try:
+            saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
+        except SQLAlchemyError as e:
+            # complete() ran in one transaction, already rolled back: nothing of this job was saved.
+            # Log the code and SQLSTATE only; the message can quote OCR text (e.g. JSONB CONTEXT).
+            # The result is not altered to make it fit (e.g. NUL removed): document-ai's output is kept as is.
+            sqlstate = _sqlstate(e)
+            retryable = not (sqlstate or "").startswith("22")  # 22xxx: data exception, same every time
+            error_code = error_codes.RESULT_SAVE_FAILED
+            log.warning("result save failed job_id=%s code=%s sqlstate=%s retry=%s",
+                        job.id, error_code, sqlstate, retryable)
+            outcome = queue.fail(job.id, job.lease_token, error=error_code, code=error_code, retryable=retryable)
+        else:
+            outcome = "succeeded" if saved else None
     process_seconds = time.perf_counter() - t1
     # On failure `data` may be absent or not match the contract, so it is not logged.
     _emit(job, extractor.version, outcome, error_code, data if error_code is None else None,
           reused=prior is not None,
           claim_ms=claim_ms, process_seconds=process_seconds)
-    return True
 
 
 def _ms(seconds: Any) -> int | None:
