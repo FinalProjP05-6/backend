@@ -11,9 +11,19 @@
 4. 시도 횟수(`max_attempts`, 기본 3)를 다 쓴 뒤 lease가 또 만료되면 `claim` 시작 때 `_REAP_EXHAUSTED`가 `status=dead`, `last_error_code=LEASE_EXPIRED`로 닫는다. 화면에는 `system_failed`(`category: system`)로 보인다.
 
 ## 복구까지 걸리는 최대 시간
-- 첫 재시도: 장애가 난 시각에서 lease 길이까지, 최대 **300초**.
-- 계속 실패해서 `dead`로 닫힐 때까지: lease 길이 × `max_attempts` = **300초 × 3 = 최대 약 15분**. 닫는 일은 extract-worker가 `claim`을 부를 때 일어나므로, 워커가 하나도 떠 있지 않으면 그 시간이 더 늘어난다.
-- 이 기간에는 화면에 `processing`으로 보인다.
+두 경우를 나눠서 본다.
+
+**1. DB가 계속 죽어 있다가 돌아오는 경우 (대부분의 장애)**
+- DB가 죽은 동안에는 `claim`도 실패한다. 워커가 새 작업을 못 가져가니 `attempt_count`가 늘지 않는다. 이미 `running`이던 작업도 시도 횟수를 쓰지 않는다.
+- DB가 돌아온 뒤 `running`으로 남은 작업은 lease가 만료된 시점에 다시 처리된다. 장애가 lease(`EXTRACT_LEASE_SECONDS`, 기본 300초)보다 길었다면 복구 직후에 바로, 짧았다면 남은 lease 시간 뒤에 처리된다. 즉 **DB 복구 후 최대 300초 안**이다.
+- 이 경우 `dead`로 끝나지 않는다.
+
+**2. claim은 되는데 저장과 `fail()`이 반복해서 실패하는 경우**
+- 워커가 작업을 가져간 뒤 매번 저장과 `fail()`이 모두 실패하고 lease만 만료되는 일이 반복될 때만 시도 횟수가 소모된다(DB가 `claim`과 `fail()` 사이에 끊기는 불안정한 상태 등).
+- 이때 `dead`로 닫힐 때까지 lease 길이 × `max_attempts` = **300초 × 3 = 최대 약 15분**이다.
+- 닫는 일은 extract-worker가 `claim`을 부를 때 일어나므로, 워커가 하나도 떠 있지 않으면 그 시간이 더 늘어난다.
+
+두 경우 모두 그동안 화면에는 `processing`으로 보인다.
 
 ## 운영자가 볼 지표
 - **오래 `running`으로 남은 extract 작업 수**: `status='running' AND kind='extract' AND lease_expires_at < now()`. 정상이면 0에 가깝고, 계속 늘면 DB 장애나 워커 정지다.
