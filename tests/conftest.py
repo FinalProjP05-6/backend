@@ -49,6 +49,15 @@ def client():
     app.dependency_overrides.clear()
 
 
+def make_image(fmt: str = "PNG") -> bytes:
+    """A small valid PNG/JPEG (Pillow is a default dependency for the upload check)."""
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), "white").save(buf, fmt)
+    return buf.getvalue()
+
+
 def make_pdf(pages: int = 1, marker: str | None = None) -> bytes:
     """marker (e.g. MOCK-UNREADABLE, see app/worker/extract_mock.py) is appended as a PDF comment.
     Metadata strings would not work: pypdf escapes '-' and ':' there."""
