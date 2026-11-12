@@ -1,5 +1,10 @@
 """Swap the Postgres queue for MemoryJobQueue without touching business code:
-the upload API gets it through dependency_overrides, the worker through run_once's argument."""
+the upload API gets it through dependency_overrides, the worker through run_once's argument.
+
+Known gap: MemoryJobQueue keeps complete(records=...) in `queue.records` only, while the worker
+looks up reusable results in the DB (extraction_results). So with this queue a same-hash document
+is extracted again instead of reused. Production uses PostgresJobQueue (app/deps.py), and reuse is
+tested against the DB in tests/test_worker.py (test_same_file_and_version_is_reused_..., test_bad_stored_result_...)."""
 
 from sqlalchemy.orm import Session
 
