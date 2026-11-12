@@ -7,8 +7,9 @@
 | `claim-processing.json` | `processing` | 시스템 처리 중 | 실제 OCR(document-ai 4f8af6f), 텍스트 PDF 업로드 직후 |
 | `claim-hr-review.json` | `hr_review` | HR 확인 필요 (판독 완료) | 실제 OCR, 텍스트 PDF |
 | `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 | **목업 추출기** (11/11). 실제 OCR에서는 이 화면이 나오지 않음 (아래) |
-| `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 뒷부분이 잘린 PNG (`EXTRACTION_FAILED`, 3회 시도 후 실패) |
+| `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 3000×4000(12MP) PNG (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
 
+- 파일이 손상된 PDF·PNG·JPEG는 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨).
 - `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
 
 ## 구조

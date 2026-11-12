@@ -1,20 +1,20 @@
 {
   "id": 1,
-  "created_at": "2026-11-12T00:41:31.916609Z",
+  "created_at": "2026-11-12T00:53:29.913598Z",
   "screen_status": "hr_review",
   "documents": [
     {
       "id": 1,
       "original_filename": "sample.pdf",
       "size_bytes": 4211,
-      "created_at": "2026-11-12T00:41:31.931974Z",
+      "created_at": "2026-11-12T00:53:29.937429Z",
       "screen_status": "hr_review",
       "processing": {
         "status": "succeeded",
         "job_id": 1,
         "attempt_count": 1,
         "max_attempts": 3,
-        "updated_at": "2026-11-12T00:41:32.360238Z",
+        "updated_at": "2026-11-12T00:53:30.261678Z",
         "error": null
       },
       "reading": {
@@ -643,9 +643,9 @@
           }
         ],
         "timing": {
-          "total_seconds": 0.121,
-          "review_seconds": 0.009,
-          "extraction_seconds": 0.112,
+          "total_seconds": 0.124,
+          "review_seconds": 0.011,
+          "extraction_seconds": 0.113,
           "image_callback_seconds": 0
         }
       },

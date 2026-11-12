@@ -24,10 +24,10 @@ cd backend && docker compose up
 
 | 이미지 | target | 플랫폼 | 디스크 사용량 | 압축 크기 | 들어 있는 것 |
 |---|---|---|---|---|---|
-| api | `api` | 호스트 (맥: arm64) | 425MB | 98.4MB | 기본 의존성만. document-ai·Paddle 없음(이미지 안에서 import 불가 확인) |
+| api | `api` | 호스트 (맥: arm64) | ~~425MB~~ → 457MB | ~~98.4MB~~ → 105MB | 기본 의존성만. document-ai·Paddle 없음(이미지 안에서 import 불가 확인). 11/12 업로드 이미지 검사용 Pillow 12.3.0 추가로 늘어남(`PIL` 8.7MB + `pillow.libs` 16MB) |
 | extract-worker | `extract-worker` | linux/amd64 | 2.51GB | 578MB | + `extract` 그룹(document-ai, paddleocr 3.3.2, paddlepaddle 3.3.1, OpenCV), 모델 18MB |
 
-`docker image ls --tree` 값입니다(11/12, 맥북 Apple Silicon, Docker Desktop 29.9.3). 컨테이너 안 `du -sxh /`는 api 308M, extract-worker 1.8G였습니다. `/opt/venv`만 1.5G입니다.
+`docker image ls --tree` 값입니다(11/12, 맥북 Apple Silicon, Docker Desktop 29.9.3). 컨테이너 안 `du -sxh /`는 api 308M(Pillow 추가 후 332M), extract-worker 1.8G였습니다. `/opt/venv`만 1.5G입니다.
 
 - `docker compose build --no-cache`(api + extract-worker): 57초. uv 캐시가 남아 있는 상태입니다.
 - 모델은 빌드 때 `python -m document_ai.download_models --output /opt/models`로 받아 이미지에 넣습니다. 실행 중에는 내려받지 않습니다. PaddleX의 모델 서버 접속 확인도 `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`로 끕니다.
@@ -108,14 +108,16 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 
 ### 사례별 결과
 
-11/12 09:39~09:41, 새 DB(재사용 없음), 개발 스택과 분리한 compose 프로젝트, extract-worker 1개, 맥 에뮬레이션. 예열(Reader 생성) 2.81초. 입력은 모두 1190×1684 가상 문서입니다.
+11/12 09:39~09:52, 새 DB(재사용 없음), 개발 스택과 분리한 compose 프로젝트, extract-worker 1개, 맥 에뮬레이션. 예열(Reader 생성) 2.81초. 입력은 "큰 이미지" 행(3000×4000)을 빼면 모두 1190×1684 가상 문서입니다.
 
 | 사례 | 입력 | 시도 | 대기 (`queue_wait_ms`) | 처리 (`process_ms`) | 그중 추출 / 검토 | followup | 필드 상태 | 화면 |
 |---|---|---|---|---|---|---|---|---|
 | 정상 | 텍스트 PDF | 1 | 842ms | 170ms | 119 / 9ms | `ready_for_policy_check` | extracted 10, not_found 3 | `hr_review` |
 | 정상(OCR) | 같은 PDF를 렌더링한 PNG | 1 | 861ms | 9,294ms | 9,258 / 13ms | `hr_review` | extracted 3, not_found 8, needs_review 2 | `hr_review` |
 | 판독 불가 | 저해상도·흐림 처리 PNG | 1 | 751ms | 6,581ms | 6,541 / 10ms | `hr_review` (`READING_REVIEW_REQUIRED`) | not_found 9 | `hr_review` |
-| 파일 손상 | 뒷부분을 자른 PNG (2,000바이트) | 3 | 612 / 44 / 93ms | 19 / 11 / 21ms | – | – | – | `system_failed` (`EXTRACTION_FAILED`, `category: system`) |
+| 파일 손상 (1차, 09:39) | 뒷부분을 자른 PNG (2,000바이트) | 3 | 612 / 44 / 93ms | 19 / 11 / 21ms | – | – | – | `system_failed` (`EXTRACTION_FAILED`, `category: system`) |
+| 파일 손상 (2차, 09:51, 업로드 검사 추가 후) | 같은 파일 | – | – | – | – | – | – | 업로드가 422 `INVALID_DOCUMENT`로 거절됨. 문서·작업이 등록되지 않고 워커 로그도 없음 |
+| 큰 이미지 (09:52) | 같은 PNG를 3000×4000(12MP)으로 키운 PNG | 1 | 546ms | 469ms | – | – | – | `system_failed` (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
 
 동시에 3건(서로 다른 PNG)을 올렸을 때:
 
@@ -131,11 +133,22 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - 호출당 모델 초기화 시간: 지금 document-ai는 OCR 문서마다 Reader를 새로 만들고, 그 비용은 2번째 호출부터 약 0.3초입니다(위 "PaddleReader 생성만" 측정).
 - 예열 시간은 실행마다 2.74 / 3.26 / 3.30 / 2.81초였습니다.
 
-### 고칠 대상: 손상된 이미지가 시스템 실패로 3번 재시도됨
+### 손상된 이미지가 시스템 실패로 3번 재시도됨 → 업로드 단계에서 거절 (11/12)
 
-뒷부분이 잘린 PNG를 document-ai가 `INVALID_DOCUMENT`(입력 문제, 재시도 안 함)가 아니라 `EXTRACTION_FAILED`(시스템 오류, 재시도)로 돌려줍니다. 그래서 같은 실패를 3번 반복하고(약 16초) 화면에 `category: system`으로 나옵니다. 파일을 다시 올리면 해결되는 문제인데 시스템 장애처럼 보입니다. 업로드 API는 PDF만 열어 확인하고 PNG·JPEG는 앞 8바이트만 봅니다. 두 가지 방법이 있고 아직 고치지 않았습니다.
-- document-ai가 이미지 열기·렌더링 실패를 `INVALID_DOCUMENT`로 분류 (태관 님 확인 필요)
-- BE 업로드 검사(`app/upload_rules.py`)에서 이미지도 한 번 열어 보고 422로 거절
+1차 실행에서 뒷부분이 잘린 PNG를 document-ai가 `INVALID_DOCUMENT`(입력 문제, 재시도 안 함)가 아니라 `EXTRACTION_FAILED`(시스템 오류, 재시도)로 돌려줬습니다. 그래서 같은 실패를 3번 반복하고(약 16초) 화면에 `category: system`으로 나왔습니다. 파일을 다시 올리면 해결되는 문제인데 시스템 장애처럼 보였습니다. 당시 업로드 API는 PDF만 열어 확인하고 PNG·JPEG는 앞 8바이트만 봤습니다.
+
+- ~~방법 후보: document-ai가 `INVALID_DOCUMENT`로 분류 / BE 업로드 검사에서 거절~~ → BE 업로드 검사로 막기로 함(11/12). document-ai 분류는 고치지 않고 태관 님께 요청합니다("남은 일").
+- `app/upload_rules.py`가 PNG·JPEG를 Pillow로 열어 확인하고, 실패하면 PDF 손상과 같은 422 `INVALID_DOCUMENT`로 거절합니다. 2차 실행에서 같은 파일이 업로드 단계에서 거절되는 것을 확인했습니다.
+  - PNG는 `verify()`를 씁니다. 모든 chunk를 읽고 CRC를 확인하며 픽셀은 풀지 않습니다.
+  - JPEG는 `verify()`가 압축 데이터를 읽지 않아서, 절반을 자른 JPEG도 통과했습니다(확인함). 그래서 JPEG는 1/8 크기로 디코딩(`draft` + `load`)해서 확인합니다. 잘린 JPEG가 이 방식으로 잡히는 것과, 4000×5660 JPEG 확인에 5ms 걸리는 것을 확인했습니다.
+  - Pillow는 api 기본 의존성으로 추가했습니다(이미지 크기 변화는 위 "이미지 분리" 표).
+
+### 확인 필요: 12MP 사진이 `IMAGE_TOO_LARGE`로 실패함
+
+3000×4000(12MP) PNG를 올리면 document-ai가 `IMAGE_TOO_LARGE`로 실패합니다(측정값, 위 표). 휴대폰으로 증빙을 찍으면 흔히 나오는 크기입니다. 업로드 API(12MiB 제한)는 통과하므로 신청자에게는 "시스템 실패"로 보입니다.
+
+- 원인(코드 기준 계산): document-ai `pipeline.py`는 이미지를 PDF로 바꾼 뒤(1px → 0.75pt) 2배로 렌더링한 픽셀 수가 `max_pixels`(기본 24,000,000)를 넘으면 거절합니다. 렌더링 픽셀 수는 원본의 약 2.25배이므로, 원본이 약 1,070만 화소를 넘으면 실패합니다. 12MP 한 점만 실제로 확인했고 경계값은 재지 않았습니다.
+- BE에서 정할 수 있는 것(아직 안 함): 업로드 때 화소 수를 확인해 미리 `IMAGE_TOO_LARGE`(422)로 안내하거나, 서버에서 줄여서 넘기는 방법이 있습니다. 어느 쪽이든 document-ai의 제한·렌더링 배율과 맞춰야 하므로 태관 님과 정합니다.
 
 ## 결정
 
@@ -146,5 +159,7 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 
 ## 남은 일
 
+- **태관 님께 `EXTRACTION_FAILED` → `INVALID_DOCUMENT` 분류 요청**: 잘린 이미지를 열거나 렌더링하다 실패하면 지금은 `EXTRACTION_FAILED`(재시도 대상)가 나옵니다. BE 업로드 검사로 막았지만, document-ai를 직접 쓰는 다른 곳에서도 입력 문제로 분류되도록 요청합니다. BE는 document-ai를 고치지 않습니다.
+- **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
 - **#18 머지 후 SHA 교체**: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.

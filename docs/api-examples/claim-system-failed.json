@@ -1,23 +1,23 @@
 {
   "id": 2,
-  "created_at": "2026-11-12T00:41:32.457375Z",
+  "created_at": "2026-11-12T00:53:30.467889Z",
   "screen_status": "system_failed",
   "documents": [
     {
       "id": 2,
-      "original_filename": "sample_truncated.png",
-      "size_bytes": 2000,
-      "created_at": "2026-11-12T00:41:32.469386Z",
+      "original_filename": "sample_12mp.png",
+      "size_bytes": 230653,
+      "created_at": "2026-11-12T00:53:30.486145Z",
       "screen_status": "system_failed",
       "processing": {
         "status": "failed",
         "job_id": 3,
-        "attempt_count": 3,
+        "attempt_count": 1,
         "max_attempts": 3,
-        "updated_at": "2026-11-12T00:41:48.544130Z",
+        "updated_at": "2026-11-12T00:53:31.575888Z",
         "error": {
-          "code": "EXTRACTION_FAILED",
-          "category": "system"
+          "code": "IMAGE_TOO_LARGE",
+          "category": "input"
         }
       },
       "reading": {
