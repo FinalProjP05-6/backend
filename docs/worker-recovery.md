@@ -1,0 +1,29 @@
+# extract-worker 복구 경로 (DB 장애 중 저장·실패 기록이 모두 실패할 때)
+
+테스트: `tests/test_fail_recovery.py`, `tests/test_save_failure.py`. 이슈 #14.
+
+## 무슨 일이 일어나는가
+결과를 저장하다 DB 오류가 나면 워커는 `queue.fail()`로 실패 상태를 남긴다. DB가 죽어 있으면 `fail()`도 실패한다. 이때는 DB에 아무것도 쓸 수 없으니 코드로 막을 방법이 없다. 그래서 복구 경로를 고정해 둔다.
+
+1. `fail()`의 예외는 `run_once`에서 `JobCrashed(job_id)`로 올라가고, 워커 루프(`run_step`)가 `job error job_id=… type=OperationalError` 한 줄만 남긴 뒤 다음 반복으로 넘어간다. 프로세스는 죽지 않는다. 예외 메시지와 값은 로그에 없다(`LOG_TRACEBACKS=true`일 때만 traceback).
+2. 작업은 `running`으로 남는다. lease(`EXTRACT_LEASE_SECONDS`, 기본 300초)가 유효한 동안 다른 워커는 가져가지 못한다.
+3. lease가 만료되면 다음 `claim`이 `_CLAIM_EXPIRED`로 같은 작업을 다시 가져간다(`attempt_count` +1). DB가 돌아왔다면 이번 시도가 정상 처리된다. 먼저 간 워커가 뒤늦게 저장하려 해도 `lease_token`이 달라서 반영되지 않는다.
+4. 시도 횟수(`max_attempts`, 기본 3)를 다 쓴 뒤 lease가 또 만료되면 `claim` 시작 때 `_REAP_EXHAUSTED`가 `status=dead`, `last_error_code=LEASE_EXPIRED`로 닫는다. 화면에는 `system_failed`(`category: system`)로 보인다.
+
+## 복구까지 걸리는 최대 시간
+- 첫 재시도: 장애가 난 시각에서 lease 길이까지, 최대 **300초**.
+- 계속 실패해서 `dead`로 닫힐 때까지: lease 길이 × `max_attempts` = **300초 × 3 = 최대 약 15분**. 닫는 일은 extract-worker가 `claim`을 부를 때 일어나므로, 워커가 하나도 떠 있지 않으면 그 시간이 더 늘어난다.
+- 이 기간에는 화면에 `processing`으로 보인다.
+
+## 운영자가 볼 지표
+- **오래 `running`으로 남은 extract 작업 수**: `status='running' AND kind='extract' AND lease_expires_at < now()`. 정상이면 0에 가깝고, 계속 늘면 DB 장애나 워커 정지다.
+- `status='dead' AND last_error_code='LEASE_EXPIRED'` 건수. 늘면 워커가 작업 중에 반복해서 죽었거나 DB가 오래 불안정했다는 뜻이다.
+- 로그의 `job error job_id=… type=…` 줄(종류만 보인다).
+
+```sql
+SELECT count(*) FROM jobs
+WHERE kind = 'extract' AND status = 'running' AND lease_expires_at < now();
+```
+
+## 저장 준비 단계 실패 (같은 이슈)
+결과의 레코드·요약·해시를 만들다 예외가 나면(짝 없는 서로게이트 → `UnicodeEncodeError`, 계약 밖 구조 → `KeyError` 등) `RESULT_SAVE_FAILED`로 바로 `failed` 처리한다. 입력이 같으면 매번 같게 실패하므로 재시도하지 않는다. 결과 값은 고치지 않고(서로게이트·NUL 제거는 document-ai 몫), 로그에는 job id, 코드, 예외 종류만 남는다.
