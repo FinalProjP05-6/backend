@@ -39,9 +39,13 @@ def _upload(base: str, file: Path) -> int:
 
 
 def _settle(base: str, claim_id: int, timeout: float) -> tuple[dict, dict]:
+    """Poll until the claim leaves `processing`. Raises on timeout, so a still-processing response
+    is never saved as a finished example."""
     first = last = _call(base, "GET", f"/claims/{claim_id}")
     deadline = time.monotonic() + timeout
-    while last["screen_status"] == "processing" and time.monotonic() < deadline:
+    while last["screen_status"] == "processing":
+        if time.monotonic() >= deadline:
+            raise SystemExit(f"claim {claim_id} still processing after {timeout:.0f}s; nothing saved for it")
         time.sleep(0.5)
         last = _call(base, "GET", f"/claims/{claim_id}")
     return first, last
@@ -62,13 +66,19 @@ def main() -> None:
     p.add_argument("--timeout", type=float, default=600)
     a = p.parse_args()
 
+    # Settle every case and check that each shows the screen its example is for before writing
+    # anything, so a wrong case (e.g. the normal file came back system_failed) overwrites no file.
     first, done = _settle(a.base, _upload(a.base, a.normal), a.timeout)
-    assert first["screen_status"] == "processing", "worker finished before the first poll"
-    _save("claim-processing.json", first)
-    _save("claim-hr-review.json", done)
+    cases = [("claim-processing.json", first, "processing"), ("claim-hr-review.json", done, "hr_review")]
     if a.reupload:
-        _save("claim-reupload-candidate.json", _settle(a.base, _upload(a.base, a.reupload), a.timeout)[1])
-    _save("claim-system-failed.json", _settle(a.base, _upload(a.base, a.failed), a.timeout)[1])
+        cases.append(("claim-reupload-candidate.json",
+                      _settle(a.base, _upload(a.base, a.reupload), a.timeout)[1], "reupload_candidate"))
+    cases.append(("claim-system-failed.json", _settle(a.base, _upload(a.base, a.failed), a.timeout)[1], "system_failed"))
+    for name, body, expected in cases:
+        if body["screen_status"] != expected:
+            raise SystemExit(f"{name}: expected screen_status={expected}, got {body['screen_status']}; nothing saved")
+    for name, body, _ in cases:
+        _save(name, body)
 
 
 if __name__ == "__main__":
