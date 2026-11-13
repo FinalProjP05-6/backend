@@ -1,6 +1,6 @@
 """Stand-in for document_ai.review.extract_for_review for tests, CI and api development.
 
-Data comes from document-ai docs/examples at 4f8af6f (PR #18), copied unchanged into mock_data/:
+Data comes from document-ai docs/examples at main 4d0e2cf (#18 and #27 merged), copied unchanged into mock_data/:
 - integrated_receipt.json: a full {extraction, review, timing} for a synthetic receipt (normal case).
 - unreadable_followup.json: only the review `followup` of an unreadable document (TC-021).
   The unreadable case below is the normal result with that followup and its missing fields

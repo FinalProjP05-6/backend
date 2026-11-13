@@ -36,4 +36,4 @@ extract = [
 
 [tool.uv.sources]
 # document-ai PR #18 (not merged yet). Replace with the main SHA once #18 is merged.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4f8af6fb52673417c18bb918af2beecab47b7dca" }
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }

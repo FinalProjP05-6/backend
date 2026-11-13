@@ -115,7 +115,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]
-extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=4f8af6fb52673417c18bb918af2beecab47b7dca" }]
+extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }]
 
 [[package]]
 name = "bce-python-sdk"
@@ -1258,7 +1258,7 @@ wheels = [
 [[package]]
 name = "skala-document-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=4f8af6fb52673417c18bb918af2beecab47b7dca#4f8af6fb52673417c18bb918af2beecab47b7dca" }
+source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=4d0e2cf178baf12cbfaf9b15147d36cc058135c6#4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
 dependencies = [
     { name = "pymupdf" },
     { name = "pyyaml" },
