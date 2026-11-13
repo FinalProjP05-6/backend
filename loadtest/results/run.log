@@ -1,0 +1,125 @@
+16:44:06 env written: /Users/hm/backend-loadtest/loadtest/results/env.json
+16:44:06 e1 w1 rep1: start
+16:44:26 e1 w1 rep1: OK thr=320.0/s makespan=15.625s claim_p95=2.083ms lock_max=0 deadlocks=0 (20.5s)
+16:44:26 e1 w1 rep2: start
+16:44:47 e1 w1 rep2: OK thr=348.2/s makespan=14.36s claim_p95=1.732ms lock_max=0 deadlocks=0 (20.5s)
+16:44:47 e1 w1 rep3: start
+16:45:07 e1 w1 rep3: OK thr=335.6/s makespan=14.901s claim_p95=1.985ms lock_max=0 deadlocks=0 (20.6s)
+16:45:07 e1 w2 rep1: start
+16:45:20 e1 w2 rep1: OK thr=760.3/s makespan=6.576s claim_p95=1.636ms lock_max=0 deadlocks=0 (12.5s)
+16:45:20 e1 w2 rep2: start
+16:45:31 e1 w2 rep2: OK thr=767.5/s makespan=6.515s claim_p95=1.598ms lock_max=0 deadlocks=0 (11.4s)
+16:45:31 e1 w2 rep3: start
+16:45:44 e1 w2 rep3: OK thr=752.3/s makespan=6.646s claim_p95=1.767ms lock_max=0 deadlocks=0 (13.0s)
+16:45:44 e1 w4 rep1: start
+16:45:55 e1 w4 rep1: OK thr=1126.1/s makespan=4.44s claim_p95=2.199ms lock_max=0 deadlocks=0 (10.6s)
+16:45:55 e1 w4 rep2: start
+16:46:05 e1 w4 rep2: OK thr=1159.5/s makespan=4.312s claim_p95=2.164ms lock_max=0 deadlocks=0 (10.6s)
+16:46:05 e1 w4 rep3: start
+16:46:16 e1 w4 rep3: OK thr=1075.3/s makespan=4.65s claim_p95=2.419ms lock_max=0 deadlocks=0 (10.6s)
+16:46:16 e1 w8 rep1: start
+16:46:27 e1 w8 rep1: OK thr=1158.3/s makespan=4.317s claim_p95=5.416ms lock_max=0 deadlocks=0 (11.3s)
+16:46:27 e1 w8 rep2: start
+16:46:36 e1 w8 rep2: OK thr=1435.7/s makespan=3.483s claim_p95=3.856ms lock_max=0 deadlocks=0 (8.7s)
+16:46:36 e1 w8 rep3: start
+16:46:45 e1 w8 rep3: OK thr=1506.0/s makespan=3.32s claim_p95=3.548ms lock_max=0 deadlocks=0 (8.6s)
+16:46:45 e1 w16 rep1: start
+16:46:54 e1 w16 rep1: OK thr=1799.3/s makespan=2.779s claim_p95=6.717ms lock_max=0 deadlocks=0 (9.0s)
+16:46:54 e1 w16 rep2: start
+16:47:02 e1 w16 rep2: OK thr=1794.2/s makespan=2.787s claim_p95=6.328ms lock_max=0 deadlocks=0 (8.9s)
+16:47:02 e1 w16 rep3: start
+16:47:11 e1 w16 rep3: OK thr=1864.9/s makespan=2.681s claim_p95=6.102ms lock_max=0 deadlocks=0 (8.9s)
+16:47:11 e1 w32 rep1: start
+16:47:21 e1 w32 rep1: OK thr=1901.9/s makespan=2.629s claim_p95=12.781ms lock_max=1 deadlocks=0 (9.9s)
+16:47:21 e1 w32 rep2: start
+16:47:31 e1 w32 rep2: OK thr=1876.6/s makespan=2.664s claim_p95=12.929ms lock_max=0 deadlocks=0 (10.0s)
+16:47:31 e1 w32 rep3: start
+16:47:41 e1 w32 rep3: OK thr=1833.7/s makespan=2.727s claim_p95=13.914ms lock_max=0 deadlocks=0 (10.0s)
+16:47:41 e1: done in 216s
+16:47:41 e2 skip_locked rep1: start
+16:47:47 e2 skip_locked rep1: OK thr=1552.7/s makespan=1.288s claim_p95=3.259ms lock_max=0 deadlocks=0 (5.8s)
+16:47:47 e2 skip_locked rep2: start
+16:47:53 e2 skip_locked rep2: OK thr=1585.5/s makespan=1.261s claim_p95=2.994ms lock_max=0 deadlocks=0 (5.6s)
+16:47:53 e2 skip_locked rep3: start
+16:47:59 e2 skip_locked rep3: OK thr=1579.1/s makespan=1.267s claim_p95=3.088ms lock_max=0 deadlocks=0 (6.0s)
+16:47:59 e2 for_update rep1: start
+16:48:04 e2 for_update rep1: OK thr=1240.7/s makespan=1.612s claim_p95=8.786ms lock_max=5 deadlocks=0 (5.6s)
+16:48:04 e2 for_update rep2: start
+16:48:10 e2 for_update rep2: OK thr=1274.7/s makespan=1.569s claim_p95=7.984ms lock_max=5 deadlocks=0 (5.6s)
+16:48:10 e2 for_update rep3: start
+16:48:16 e2 for_update rep3: OK thr=1251.0/s makespan=1.599s claim_p95=9.123ms lock_max=6 deadlocks=0 (5.6s)
+16:48:16 e2 optimistic rep1: start
+16:48:23 e2 optimistic rep1: OK thr=720.4/s makespan=2.776s claim_p95=21.437ms lock_max=5 deadlocks=0 (7.6s)
+16:48:23 e2 optimistic rep2: start
+16:48:31 e2 optimistic rep2: OK thr=725.5/s makespan=2.757s claim_p95=21.604ms lock_max=5 deadlocks=0 (7.6s)
+16:48:31 e2 optimistic rep3: start
+16:48:39 e2 optimistic rep3: OK thr=726.1/s makespan=2.754s claim_p95=21.371ms lock_max=4 deadlocks=0 (8.4s)
+16:48:39 e2 unguarded rep1: start
+16:48:47 e2 unguarded rep1: FAIL 1817 jobs started more than once (duplicate processing) thr=626.3/s makespan=3.194s claim_p95=4.165ms lock_max=5 deadlocks=0 (7.6s)
+16:48:47 e2 unguarded rep2: start
+16:48:54 e2 unguarded rep2: FAIL 1810 jobs started more than once (duplicate processing) thr=637.4/s makespan=3.138s claim_p95=4.076ms lock_max=5 deadlocks=0 (7.6s)
+16:48:54 e2 unguarded rep3: start
+16:49:02 e2 unguarded rep3: FAIL 1818 jobs started more than once (duplicate processing) thr=630.1/s makespan=3.174s claim_p95=4.124ms lock_max=5 deadlocks=0 (7.6s)
+16:49:02 e2: done in 81s
+16:49:02 e3 w1 rep1: start
+17:00:15 e3 w1 rep1: OK thr=0.2/s makespan=667.109s claim_p95=4.536ms lock_max=0 deadlocks=0 (673.0s)
+17:00:15 e3 w1 rep2: start
+17:11:22 e3 w1 rep2: OK thr=0.2/s makespan=661.453s claim_p95=4.308ms lock_max=0 deadlocks=0 (666.6s)
+17:11:22 e3 w1 rep3: start
+17:22:29 e3 w1 rep3: OK thr=0.2/s makespan=660.766s claim_p95=4.661ms lock_max=0 deadlocks=0 (667.1s)
+17:22:29 e3 w2 rep1: start
+17:28:09 e3 w2 rep1: OK thr=0.4/s makespan=334.718s claim_p95=4.849ms lock_max=0 deadlocks=0 (340.8s)
+17:28:09 e3 w2 rep2: start
+17:33:46 e3 w2 rep2: OK thr=0.4/s makespan=331.375s claim_p95=5.083ms lock_max=0 deadlocks=0 (336.8s)
+17:33:46 e3 w2 rep3: start
+17:39:25 e3 w2 rep3: OK thr=0.4/s makespan=333.34s claim_p95=5.288ms lock_max=0 deadlocks=0 (338.8s)
+17:39:25 e3 w4 rep1: start
+17:42:23 e3 w4 rep1: OK thr=0.7/s makespan=171.531s claim_p95=5.24ms lock_max=0 deadlocks=0 (178.0s)
+17:42:23 e3 w4 rep2: start
+17:45:17 e3 w4 rep2: OK thr=0.7/s makespan=168.514s claim_p95=4.831ms lock_max=0 deadlocks=0 (173.9s)
+17:45:17 e3 w4 rep3: start
+17:48:11 e3 w4 rep3: OK thr=0.7/s makespan=167.815s claim_p95=5.602ms lock_max=0 deadlocks=0 (174.0s)
+17:48:11 e3 w8 rep1: start
+17:49:47 e3 w8 rep1: OK thr=1.3/s makespan=88.936s claim_p95=14.996ms lock_max=0 deadlocks=0 (95.7s)
+17:49:47 e3 w8 rep2: start
+17:51:23 e3 w8 rep2: OK thr=1.4/s makespan=88.571s claim_p95=6.646ms lock_max=0 deadlocks=0 (95.8s)
+17:51:23 e3 w8 rep3: start
+17:52:55 e3 w8 rep3: OK thr=1.4/s makespan=86.37s claim_p95=4.74ms lock_max=0 deadlocks=0 (92.6s)
+17:52:55 e3 png_w4 rep1: start
+17:58:02 e3 png_w4 rep1: OK thr=0.4/s makespan=300.739s claim_p95=5.119ms lock_max=0 deadlocks=0 (306.9s)
+17:58:02 e3 png_w8 rep1: start
+18:00:41 e3 png_w8 rep1: OK thr=0.8/s makespan=152.093s claim_p95=7.41ms lock_max=0 deadlocks=0 (158.8s)
+18:00:41 e3: done in 4299s
+18:00:41 e5 backlog rep1: start
+18:11:06 e5 backlog rep1: OK thr=0.2/s makespan=620.313s claim_p95=4.533ms lock_max=0 deadlocks=0 (625.3s)
+18:11:06 e5 backlog rep2: start
+18:21:25 e5 backlog rep2: OK thr=0.2/s makespan=613.389s claim_p95=4.489ms lock_max=0 deadlocks=0 (619.4s)
+18:21:25 e5 backlog rep3: start
+18:31:45 e5 backlog rep3: OK thr=0.2/s makespan=613.185s claim_p95=4.58ms lock_max=0 deadlocks=0 (619.5s)
+18:31:45 e5 tail rep1: start
+18:35:12 e5 tail rep1: OK thr=0.6/s makespan=200.184s claim_p95=5.255ms lock_max=0 deadlocks=0 (206.5s)
+18:35:12 e5 tail rep2: start
+18:38:26 e5 tail rep2: OK thr=0.6/s makespan=189.1s claim_p95=5.066ms lock_max=0 deadlocks=0 (194.5s)
+18:38:26 e5 tail rep3: start
+18:41:48 e5 tail rep3: OK thr=0.6/s makespan=196.689s claim_p95=4.712ms lock_max=0 deadlocks=0 (202.4s)
+18:41:48 e5: done in 2468s
+18:41:48 e4 h0 rep1: start
+18:41:58 e4 h0 rep1: OK thr=1511.1/s makespan=3.309s claim_p95=3.564ms lock_max=0 deadlocks=0 (9.6s)
+18:41:58 e4 h0 rep2: start
+18:42:07 e4 h0 rep2: OK thr=1525.4/s makespan=3.278s claim_p95=3.509ms lock_max=0 deadlocks=0 (8.6s)
+18:42:07 e4 h0 rep3: start
+18:42:15 e4 h0 rep3: OK thr=1581.6/s makespan=3.161s claim_p95=3.262ms lock_max=0 deadlocks=0 (8.6s)
+18:42:15 e4 h100000 rep1: start
+18:42:30 e4 h100000 rep1: OK thr=701.6/s makespan=7.126s claim_p95=12.923ms lock_max=0 deadlocks=0 (14.4s)
+18:42:30 e4 h100000 rep2: start
+18:42:44 e4 h100000 rep2: OK thr=706.6/s makespan=7.076s claim_p95=12.766ms lock_max=0 deadlocks=0 (14.7s)
+18:42:44 e4 h100000 rep3: start
+18:42:59 e4 h100000 rep3: OK thr=712.6/s makespan=7.016s claim_p95=12.733ms lock_max=0 deadlocks=0 (14.3s)
+18:42:59 e4 h1000000 rep1: start
+18:44:15 e4 h1000000 rep1: OK thr=83.4/s makespan=59.928s claim_p95=111.96ms lock_max=0 deadlocks=0 (76.4s)
+18:44:15 e4 h1000000 rep2: start
+18:45:29 e4 h1000000 rep2: OK thr=83.8/s makespan=59.672s claim_p95=111.014ms lock_max=0 deadlocks=0 (74.5s)
+18:45:29 e4 h1000000 rep3: start
+18:46:42 e4 h1000000 rep3: OK thr=84.0/s makespan=59.541s claim_p95=112.23ms lock_max=0 deadlocks=0 (73.0s)
+18:46:42 e4: done in 294s
+18:46:42 all requested experiments done in 7357s

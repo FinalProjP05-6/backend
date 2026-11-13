@@ -1,0 +1,74 @@
+=== _REAP_EXHAUSTED  (history jobs: 0, queued extract jobs: 5000) ===
+Update on jobs  (cost=219.80..227.84 rows=0 width=0) (actual time=0.152..0.153 rows=0 loops=1)
+  Buffers: shared hit=107
+  ->  Nested Loop  (cost=219.80..227.84 rows=1 width=298) (actual time=0.152..0.152 rows=0 loops=1)
+        Buffers: shared hit=107
+        ->  HashAggregate  (cost=219.52..219.53 rows=1 width=40) (actual time=0.152..0.152 rows=0 loops=1)
+              Group Key: "ANY_subquery".id
+              Batches: 1  Memory Usage: 24kB
+              Buffers: shared hit=107
+              ->  Subquery Scan on "ANY_subquery"  (cost=0.00..219.52 rows=1 width=40) (actual time=0.151..0.151 rows=0 loops=1)
+                    Buffers: shared hit=107
+                    ->  LockRows  (cost=0.00..219.51 rows=1 width=14) (actual time=0.151..0.151 rows=0 loops=1)
+                          Buffers: shared hit=107
+                          ->  Seq Scan on jobs jobs_1  (cost=0.00..219.50 rows=1 width=14) (actual time=0.150..0.150 rows=0 loops=1)
+                                Filter: ((attempt_count >= max_attempts) AND ((status)::text = 'running'::text) AND ((kind)::text = 'extract'::text) AND (lease_expires_at < now()))
+                                Rows Removed by Filter: 5000
+                                Buffers: shared hit=107
+        ->  Index Scan using jobs_pkey on jobs  (cost=0.28..8.30 rows=1 width=14) (never executed)
+              Index Cond: (id = "ANY_subquery".id)
+Planning:
+  Buffers: shared hit=146 dirtied=3
+Planning Time: 0.259 ms
+Execution Time: 0.196 ms
+
+=== _CLAIM_QUEUED  (history jobs: 0, queued extract jobs: 5000) ===
+Update on jobs j  (cost=0.67..8.72 rows=1 width=156) (actual time=0.060..0.061 rows=1 loops=1)
+  Buffers: shared hit=24 dirtied=5
+  CTE next
+    ->  Limit  (cost=0.29..0.39 rows=1 width=22) (actual time=0.011..0.011 rows=1 loops=1)
+          Buffers: shared hit=5 dirtied=1
+          ->  LockRows  (cost=0.29..519.91 rows=5000 width=22) (actual time=0.010..0.011 rows=1 loops=1)
+                Buffers: shared hit=5 dirtied=1
+                ->  Index Scan using ix_jobs_queued_kind on jobs  (cost=0.29..469.91 rows=5000 width=22) (actual time=0.007..0.007 rows=1 loops=1)
+                      Index Cond: (((kind)::text = 'extract'::text) AND (next_retry_at <= now()))
+                      Filter: ((status)::text = 'queued'::text)
+                      Buffers: shared hit=3
+  ->  Nested Loop  (cost=0.28..8.33 rows=1 width=156) (actual time=0.017..0.017 rows=1 loops=1)
+        Buffers: shared hit=8 dirtied=1
+        ->  CTE Scan on next  (cost=0.00..0.02 rows=1 width=56) (actual time=0.015..0.015 rows=1 loops=1)
+              Buffers: shared hit=5 dirtied=1
+        ->  Index Scan using jobs_pkey on jobs j  (cost=0.28..8.30 rows=1 width=18) (actual time=0.001..0.001 rows=1 loops=1)
+              Index Cond: (id = next.id)
+              Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=26
+Planning Time: 0.083 ms
+Execution Time: 0.075 ms
+
+=== _CLAIM_EXPIRED  (history jobs: 0, queued extract jobs: 5000) ===
+Update on jobs j  (cost=219.81..227.86 rows=1 width=156) (actual time=0.167..0.167 rows=0 loops=1)
+  Buffers: shared hit=113
+  CTE next
+    ->  Limit  (cost=219.51..219.52 rows=1 width=22) (actual time=0.166..0.167 rows=0 loops=1)
+          Buffers: shared hit=113
+          ->  LockRows  (cost=219.51..219.52 rows=1 width=22) (actual time=0.166..0.166 rows=0 loops=1)
+                Buffers: shared hit=113
+                ->  Sort  (cost=219.51..219.51 rows=1 width=22) (actual time=0.166..0.166 rows=0 loops=1)
+                      Sort Key: jobs.lease_expires_at, jobs.id
+                      Sort Method: quicksort  Memory: 25kB
+                      Buffers: shared hit=113
+                      ->  Seq Scan on jobs  (cost=0.00..219.50 rows=1 width=22) (actual time=0.161..0.161 rows=0 loops=1)
+                            Filter: ((attempt_count < max_attempts) AND ((status)::text = 'running'::text) AND ((kind)::text = 'extract'::text) AND (lease_expires_at < now()))
+                            Rows Removed by Filter: 5000
+                            Buffers: shared hit=107
+  ->  Nested Loop  (cost=0.28..8.33 rows=1 width=156) (actual time=0.167..0.167 rows=0 loops=1)
+        Buffers: shared hit=113
+        ->  CTE Scan on next  (cost=0.00..0.02 rows=1 width=56) (actual time=0.167..0.167 rows=0 loops=1)
+              Buffers: shared hit=113
+        ->  Index Scan using jobs_pkey on jobs j  (cost=0.28..8.30 rows=1 width=18) (never executed)
+              Index Cond: (id = next.id)
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.057 ms
+Execution Time: 0.175 ms
