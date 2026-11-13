@@ -92,7 +92,7 @@ class MemoryJobQueue:
                  and j.attempt_count < j.max_attempts),
                 key=lambda j: (j.lease_expires_at, j.id),
             )
-            job = (queued or expired or [None])[0]
+            job = (expired or queued or [None])[0]
             if job is None:
                 return None
             ready_at = job.next_retry_at if job.status == "queued" else job.lease_expires_at

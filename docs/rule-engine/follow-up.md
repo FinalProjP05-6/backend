@@ -1,12 +1,12 @@
 # Rule Engine 후속 작업 기록
 
-PR #12에서 계약 검증만 보완했다. 아래 작업은 미완료이며 준비 PR의 병합으로 완료 처리하지 않는다. 관련 이슈: [Backend #5](https://github.com/FinalProjP05-6/backend/issues/5).
+PR #12의 계약 초안과 PR #13의 로더·Resolver·오류 어댑터는 main에 병합됐다. 체크한 항목은 해당 브랜치에서 구현·검증한 것이며 미완료 항목은 이전 PR의 병합으로 완료 처리하지 않는다. 관련 이슈: [Backend #5](https://github.com/FinalProjP05-6/backend/issues/5).
 
 ## 후속 PR #13 및 계약 확인
 
 - [x] PR #12 병합 후 리뷰 보완 커밋과 `rule-calculate-result-v2-draft` 계약을 후속 브랜치에 반영하고 전체 Rule Engine 테스트를 실행했다. main `6884585` 위로 후속 커밋을 재배치한 뒤 176개 통과.
 - [ ] BE·Decision AI 담당자가 v2 결과의 필수 조건·미실행 조건 필드를 확인한다. 기존 v1 결과에 빈 목록을 자동 주입하지 않는다.
-- [ ] Document AI 상태를 `ValueState`로 변환하는 순수 함수와 테스트를 추가한다. `not_found`를 미기재로 추정하거나 금액 0원으로 변환하지 않는다.
+- [x] Document AI 상태를 기존 값 모델로 변환하는 `to_rule_value()`와 실제 출력 호환성·경계 테스트 70개를 추가했다. `not_found`는 unavailable·null로 유지한다. 사용법과 계약 근거는 [document-values.md](document-values.md)에 기록했다. 실제 워커 연결은 미완료다.
 - [ ] 정책에서 필요한 facts 키를 선언하고 로더·Resolver와 함께 검증한다. 실제 누락값 처리는 후속 `check()`에 연결한다.
 - [ ] 준비 문서의 과거 PR·SHA 표를 최신 근거로 갱신하거나 조사 당시 기록임을 분리한다.
 
