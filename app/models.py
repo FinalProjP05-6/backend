@@ -49,6 +49,13 @@ class Job(Timestamps, Base):
             "id",
             postgresql_where=text("status = 'queued'"),
         ),
+        # Serves _REAP_EXHAUSTED and _CLAIM_EXPIRED in app/jobs/postgres.py (migration 0005).
+        Index(
+            "ix_jobs_running_lease",
+            "kind",
+            "lease_expires_at",
+            postgresql_where=text("status = 'running'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
