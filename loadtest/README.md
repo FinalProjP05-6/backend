@@ -1,6 +1,6 @@
 # DB 작업 큐 부하·동시성 측정 (`loadtest/`)
 
-`PostgresJobQueue`(`app/jobs/postgres.py`)의 처리량·지연·동시성 안전성을 잰다. 결과와 해석은 `docs/load-test.md`.
+`PostgresJobQueue`(`app/jobs/postgres.py`)의 처리량·지연·동시성 안전성을 잰다. 결과 요약은 `docs/load-test.md`, 전체 결과와 해석은 팀 문서에 있다. 실행 결과(`results/`)는 git에 넣지 않는다.
 앱 코드(`app/`, `migrations/`)와 의존성은 건드리지 않는다. 이 폴더는 CI(`tests/`)에서 돌지 않는다.
 
 ## 준비
@@ -28,7 +28,7 @@ uv run --with psutil python -m loadtest.run e3    # 120건 한꺼번에: 워커 
 uv run --with psutil python -m loadtest.run e4    # 지난 작업 0 / 10만 / 100만 건일 때 (EXPLAIN 포함)
 uv run --with psutil python -m loadtest.run e5    # 워커 장애: SIGKILL 2개 + SIGTERM 1개, lease 15초
 uv run --with psutil python -m loadtest.run all   # E1 → E2 → E3 → E5 → E4
-uv run --with matplotlib python -m loadtest.report  # 표(results/tables.md)와 그래프(docs/load-test/*.png)
+uv run --with matplotlib python -m loadtest.report  # 표(results/tables.md)와 그래프(results/charts/*.png)
 ```
 
 옵션 예: `e1 --workers 8,16 --jobs 2000 --reps 1 --append`(기존 CSV에 이어 붙임. 없으면 CSV를 새로 만든다).
@@ -46,7 +46,7 @@ uv run --with matplotlib python -m loadtest.report  # 표(results/tables.md)와 
 | `variants.py` | **실험용** claim 구현 3종 + 대조군(E2). 앱에서 쓰지 않는다 |
 | `common.py` | DB 보호 장치, 시드, 200ms 샘플링, 정확성 확인 |
 | `report.py` | 표와 그래프 |
-| `results/` | `e1.csv`~`e5.csv`(실행마다 한 줄), `env.json`(측정 환경), `timing.log`(실험별 실행 시간), `raw/`(실행별 작업 단위 CSV와 샘플) |
+| `results/` | 실행하면 생긴다(git 제외): `e1.csv`~`e5.csv`(실행마다 한 줄), `env.json`(측정 환경), `timing.log`(실험별 실행 시간), `raw/`(실행별 작업 단위 CSV와 샘플), `charts/`(그래프). 측정이 끝나면 통째로 압축해 팀 Drive에 올리고, `docs/load-test.md`에 측정 커밋·날짜·링크를 한 줄 추가한다 |
 
 ## 측정 방법
 

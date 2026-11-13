@@ -1,9 +1,9 @@
-"""Turns loadtest/results/*.csv into the tables and graphs of docs/load-test.md.
+"""Turns loadtest/results/*.csv into tables and graphs.
 
     uv run --with matplotlib python -m loadtest.report
 
 Writes loadtest/results/tables.md (markdown tables, medians of the repetitions) and
-docs/load-test/*.png (4 graphs, Korean titles). Reads results only; touches no database.
+loadtest/results/charts/*.png (4 graphs, Korean titles). Reads results only; touches no database.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "loadtest" / "results"
-DOCS = ROOT / "docs" / "load-test"
+DOCS = RES / "charts"  # generated, not committed (loadtest/results/ is git-ignored)
 
 NUM = {"throughput_per_s", "makespan_s", "claim_p50_ms", "claim_p95_ms", "claim_p99_ms", "claim_max_ms",
        "complete_p50_ms", "complete_p95_ms", "lock_waiters_max", "lock_waiters_mean", "active_max", "connections_max",

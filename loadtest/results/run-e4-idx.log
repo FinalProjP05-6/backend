@@ -1,9 +1,0 @@
-08:57:37 env written: /Users/hm/backend-loadtest/loadtest/results/env.json
-08:57:37 e4 h1000000_idx rep1: start
-08:57:56 e4 h1000000_idx rep1: OK thr=1416.6/s makespan=3.53s claim_p95=3.828ms lock_max=0 deadlocks=0 (18.9s)
-08:57:56 e4 h1000000_idx rep2: start
-08:58:13 e4 h1000000_idx rep2: OK thr=1546.0/s makespan=3.234s claim_p95=3.219ms lock_max=0 deadlocks=0 (16.5s)
-08:58:13 e4 h1000000_idx rep3: start
-08:58:30 e4 h1000000_idx rep3: OK thr=1533.6/s makespan=3.26s claim_p95=3.109ms lock_max=0 deadlocks=0 (17.5s)
-08:58:30 e4: done in 53s
-08:58:30 all requested experiments done in 53s
