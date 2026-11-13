@@ -1,0 +1,181 @@
+{
+  "source": {
+    "repository": "FinalProjP05-6/document-ai",
+    "commit": "4f8af6fb52673417c18bb918af2beecab47b7dca",
+    "path": "docs/examples/integrated_receipt.json",
+    "sha256": "ae8b3081b7f7a39c2169a8e84b75aa2c724953f76a7c1037481151adfca07e5a",
+    "notice": "필드 키·상태·사유·방법 구조만 가져오고 값과 근거 ID는 가상화했다. 원문·개인정보는 포함하지 않는다."
+  },
+  "extraction": {
+    "schema_version": "document-result-v1-draft",
+    "fields": {
+      "school_name": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "student_name": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "academic_year": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "semester": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "payment_date": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "issue_date": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "gross_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "scholarship_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "paid_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      }
+    }
+  },
+  "review": {
+    "schema_version": "document-review-v2-draft",
+    "fields": {
+      "school_name": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "student_name": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "academic_year": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "semester": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "payment_date": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "issue_date": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": "가상 값",
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "gross_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "scholarship_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      },
+      "paid_amount": {
+        "status": "extracted",
+        "reason": "",
+        "method": "receipt_label_mapping",
+        "normalized_value": 0,
+        "evidence_refs": [
+          "synthetic-L1"
+        ]
+      }
+    }
+  }
+}

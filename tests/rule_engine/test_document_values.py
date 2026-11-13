@@ -88,7 +88,7 @@ def test_missing_contract_fields_are_not_implicitly_filled(key):
     ("normalized_value", 1.5), ("normalized_value", float("nan")),
     ("normalized_value", float("inf")), ("normalized_value", [1]),
     ("normalized_value", {"candidate": 1}),
-    ("reason", ""), ("reason", " "), ("reason", None),
+    ("reason", " "), ("reason", None),
     ("method", ""), ("method", 1),
     ("evidence_refs", None), ("evidence_refs", "L1"),
     ("evidence_refs", [1]), ("evidence_refs", [""]),
@@ -98,6 +98,58 @@ def test_invalid_types_are_rejected_without_coercion(key, value):
     source[key] = value
     with pytest.raises(DocumentValueError):
         to_rule_value(source, document=DOCUMENT)
+
+
+@pytest.mark.parametrize("value", [0, 1200, "가상 값"])
+def test_extracted_empty_reason_gets_explicit_adapter_description(value):
+    source = field_for(value=value)
+    source["reason"] = ""
+    before = deepcopy(source)
+    result = to_rule_value(source, document=DOCUMENT)
+    assert result.reason == "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다."
+    assert result.state == "available" and result.value == value
+    assert result.method == source["method"]
+    assert source == before
+
+
+@pytest.mark.parametrize("status", [
+    "not_found", "not_present", "not_in_template", "needs_review", "conflict", "unreadable",
+])
+def test_uncertain_or_absent_state_does_not_invent_a_missing_reason(status):
+    source = field_for(status, None)
+    source["reason"] = ""
+    with pytest.raises(DocumentValueError):
+        to_rule_value(source, document=DOCUMENT)
+
+
+@pytest.mark.parametrize("section", ["extraction", "review"])
+def test_pinned_document_ai_example_field_shapes_are_compatible(section):
+    path = Path(__file__).parent / "fixtures/document_ai_field_shapes.json"
+    fields = json.loads(path.read_text())[section]["fields"]
+    assert len(fields) == 9
+    for source in fields.values():
+        assert source["status"] == "extracted" and source["reason"] == ""
+        result = to_rule_value(source, document=DOCUMENT)
+        assert result.state == "available"
+        assert result.value == source["normalized_value"]
+        assert result.method == source["method"]
+
+
+def test_existing_backend_actual_ocr_example_fields_convert_without_repairing_values():
+    root = Path(__file__).resolve().parents[2]
+    payload = json.loads((root / "docs/api-examples/claim-hr-review.json").read_text())
+    fields = payload["documents"][0]["reading"]["fields"]
+    before = deepcopy(fields)
+    converted = [to_rule_value(source, document=DOCUMENT) for source in fields.values()]
+    assert len(converted) == 13
+    assert sum(value.state == "available" for value in converted) == 10
+    assert sum(value.state == "unavailable" for value in converted) == 3
+    for source, result in zip(fields.values(), converted):
+        assert result.value == source["normalized_value"]
+        assert result.method == source["method"]
+        if source["reason"]:
+            assert result.reason == source["reason"]
+    assert fields == before
 
 
 @pytest.mark.parametrize("value", ["0", "1,200", "2026-11-13"])

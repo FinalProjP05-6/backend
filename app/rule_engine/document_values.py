@@ -37,7 +37,7 @@ class _DocumentField(BaseModel):
 
     status: DocumentStatus
     normalized_value: Scalar | None
-    reason: Identifier
+    reason: str
     method: Identifier
     evidence_refs: list[Identifier]
 
@@ -53,9 +53,14 @@ def to_rule_value(field: Mapping[str, object], *, document: DocumentRef) -> Valu
         raise DocumentValueError("추출 필드와 검증된 문서 참조를 전달해야 합니다.")
     try:
         source = _DocumentField.model_validate(dict(field))
+        # 정상 추출의 빈 사유는 실제 생산자 출력이다. 관찰 근거를 만들어내지 않고
+        # 원본 사유가 비어 있다는 변환 설명만 추가하며 원본 필드는 그대로 보관한다.
+        reason = source.reason
+        if source.status == "extracted" and reason == "":
+            reason = "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다."
         return Value[Scalar](
             state=_STATES[source.status], value=source.normalized_value,
-            reason=source.reason, method=source.method,
+            reason=reason, method=source.method,
             evidence_refs=[
                 EvidenceRef(
                     document_id=document.document_id,
