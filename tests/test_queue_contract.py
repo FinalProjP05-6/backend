@@ -41,6 +41,10 @@ class PgHarness:
     def make_due(self, job_id: int) -> None:
         self._exec("UPDATE jobs SET next_retry_at = now() WHERE id = :id", job_id)
 
+    def status(self, job_id: int) -> str:
+        with engine.connect() as conn:
+            return conn.scalar(text("SELECT status FROM jobs WHERE id = :id"), {"id": job_id})
+
     def backdate(self, job_id: int, *, created: int, ready: int) -> None:
         with engine.begin() as conn:
             conn.execute(text(
@@ -62,6 +66,9 @@ class MemoryHarness:
 
     def make_due(self, job_id: int) -> None:
         self.queue.jobs[job_id].next_retry_at = self.clock.now
+
+    def status(self, job_id: int) -> str:
+        return self.queue.jobs[job_id].status
 
     def backdate(self, job_id: int, *, created: int, ready: int) -> None:
         job = self.queue.jobs[job_id]
@@ -132,3 +139,36 @@ def test_claim_reports_queue_wait_and_time_since_enqueue(h):
     c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
     assert c.queue_wait_seconds == pytest.approx(4, abs=1)
     assert c.since_enqueue_seconds == pytest.approx(10, abs=1)
+
+
+def test_expired_lease_is_claimed_before_queued_jobs(h):
+    first = h.enqueue(h.document_id)
+    c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
+    assert c.id == first
+    later = [h.enqueue(h.document_id) for _ in range(3)]  # waiting jobs, all due
+    h.expire_lease(first)  # the worker holding `first` died
+    again = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
+    assert (again.id, again.attempt_count) == (first, 2)
+    assert [h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60).id for _ in later] == later
+
+
+def test_exhausted_expired_job_is_closed_dead_and_not_handed_out_again(h):
+    doomed = h.enqueue(h.document_id)
+    for attempt in (1, 2, 3):  # max_attempts is 3
+        c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
+        assert (c.id, c.attempt_count) == (doomed, attempt)
+        h.expire_lease(doomed)
+    waiting = h.enqueue(h.document_id)
+    c = h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60)
+    assert c.id == waiting  # not the exhausted job
+    assert h.status(doomed) == "dead"
+    assert h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60) is None
+
+
+def test_waiting_jobs_keep_next_retry_order_when_nothing_expired(h):
+    a, b, c = (h.enqueue(h.document_id) for _ in range(3))
+    h.backdate(a, created=40, ready=10)
+    h.backdate(b, created=40, ready=30)
+    h.backdate(c, created=40, ready=20)
+    order = [h.queue.claim(kind=kinds.EXTRACT, lease_seconds=60).id for _ in range(3)]
+    assert order == [b, c, a]
