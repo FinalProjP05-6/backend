@@ -2,14 +2,17 @@
 
 실제 API 응답을 `scripts/capture_api_examples.py`로 저장한 파일입니다. 손으로 쓰지 않았습니다. 입력은 모두 가상 문서입니다(document-ai `examples/generate_sample.py`).
 
-| 파일 | `screen_status` | 화면 | 만든 방법 (11/12) |
+| 파일 | `screen_status` | 화면 | 만든 방법 (11/13) |
 |---|---|---|---|
-| `claim-processing.json` | `processing` | 시스템 처리 중 | 실제 OCR(document-ai 4f8af6f), 텍스트 PDF 업로드 직후 |
+| `claim-processing.json` | `processing` | 시스템 처리 중 | 실제 OCR(document-ai main `4d0e2cf`), 텍스트 PDF 업로드 직후 |
 | `claim-hr-review.json` | `hr_review` | HR 확인 필요 (판독 완료) | 실제 OCR, 텍스트 PDF |
-| `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 | **목업 추출기** (11/11). 실제 OCR에서는 이 화면이 나오지 않음 (아래) |
+| `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 | **목업 추출기** (11/11, 다시 저장 안 함). 실제 OCR에서는 이 화면이 나오지 않음 (아래). 목업 데이터는 `4d0e2cf`의 `docs/examples`와 같음 |
 | `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 3000×4000(12MP) PNG (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
 
-- 파일이 손상된 PDF·PNG·JPEG는 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨).
+- 11/13 `4f8af6f` → `4d0e2cf`로 다시 저장. 응답 구조(키)는 바뀌지 않았고 값만 바뀜:
+  - `reading.document_ai_version`: `4d0e2cf…`
+  - 필드의 정규화 버전 `normalize-20261110-v2-draft` → `v3-draft`(연도 1900~2100 범위 검사 추가)
+- 파일이 손상된 PDF·PNG·JPEG는 대부분 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨). 압축 데이터(IDAT)만 깨진 PNG는 업로드 검사를 통과하고, document-ai가 `INVALID_DOCUMENT`(`category: input`, 재시도 안 함)로 실패해 `system_failed`가 됩니다(11/13 확인).
 - `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
 
 ## 구조

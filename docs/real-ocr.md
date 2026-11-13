@@ -2,7 +2,7 @@
 
 extract-worker가 목업 대신 document-ai `extract_for_review`로 추출합니다. 이 문서는 연결 방식, 측정값, 확인이 필요한 항목을 기록합니다.
 
-- document-ai: PR #18, 커밋 `4f8af6fb52673417c18bb918af2beecab47b7dca` 고정 (아직 미병합. 머지되면 main SHA로 교체)
+- document-ai: main 커밋 `4d0e2cf178baf12cbfaf9b15147d36cc058135c6` 고정 (#18·#27 머지 후, 11/13. 이슈 #25). ~~PR #18, 커밋 `4f8af6fb52673417c18bb918af2beecab47b7dca` 고정 (아직 미병합)~~ — #18은 squash 머지되어 `4f8af6f`는 main 이력에 없음
 - 계약: 추출 `document-result-v1-draft`, 검토 `document-review-v2-draft` (11/11 합의)
 - OCR 모델: `PP-OCRv5_mobile_det` + `korean_PP-OCRv5_mobile_rec`, CPU. 이미지 보완 판독(VLM)은 끔(`image_reader=None`)
 - 문서는 모두 document-ai `examples/generate_sample.py`로 만든 가상 문서입니다. 실제 증빙은 쓰지 않았습니다.
@@ -16,7 +16,7 @@ cd backend && docker compose up
 ```
 
 - 폴더 구조는 `<상위>/backend`, `<상위>/document-ai`입니다. 다른 위치면 `DOCUMENT_AI_DIR=<경로>`를 지정합니다.
-- clone의 현재 브랜치는 상관없습니다. 빌드가 clone에서 `uv.lock`에 고정된 커밋을 가져옵니다. 단, clone에 그 커밋이 있어야 합니다(지금은 원격 브랜치 `feature/15-port-document-reading`에 있어 새 clone에 포함됨).
+- clone의 현재 브랜치는 상관없습니다. 빌드가 clone에서 `uv.lock`에 고정된 커밋을 가져옵니다. 단, clone에 그 커밋이 있어야 합니다(지금은 main 커밋이라 새 clone에 포함됨. 오래된 clone이면 `git fetch` 필요).
 - clone이 없으면 빌드가 `additional privileges requested: pass "--allow=fs.read=.." to grant requested privileges`로 실패합니다(Docker Compose v5.7.0에서 확인). 권한 문제가 아니라 clone이 없다는 뜻입니다.
 - 새 clone, `.env`·`data/`·볼륨 없음, `--no-cache` 빌드로 업로드 → 실제 OCR → 조회까지 확인했습니다(11/12, 아래 표). 단 BuildKit의 uv 캐시는 남아 있었으므로, 패키지를 처음 받는 팀원 노트북의 첫 빌드는 이보다 오래 걸립니다(측정 안 함).
 
@@ -27,7 +27,7 @@ cd backend && docker compose up
 | api | `api` | 호스트 (맥: arm64) | ~~425MB~~ → 457MB | ~~98.4MB~~ → 105MB | 기본 의존성만. document-ai·Paddle 없음(이미지 안에서 import 불가 확인). 11/12 업로드 이미지 검사용 Pillow 12.3.0 추가로 늘어남(`PIL` 8.7MB + `pillow.libs` 16MB) |
 | extract-worker | `extract-worker` | linux/amd64 | 2.51GB | 578MB | + `extract` 그룹(document-ai, paddleocr 3.3.2, paddlepaddle 3.3.1, OpenCV), 모델 18MB |
 
-`docker image ls --tree` 값입니다(11/12, 맥북 Apple Silicon, Docker Desktop 29.9.3). 컨테이너 안 `du -sxh /`는 api 308M(Pillow 추가 후 332M), extract-worker 1.8G였습니다. `/opt/venv`만 1.5G입니다.
+`docker image ls --tree` 값입니다(11/12, 맥북 Apple Silicon, Docker Desktop 29.9.3). 11/13 `4d0e2cf`로 다시 빌드한 뒤에도 api 457MB/105MB, extract-worker 2.51GB(`docker images`)/578MB, 컨테이너 안 `du` 1.8G로 같았습니다(빌드 65초, uv 캐시 있음). 컨테이너 안 `du -sxh /`는 api 308M(Pillow 추가 후 332M), extract-worker 1.8G였습니다. `/opt/venv`만 1.5G입니다.
 
 - `docker compose build --no-cache`(api + extract-worker): 57초. uv 캐시가 남아 있는 상태입니다.
 - 모델은 빌드 때 `python -m document_ai.download_models --output /opt/models`로 받아 이미지에 넣습니다. 실행 중에는 내려받지 않습니다. PaddleX의 모델 서버 접속 확인도 `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`로 끕니다.
@@ -77,6 +77,21 @@ paddlepaddle 3.3.1은 linux aarch64 wheel이 없어서 extract-worker는 linux/a
 - **PNG 10번 연속**: 처리 시간 7.8~11.4초. 최대 RSS는 2,008MB → 2,271MB(3번째) → 2,304MB(8~10번째)로 3번째 이후 거의 늘지 않았습니다. 10번 이상은 재지 않았습니다.
 - **PNG가 PDF(paddle)보다 느린 이유**: PNG는 document-ai 안에서 PDF로 바뀐 뒤 2배 렌더링되어 1785×2526으로 OCR됩니다(PDF는 1190×1684). 픽셀 수가 약 2.25배라서 느린 것으로 추정합니다.
 - `document_ai` 모듈 import: 0.27~0.29초.
+
+### 2차 측정: document-ai `4d0e2cf` (11/13)
+
+같은 환경·같은 입력 파일·같은 스크립트로 다시 쟀습니다(이미지만 `4d0e2cf`로 다시 빌드). 1회씩만 쟀으므로 차이가 버전 때문인지 실행마다 생기는 편차인지는 구분하지 못합니다.
+
+| 모드 | 입력 | 1번째 (초기화 포함) | 2번째 | 3번째 | 최대 RSS (1→3번째) | followup | 1차(`4f8af6f`) 1/2/3번째 |
+|---|---|---|---|---|---|---|---|
+| `auto` | 텍스트 PDF | 0.134초 (0.125) | 0.017초 | 0.016초 | 103MB → 103MB | `ready_for_policy_check` | 0.176 / 0.017 / 0.016초 |
+| `paddle` | 같은 PDF | 10.219초 (10.209) | 5.445초 | 5.223초 | 1,310MB → 1,438MB | `hr_review` | 9.633 / 6.135 / 6.165초 |
+| `auto` | PNG | 11.393초 (11.382) | 7.077초 | 8.467초 | 2,023MB → 2,263MB | `hr_review` | 11.530 / 8.588 / 8.858초 |
+
+- PaddleReader 생성만 3번: 3.218초 → 0.314초 → 0.332초(1차 2.491 → 0.298 → 0.323초).
+- `document_ai` 모듈 import: 0.28~0.37초(1차 0.27~0.29초).
+- compose 실행(워커 예열 3.72초)에서 문서당 `process_ms`: 텍스트 PDF 247ms, PNG 9,410ms(1차 256ms, 9,484ms).
+- 페이지 처리 방식(`pymupdf`/`paddleocr`)과 followup은 1차와 같았습니다.
 
 ### 태관 님께 전달할 요약
 
@@ -133,6 +148,21 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - 호출당 모델 초기화 시간: 지금 document-ai는 OCR 문서마다 Reader를 새로 만들고, 그 비용은 2번째 호출부터 약 0.3초입니다(위 "PaddleReader 생성만" 측정).
 - 예열 시간은 실행마다 2.74 / 3.26 / 3.30 / 2.81초였습니다.
 
+### `4d0e2cf`로 교체 후 다시 확인한 사례 (11/13)
+
+11/13 개발 스택(기존 볼륨. 11/12에 `4f8af6f`로 같은 파일을 처리한 결과 13행이 남아 있음), extract-worker 1개, 맥 에뮬레이션, 예열 3.72초.
+
+| 사례 | 입력 | 시도 | 처리 (`process_ms`) | 결과 | 화면 |
+|---|---|---|---|---|---|
+| 정상 | 텍스트 PDF(`sample.pdf`) | 1 | 247ms | 저장됨. followup `ready_for_policy_check`, extracted 10 / not_found 3. `reused: false`: 같은 파일의 `4f8af6f` 결과가 DB에 있지만 버전이 달라 재사용하지 않고 새로 추출 | `hr_review` |
+| 정상(OCR) | PNG(`sample.png`) | 1 | 9,410ms | 저장됨. followup `hr_review`, extracted 3 / not_found 8 / needs_review 2(1차와 같음) | `hr_review` |
+| NUL 포함 | `sample.pdf`에 `SYNTHETIC\000NUL LINE` 텍스트를 덧붙인 가상 PDF. PyMuPDF `get_text()`에 `\x00`이 나오는 것을 확인 | 1 | 58ms | **저장됨**(#27 효과). 저장된 결과에 `\u0000`이 없고 해당 줄은 `SYNTHETICNUL LINE`. 필드는 정상 PDF와 같음 | `hr_review` |
+| PNG 압축 데이터 손상 | `sample.png`의 IDAT 일부를 뒤집고 CRC를 다시 계산한 PNG. Pillow `verify()` 통과, `load()` 실패 | 1 | 25ms | 업로드 검사 통과 → document-ai **`INVALID_DOCUMENT`**(#18 효과). 재시도 없이 `failed` | `system_failed` (`INVALID_DOCUMENT`, `category: input`) |
+| 재사용 | `sample.pdf` 다시 업로드 | 1 | 14ms | `reused: true`, `reused_from_id`는 위 정상 행(`4d0e2cf` 결과). document-ai 실행 안 함 | `hr_review` |
+
+- NUL 사례를 `4f8af6f`로 다시 돌려 보지는 않았습니다. 이전에는 `tests/test_save_failure.py`(NUL을 넣은 목업 결과)로 `RESULT_SAVE_FAILED`(SQLSTATE `22P05`)를 확인했고, `4f8af6f`의 `pipeline.py`에는 NUL 제거가 없었습니다(코드 확인).
+- 뒷부분을 자른 PNG는 지금도 업로드 단계에서 422로 거절되므로 document-ai까지 가지 않습니다(11/12 2차 행).
+
 ### 손상된 이미지가 시스템 실패로 3번 재시도됨 → 업로드 단계에서 거절 (11/12)
 
 1차 실행에서 뒷부분이 잘린 PNG를 document-ai가 `INVALID_DOCUMENT`(입력 문제, 재시도 안 함)가 아니라 `EXTRACTION_FAILED`(시스템 오류, 재시도)로 돌려줬습니다. 그래서 같은 실패를 3번 반복하고(약 16초) 화면에 `category: system`으로 나왔습니다. 파일을 다시 올리면 해결되는 문제인데 시스템 장애처럼 보였습니다. 당시 업로드 API는 PDF만 열어 확인하고 PNG·JPEG는 앞 8바이트만 봤습니다.
@@ -159,14 +189,16 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 
 ## 남은 일
 
-- **태관 님께 `EXTRACTION_FAILED` → `INVALID_DOCUMENT` 분류 요청**: 잘린 이미지를 열거나 렌더링하다 실패하면 지금은 `EXTRACTION_FAILED`(재시도 대상)가 나옵니다. BE 업로드 검사로 막았지만, document-ai를 직접 쓰는 다른 곳에서도 입력 문제로 분류되도록 요청합니다. BE는 document-ai를 고치지 않습니다.
-- **PNG 압축 데이터 손상은 아직 업로드에서 못 막음 (11/12 확인)**: chunk 구조·CRC는 맞고 압축 데이터(IDAT)만 깨진 PNG는 Pillow `verify()`를 통과합니다(`verify()`는 압축을 풀지 않음. 같은 파일을 `load()`하면 `broken data stream`으로 실패). 그래서 업로드 검사를 통과해 작업이 등록됩니다. document-ai에서 어떤 코드로 실패하는지는 돌려 보지 않았습니다(잘린 PNG처럼 `EXTRACTION_FAILED`일 것으로 추정). 위 `INVALID_DOCUMENT` 분류 수정과 맞춰서 처리하기로 했습니다(BE에서 디코딩까지 할지, document-ai 분류만 고칠지 그때 정함).
+- ~~**태관 님께 `EXTRACTION_FAILED` → `INVALID_DOCUMENT` 분류 요청**~~ → **해결 (document-ai #18, 11/13 확인)**: PyMuPDF 디코딩 오류는 `INVALID_DOCUMENT`, 그 밖의 열기 실패는 `EXTRACTION_FAILED`로 나뉘었습니다. 아래는 당시 기록: 잘린 이미지를 열거나 렌더링하다 실패하면 지금은 `EXTRACTION_FAILED`(재시도 대상)가 나옵니다. BE 업로드 검사로 막았지만, document-ai를 직접 쓰는 다른 곳에서도 입력 문제로 분류되도록 요청합니다. BE는 document-ai를 고치지 않습니다.
+- **PNG 압축 데이터 손상은 아직 업로드에서 못 막음 (11/12 확인)** → **document-ai가 `INVALID_DOCUMENT`로 분류 (11/13 확인)**: 업로드는 여전히 통과하지만, 작업이 재시도 없이 `failed`(`category: input`)로 끝납니다(위 11/13 표). BE 업로드 검사에서 디코딩까지 할지는 정하지 않았습니다. 아래는 당시 기록: chunk 구조·CRC는 맞고 압축 데이터(IDAT)만 깨진 PNG는 Pillow `verify()`를 통과합니다(`verify()`는 압축을 풀지 않음. 같은 파일을 `load()`하면 `broken data stream`으로 실패). 그래서 업로드 검사를 통과해 작업이 등록됩니다. document-ai에서 어떤 코드로 실패하는지는 돌려 보지 않았습니다(잘린 PNG처럼 `EXTRACTION_FAILED`일 것으로 추정). 위 `INVALID_DOCUMENT` 분류 수정과 맞춰서 처리하기로 했습니다(BE에서 디코딩까지 할지, document-ai 분류만 고칠지 그때 정함).
 - **조회 쪽 방어 (안 함)**: 검사 추가 전에 이미 저장된 잘못된 `extraction_results` 행은 그 문서의 `GET /claims/{id}`를 500으로 깨뜨립니다(테스트로 확인, 11/12 개발 DB 16행 중 0건). 저장·재사용은 `_check`가 막고, 조회 쪽 방어는 필요해지면 추가합니다.
 - ~~**저장 실패 로그의 남은 노출 경로 (11/12 확인, 안 고침)**~~ → **고침 (11/12, PR #6)**: `hide_parameters=True`(app/db.py)는 SQLAlchemy가 붙이는 매개변수 값만 숨깁니다. Postgres 오류 메시지 자체에 값이 들어가는 경우(예: `invalid input syntax for type integer: "…"`, JSON 오류의 `CONTEXT: JSON data, line 1: …` 앞부분)는 그대로 남습니다. 실제로 OCR 텍스트에 NUL 문자(`\x00`)가 있으면 `extraction_results` 저장이 JSONB 오류(SQLSTATE `22P05`)로 실패하고, 그 CONTEXT에 NUL 앞 텍스트 일부가 들어갑니다. ~~이 예외가 `run_once` 밖으로 나가 작업이 `running`으로 남음(재현), lease 만료 후 `LEASE_EXPIRED`로 끝날 것으로 추정. 처리 방식은 따로 정함~~
   - 지금: 결과 저장(`complete`) 중 DB 예외를 잡습니다(트랜잭션은 롤백되어 아무것도 저장되지 않음). 로그에는 `RESULT_SAVE_FAILED`와 SQLSTATE만 남기고 메시지·값은 남기지 않습니다. SQLSTATE `22xxx`(데이터 오류, NUL 포함)는 다시 해도 같으므로 재시도 없이 바로 `failed`(`category: system`), 연결 끊김 같은 그 밖의 DB 오류는 재시도합니다.
   - 워커 루프는 예상 못 한 예외의 메시지를 남기지 않고 예외 종류와 job id만 남깁니다. 전체 traceback은 `LOG_TRACEBACKS=true`일 때만 남깁니다(디버그용. 메시지에 값이 들어갈 수 있음).
-  - NUL을 지워서 저장하지 않습니다. document-ai가 낸 결과를 BE가 바꾸지 않기 위해서입니다. NUL이 든 문서는 시스템 실패로 끝납니다. `tests/test_save_failure.py`로 재현·확인했습니다.
-- **태관 님 확인: document-ai에서 NUL을 걸러야 하는지**: OCR·PDF 텍스트에 NUL 문자가 들어가면 BE는 그 결과를 저장하지 못하고 시스템 실패로 끝냅니다(위). document-ai가 결과를 만들 때 NUL을 걸러야 하는지, 걸러야 한다면 원문 보존(근거 텍스트) 규칙과 어떻게 맞출지 확인이 필요합니다. 실제 문서에서 NUL이 나온 적은 아직 없습니다(테스트로 넣어 본 경우만).
+  - NUL 처리는 두 단계입니다.
+    - document-ai #27 이후: PDF 텍스트와 OCR 줄의 NUL은 document-ai가 지우므로, NUL이 든 문서도 저장에 성공합니다(위 11/13 표).
+    - BE: 그래도 결과에 NUL이 남아 있으면 BE는 값을 바꾸지 않고, 저장하지 않은 채 `RESULT_SAVE_FAILED`(SQLSTATE 22xxx, 재시도 없음)로 끝냅니다. 이 경로는 `tests/test_save_failure.py`(목업 결과)로 확인했습니다.
+- ~~**태관 님 확인: document-ai에서 NUL을 걸러야 하는지**~~ → **document-ai #27에서 NUL 제거 (11/13 확인)**: PDF 텍스트와 OCR 줄에서 NUL만 지우고 파서·근거에 넘깁니다. NUL이 든 가상 PDF가 저장에 성공했습니다(위 11/13 표). BE의 저장 실패 처리(`RESULT_SAVE_FAILED`)는 그대로 둡니다. 아래는 당시 기록: OCR·PDF 텍스트에 NUL 문자가 들어가면 BE는 그 결과를 저장하지 못하고 시스템 실패로 끝냅니다(위). document-ai가 결과를 만들 때 NUL을 걸러야 하는지, 걸러야 한다면 원문 보존(근거 텍스트) 규칙과 어떻게 맞출지 확인이 필요합니다. 실제 문서에서 NUL이 나온 적은 아직 없습니다(테스트로 넣어 본 경우만).
 - **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
-- **#18 머지 후 SHA 교체**: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.
+- ~~**#18 머지 후 SHA 교체**~~ → **교체함 (11/13, 이슈 #25, main `4d0e2cf`)**. 당시 기록: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.

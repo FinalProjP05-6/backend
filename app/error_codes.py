@@ -1,6 +1,6 @@
 """Job error codes and how the worker and the API treat them.
 
-document-ai codes are taken as-is from document_ai.ExtractionError (PR #18, 4f8af6f).
+document-ai codes are taken as-is from document_ai.ExtractionError (main 4d0e2cf, #18 and #27 merged).
 BE adds its own codes only for failures that happen outside document-ai.
 
 Neither category is the applicant's fault on screen: both end as "system failure".
