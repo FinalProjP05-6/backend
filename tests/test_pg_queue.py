@@ -121,3 +121,12 @@ def test_complete_registers_follow_up_only_when_lease_matches(upload):
     assert queue.complete(claimed.id, claimed.lease_token, {"x": 1}, then=[review]) is True
     follow = queue.claim(kind=kinds.REVIEW, lease_seconds=60)
     assert follow.document_id == up["document_id"] and follow.input_sha256 == "r" * 64
+
+
+def test_running_lease_partial_index_exists():
+    # claim() looks up running jobs by (kind, lease_expires_at); without this index it scans the whole table.
+    with engine.connect() as conn:
+        indexdef = conn.scalar(text("SELECT indexdef FROM pg_indexes WHERE tablename = 'jobs' AND indexname = 'ix_jobs_running_lease'"))
+    assert indexdef is not None
+    assert "(kind, lease_expires_at)" in indexdef
+    assert "status" in indexdef.split("WHERE", 1)[1] and "running" in indexdef.split("WHERE", 1)[1]
