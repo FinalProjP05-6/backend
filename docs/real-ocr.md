@@ -195,7 +195,9 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - ~~**저장 실패 로그의 남은 노출 경로 (11/12 확인, 안 고침)**~~ → **고침 (11/12, PR #6)**: `hide_parameters=True`(app/db.py)는 SQLAlchemy가 붙이는 매개변수 값만 숨깁니다. Postgres 오류 메시지 자체에 값이 들어가는 경우(예: `invalid input syntax for type integer: "…"`, JSON 오류의 `CONTEXT: JSON data, line 1: …` 앞부분)는 그대로 남습니다. 실제로 OCR 텍스트에 NUL 문자(`\x00`)가 있으면 `extraction_results` 저장이 JSONB 오류(SQLSTATE `22P05`)로 실패하고, 그 CONTEXT에 NUL 앞 텍스트 일부가 들어갑니다. ~~이 예외가 `run_once` 밖으로 나가 작업이 `running`으로 남음(재현), lease 만료 후 `LEASE_EXPIRED`로 끝날 것으로 추정. 처리 방식은 따로 정함~~
   - 지금: 결과 저장(`complete`) 중 DB 예외를 잡습니다(트랜잭션은 롤백되어 아무것도 저장되지 않음). 로그에는 `RESULT_SAVE_FAILED`와 SQLSTATE만 남기고 메시지·값은 남기지 않습니다. SQLSTATE `22xxx`(데이터 오류, NUL 포함)는 다시 해도 같으므로 재시도 없이 바로 `failed`(`category: system`), 연결 끊김 같은 그 밖의 DB 오류는 재시도합니다.
   - 워커 루프는 예상 못 한 예외의 메시지를 남기지 않고 예외 종류와 job id만 남깁니다. 전체 traceback은 `LOG_TRACEBACKS=true`일 때만 남깁니다(디버그용. 메시지에 값이 들어갈 수 있음).
-  - NUL을 지워서 저장하지 않습니다. document-ai가 낸 결과를 BE가 바꾸지 않기 위해서입니다. NUL이 든 문서는 시스템 실패로 끝납니다. `tests/test_save_failure.py`로 재현·확인했습니다.
+  - NUL 처리는 두 단계입니다.
+    - document-ai #27 이후: PDF 텍스트와 OCR 줄의 NUL은 document-ai가 지우므로, NUL이 든 문서도 저장에 성공합니다(위 11/13 표).
+    - BE: 그래도 결과에 NUL이 남아 있으면 BE는 값을 바꾸지 않고, 저장하지 않은 채 `RESULT_SAVE_FAILED`(SQLSTATE 22xxx, 재시도 없음)로 끝냅니다. 이 경로는 `tests/test_save_failure.py`(목업 결과)로 확인했습니다.
 - ~~**태관 님 확인: document-ai에서 NUL을 걸러야 하는지**~~ → **document-ai #27에서 NUL 제거 (11/13 확인)**: PDF 텍스트와 OCR 줄에서 NUL만 지우고 파서·근거에 넘깁니다. NUL이 든 가상 PDF가 저장에 성공했습니다(위 11/13 표). BE의 저장 실패 처리(`RESULT_SAVE_FAILED`)는 그대로 둡니다. 아래는 당시 기록: OCR·PDF 텍스트에 NUL 문자가 들어가면 BE는 그 결과를 저장하지 못하고 시스템 실패로 끝냅니다(위). document-ai가 결과를 만들 때 NUL을 걸러야 하는지, 걸러야 한다면 원문 보존(근거 텍스트) 규칙과 어떻게 맞출지 확인이 필요합니다. 실제 문서에서 NUL이 나온 적은 아직 없습니다(테스트로 넣어 본 경우만).
 - **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
