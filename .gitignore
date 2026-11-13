@@ -19,3 +19,6 @@ CLAUDE.local.md
 
 # Uploaded files (local volume)
 data/
+
+# Load test outputs (raw results, charts) are kept outside git: see loadtest/README.md
+loadtest/results/
