@@ -4,7 +4,7 @@ PR #12에서 계약 검증만 보완했다. 아래 작업은 미완료이며 준
 
 ## 후속 PR #13 및 계약 확인
 
-- [ ] PR #12 병합 후 리뷰 보완 커밋과 `rule-calculate-result-v2-draft` 계약을 후속 브랜치에 반영하고 전체 Rule Engine 테스트를 실행한다.
+- [x] PR #12 병합 후 리뷰 보완 커밋과 `rule-calculate-result-v2-draft` 계약을 후속 브랜치에 반영하고 전체 Rule Engine 테스트를 실행했다. main `6884585` 위로 후속 커밋을 재배치한 뒤 176개 통과.
 - [ ] BE·Decision AI 담당자가 v2 결과의 필수 조건·미실행 조건 필드를 확인한다. 기존 v1 결과에 빈 목록을 자동 주입하지 않는다.
 - [ ] Document AI 상태를 `ValueState`로 변환하는 순수 함수와 테스트를 추가한다. `not_found`를 미기재로 추정하거나 금액 0원으로 변환하지 않는다.
 - [ ] 정책에서 필요한 facts 키를 선언하고 로더·Resolver와 함께 검증한다. 실제 누락값 처리는 후속 `check()`에 연결한다.
