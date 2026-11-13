@@ -9,9 +9,9 @@
 `loadtest/`는 포트 25432가 아니면 실행을 거부한다(테이블을 TRUNCATE하기 때문).
 
 ```bash
-docker run -d --name loadtest-db -e POSTGRES_USER=app -e POSTGRES_PASSWORD=loadtest -e POSTGRES_DB=app \
+docker run -d --name loadtest-db -e POSTGRES_USER=app -e POSTGRES_PASSWORD=loadtest -e POSTGRES_DB=loadtest \
   -p 127.0.0.1:25432:5432 pgvector/pgvector:pg17          # 임시 컨테이너라 비밀번호는 아무 값이나 된다
-export LOADTEST_DATABASE_URL='postgresql+psycopg://app:loadtest@127.0.0.1:25432/app'
+export LOADTEST_DATABASE_URL='postgresql+psycopg://app:loadtest@127.0.0.1:25432/loadtest'
 DATABASE_URL=$LOADTEST_DATABASE_URL uv run alembic upgrade head
 ```
 
@@ -46,7 +46,7 @@ uv run --with matplotlib python -m loadtest.report  # 표(results/tables.md)와 
 | `variants.py` | **실험용** claim 구현 3종 + 대조군(E2). 앱에서 쓰지 않는다 |
 | `common.py` | DB 보호 장치, 시드, 200ms 샘플링, 정확성 확인 |
 | `report.py` | 표와 그래프 |
-| `results/` | 실행하면 생긴다(git 제외): `e1.csv`~`e5.csv`(실행마다 한 줄), `env.json`(측정 환경), `timing.log`(실험별 실행 시간), `raw/`(실행별 작업 단위 CSV와 샘플), `charts/`(그래프). 측정이 끝나면 통째로 압축해 팀 Drive에 올리고, `docs/load-test.md`에 측정 커밋·날짜·링크를 한 줄 추가한다 |
+| `results/` | 실행하면 생긴다(git 제외): `e1.csv`~`e5.csv`(실행마다 한 줄, `run_id`·`raw_dir` 열로 원본과 1:1 연결), `env.json`(측정 환경), `timing.log`(실험별 실행 시간), `raw/<실험>/<설정>/rep<N>-<run_id>/`(실행별 작업 단위 CSV와 샘플. `--append`로 다시 돌려도 덮어쓰지 않는다), `charts/`(그래프). 측정이 끝나면 통째로 압축해 팀 Drive에 올리고, `docs/load-test.md`에 측정 커밋·날짜·링크를 한 줄 추가한다 |
 
 ## 측정 방법
 

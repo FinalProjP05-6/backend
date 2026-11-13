@@ -31,7 +31,7 @@ from sqlalchemy import text
 RAW = C.RESULTS / "raw"
 
 FIELDS = [
-    "exp", "label", "rep", "workers", "jobs", "variant", "history_jobs", "ok", "problems",
+    "exp", "label", "rep", "run_id", "raw_dir", "workers", "jobs", "variant", "history_jobs", "ok", "problems",
     "throughput_per_s", "makespan_s", "run_s",
     "claim_p50_ms", "claim_p95_ms", "claim_p99_ms", "claim_max_ms",
     "complete_p50_ms", "complete_p95_ms", "complete_p99_ms",
@@ -91,6 +91,15 @@ def log(msg: str) -> None:
 def spawn(spec: Spec, out: Path) -> tuple[list[subprocess.Popen], list[Path], list[Path]]:
     procs, events, errs = [], [], []
     env = {**os.environ, "DATABASE_URL": C.DB_URL}
+    try:
+        return _spawn(spec, out, procs, events, errs, env)
+    except BaseException:
+        stop(procs)  # some workers may already be running (and polling the DB); never leave them behind
+        raise
+
+
+def _spawn(spec: Spec, out: Path, procs: list[subprocess.Popen], events: list[Path], errs: list[Path],
+           env: dict[str, str]) -> tuple[list[subprocess.Popen], list[Path], list[Path]]:
     for i in range(spec.workers):
         ev, er = out / f"events-{i}.csv", out / f"worker-{i}.err"
         cmd = [sys.executable, "-m", "loadtest.worker", "--id", str(i), "--events", str(ev),
@@ -149,10 +158,10 @@ def fire(kill: Kill, procs: list[subprocess.Popen], events: list[Path], rng: ran
 # ------------------------------------------------------------------ one run
 
 def run_once(spec: Spec) -> dict[str, Any]:
-    out = RAW / spec.exp / spec.label / f"rep{spec.rep}"
+    # One directory per run (run_id in the name and in the CSV row), so --append never overwrites an earlier run's raw files.
+    run_id = datetime.now().strftime("%Y%m%dT%H%M%S")
+    out = RAW / spec.exp / spec.label / f"rep{spec.rep}-{run_id}"
     out.mkdir(parents=True, exist_ok=True)
-    for f in out.glob("*"):
-        f.unlink()
     t_run = time.time()
 
     C.reset()
@@ -175,54 +184,62 @@ def run_once(spec: Spec) -> dict[str, Any]:
             c.execute(text("CREATE INDEX ix_jobs_running_lease ON jobs (kind, lease_expires_at) WHERE status = 'running'"))
     C.settle()
     if spec.explain:
-        explain(RAW / spec.exp / f"explain-{spec.label}.txt", spec)
+        explain(RAW / spec.exp / f"explain-{spec.label}-{run_id}.txt", spec)
 
-    procs, events, errs = spawn(spec, out)
-    before = C.db_counters()
+    procs, events, errs = spawn(spec, out)  # stops the workers it already started if it fails
     mon = C.Monitor()
-    mon.start()
-    victims: list[dict] | None = None
-    queued_at_kill = None
-    rng = random.Random(spec.rep)
-    t_go = go(procs)
-    t0 = t_go
-    if spec.burst:
-        time.sleep(1.5)  # workers are idle and polling, as in production, when the burst arrives
-        job_ids = C.enqueue_jobs(docs)
-        t0 = time.time()
-    lo, hi = min(job_ids), max(job_ids)
+    try:
+        before = C.db_counters()
+        mon.start()
+        victims: list[dict] | None = None
+        queued_at_kill = None
+        rng = random.Random(spec.rep)
+        t_go = go(procs)
+        t0 = t_go
+        if spec.burst:
+            time.sleep(1.5)  # workers are idle and polling, as in production, when the burst arrives
+            job_ids = C.enqueue_jobs(docs)
+            t0 = time.time()
+        lo, hi = min(job_ids), max(job_ids)
 
-    timed_out = False
-    term_exit: float | None = None
-    while True:
-        queued, running, done = C.progress(lo, hi)
-        if spec.kill and victims is None:
-            k = spec.kill
-            due = (k.at_s is not None and time.time() - t0 >= k.at_s) or (k.queued_le is not None and queued <= k.queued_le)
-            if due:
-                victims = fire(k, procs, events, rng)
-                if victims:
-                    queued_at_kill = queued
-        if victims and term_exit is None:
-            for v in victims:
-                if v["signal"] == "SIGTERM" and procs[v["worker"]].poll() is not None:
-                    term_exit = time.time()
-        if queued == 0 and running == 0:
-            break
-        if time.time() - t0 > spec.timeout:
-            timed_out = True
-            break
-        if all(p.poll() is not None for p in procs):
-            break
-        time.sleep(0.2 if spec.kill else 1.0)
-    stop(procs)
-    t_end = time.time()
-    mon.stop()
-    time.sleep(1.5)  # let pg_stat_database settle
-    after = C.db_counters()
+        timed_out = False
+        term_exit: float | None = None
+        while True:
+            queued, running, done = C.progress(lo, hi)
+            if spec.kill and victims is None:
+                k = spec.kill
+                due = (k.at_s is not None and time.time() - t0 >= k.at_s) or (k.queued_le is not None and queued <= k.queued_le)
+                if due:
+                    victims = fire(k, procs, events, rng)
+                    if victims:
+                        queued_at_kill = queued
+            if victims and term_exit is None:
+                for v in victims:
+                    if v["signal"] == "SIGTERM" and procs[v["worker"]].poll() is not None:
+                        term_exit = time.time()
+            if queued == 0 and running == 0:
+                break
+            if time.time() - t0 > spec.timeout:
+                timed_out = True
+                break
+            if all(p.poll() is not None for p in procs):
+                break
+            time.sleep(0.2 if spec.kill else 1.0)
+        stop(procs)
+        t_end = time.time()
+        mon.stop()
+        time.sleep(1.5)  # let pg_stat_database settle
+        after = C.db_counters()
+
+    finally:
+        # No-ops after a normal run. If anything above raised, every worker and the monitor still end here.
+        stop(procs)
+        mon.stop()
 
     ev = C.read_events(events)
     row = summarize(spec, ev, job_ids, docs, before, after, mon, t0, t_go, t_end)
+    row["run_id"] = run_id
+    row["raw_dir"] = str(out.relative_to(C.RESULTS))
     if timed_out:
         row["ok"] = False
         row["problems"] += "; timed out"

@@ -26,14 +26,17 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "loadtest" / "results"
 DB_CONTAINER = "loadtest-db"
 LOADTEST_PORT = 25432
-DB_URL = os.environ.get("LOADTEST_DATABASE_URL", f"postgresql+psycopg://app:loadtest@127.0.0.1:{LOADTEST_PORT}/app")
+LOADTEST_DB_NAME = "loadtest"  # not "app": a mistaken URL must not hit a dev/demo database that shares the port by accident
+DB_URL = os.environ.get(
+    "LOADTEST_DATABASE_URL", f"postgresql+psycopg://app:loadtest@127.0.0.1:{LOADTEST_PORT}/{LOADTEST_DB_NAME}"
+)
 
 
 def _guard(url: str) -> None:
     u = make_url(url)
-    if u.host not in ("127.0.0.1", "localhost") or u.port != LOADTEST_PORT:
+    if u.host not in ("127.0.0.1", "localhost") or u.port != LOADTEST_PORT or u.database != LOADTEST_DB_NAME:
         raise SystemExit(
-            f"refusing to run: LOADTEST_DATABASE_URL must point to 127.0.0.1:{LOADTEST_PORT} "
+            f"refusing to run: LOADTEST_DATABASE_URL must point to 127.0.0.1:{LOADTEST_PORT}/{LOADTEST_DB_NAME} "
             f"(the {DB_CONTAINER} container). This tool truncates tables."
         )
 
@@ -232,7 +235,8 @@ class Monitor:
     def stop(self) -> None:
         self._stop.set()
         for t in self._threads:
-            t.join(timeout=10)
+            if t.is_alive():  # safe to call twice, and if start() was never reached
+                t.join(timeout=10)
 
     def _pg(self) -> None:
         try:

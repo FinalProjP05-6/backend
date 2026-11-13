@@ -54,9 +54,13 @@ def passed(rows: list[dict]) -> str:
     return f"{sum(r['ok'] == 'True' for r in rows)}/{len(rows)}"
 
 
+def cell(v: object) -> str:
+    return str(v).replace("|", "\\|")  # a literal | would split the Markdown table cell
+
+
 def table(head: list[str], body: list[list[str]]) -> str:
-    return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] +
-                     ["| " + " | ".join(r) + " |" for r in body]) + "\n"
+    return "\n".join(["| " + " | ".join(cell(h) for h in head) + " |", "|" + "---|" * len(head)] +
+                     ["| " + " | ".join(cell(c) for c in r) + " |" for r in body]) + "\n"
 
 
 def tables() -> str:
