@@ -155,8 +155,6 @@ def run_once(spec: Spec) -> dict[str, Any]:
         f.unlink()
     t_run = time.time()
 
-    with C._admin.connect() as c:  # 가정 실험용 인덱스가 다른 실행에 남지 않게 매번 지운다
-        c.execute(text("DROP INDEX IF EXISTS ix_jobs_running_lease"))
     C.reset()
     if spec.history:
         C.seed_history(spec.history)
@@ -171,6 +169,9 @@ def run_once(spec: Spec) -> dict[str, Any]:
         job_ids = C.enqueue_jobs(docs)
     if spec.running_index:
         with C._admin.connect() as c:
+            # 가정 실험(--running-index-history)에서만 쓴다. 앱 마이그레이션 0005(#22)가 같은 이름의 인덱스를
+            # 만들므로 다른 실행 앞에서는 지우지 않는다.
+            c.execute(text("DROP INDEX IF EXISTS ix_jobs_running_lease"))
             c.execute(text("CREATE INDEX ix_jobs_running_lease ON jobs (kind, lease_expires_at) WHERE status = 'running'"))
     C.settle()
     if spec.explain:

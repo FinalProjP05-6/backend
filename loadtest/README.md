@@ -32,7 +32,7 @@ uv run --with matplotlib python -m loadtest.report  # 표(results/tables.md)와 
 ```
 
 옵션 예: `e1 --workers 8,16 --jobs 2000 --reps 1 --append`(기존 CSV에 이어 붙임. 없으면 CSV를 새로 만든다).
-`e4 --history "" --running-index-history 1000000 --append`는 loadtest-db에만 `status='running'` 부분 인덱스를 추가해 보는
+`e4 --history "" --running-index-history 1000000 --append`는 loadtest-db에만 `status='running'` 부분 인덱스를 (있으면 지우고) 새로 추가해 보는
 가정 실험이다(앱에는 없다).
 
 맥이 잠들면 측정이 깨지므로 오래 걸리는 실행은 `caffeinate -dims uv run ...`으로 감싼다.
