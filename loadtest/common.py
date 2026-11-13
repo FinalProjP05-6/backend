@@ -34,6 +34,11 @@ DB_URL = os.environ.get(
 
 def _guard(url: str) -> None:
     u = make_url(url)
+    if u.query:
+        # e.g. ?dbname=... or ?host=... are passed on to libpq and can override the checked host/port/database
+        raise SystemExit(
+            f"refusing to run: LOADTEST_DATABASE_URL must not have a query string (found: {', '.join(sorted(u.query))})."
+        )
     if u.host not in ("127.0.0.1", "localhost") or u.port != LOADTEST_PORT or u.database != LOADTEST_DB_NAME:
         raise SystemExit(
             f"refusing to run: LOADTEST_DATABASE_URL must point to 127.0.0.1:{LOADTEST_PORT}/{LOADTEST_DB_NAME} "

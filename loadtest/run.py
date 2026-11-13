@@ -187,8 +187,9 @@ def run_once(spec: Spec) -> dict[str, Any]:
         explain(RAW / spec.exp / f"explain-{spec.label}-{run_id}.txt", spec)
 
     procs, events, errs = spawn(spec, out)  # stops the workers it already started if it fails
-    mon = C.Monitor()
+    mon: C.Monitor | None = None
     try:
+        mon = C.Monitor()
         before = C.db_counters()
         mon.start()
         victims: list[dict] | None = None
@@ -234,7 +235,8 @@ def run_once(spec: Spec) -> dict[str, Any]:
     finally:
         # No-ops after a normal run. If anything above raised, every worker and the monitor still end here.
         stop(procs)
-        mon.stop()
+        if mon is not None:
+            mon.stop()
 
     ev = C.read_events(events)
     row = summarize(spec, ev, job_ids, docs, before, after, mon, t0, t_go, t_end)
@@ -367,8 +369,27 @@ def explain(path: Path, spec: Spec) -> None:
 
 # ------------------------------------------------------------------ experiments
 
+def check_csv_header(path: Path) -> None:
+    """--append only works on a CSV written with the current FIELDS; otherwise the columns would shift."""
+    if not path.exists():
+        return
+    with open(path) as f:
+        have = f.readline().rstrip("\n").split(",")
+    if have != FIELDS:
+        missing, extra = [k for k in FIELDS if k not in have], [k for k in have if k not in FIELDS]
+        raise SystemExit(
+            f"refusing to append to {path}: its header differs from the current FIELDS "
+            f"(columns only in the file: {extra or '-'}; only in FIELDS: {missing or '-'}"
+            f"{'; same columns in a different order' if not missing and not extra else ''}). "
+            "Appending would shift the columns. Run without --append (this replaces the CSV), "
+            "or move the old file away and run again."
+        )
+
+
 def append(exp: str, row: dict[str, Any], *, fresh: bool = False) -> None:
     path = C.RESULTS / f"{exp}.csv"
+    if not fresh:
+        check_csv_header(path)
     new = fresh or not path.exists()
     with open(path, "w" if fresh else "a") as f:
         if new:
@@ -385,6 +406,8 @@ def execute(exp: str, specs: list[Spec], append_mode: bool) -> None:
     t_start = time.time()
     started = now_iso()
     first = not append_mode
+    if append_mode:
+        check_csv_header(C.RESULTS / f"{exp}.csv")  # before the first run, not after a long one
     for spec in specs:
         log(f"{exp} {spec.label} rep{spec.rep}: start")
         row = run_once(spec)
