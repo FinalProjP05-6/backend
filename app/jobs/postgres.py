@@ -40,7 +40,7 @@ WITH next AS (
     LIMIT 1
 )""" + _TAKE)
 
-# A worker died or stalled past its lease; someone else may pick the job up.
+# A worker died or stalled past its lease; someone else may pick the job up. Tried before _CLAIM_QUEUED.
 _CLAIM_EXPIRED = text("""
 WITH next AS (
     SELECT id, lease_expires_at AS ready_at FROM jobs
@@ -100,9 +100,10 @@ class PostgresJobQueue:
         params = {"kind": kind, "token": uuid.uuid4(), "run_id": uuid.uuid4(), "lease_seconds": lease_seconds}
         with self._sessions() as session, session.begin():
             session.execute(_REAP_EXHAUSTED, {"kind": kind, "code": error_codes.LEASE_EXPIRED})
-            row = session.execute(_CLAIM_QUEUED, params).first()
+            # A job whose lease expired was enqueued before anything still waiting, so it goes first.
+            row = session.execute(_CLAIM_EXPIRED, params).first()
             if row is None:
-                row = session.execute(_CLAIM_EXPIRED, params).first()
+                row = session.execute(_CLAIM_QUEUED, params).first()
         return ClaimedJob(**row._mapping) if row else None
 
     def complete(
