@@ -35,7 +35,7 @@ def test_source_identity_and_registry_survive_simplification_without_inheriting_
     assert len(policy.conditions) == 14 and len(policy.pending_conditions) == 5
 
 
-@pytest.mark.parametrize("version", ["rule-policy-authoring-v1-draft", "rule-policy-authoring-v2-draft"])
+@pytest.mark.parametrize("version", ["rule-policy-authoring-v1-draft", "rule-policy-authoring-v2-draft", "rule-policy-authoring-v3-draft"])
 def test_previous_authoring_shapes_are_not_silently_accepted(version):
     data = deepcopy(DATA)
     data["schema_version"] = version
@@ -67,7 +67,10 @@ def test_actual_items_are_choices_with_support_exclusion_and_unresolved_outcomes
     assert row["exclude"] == [
         "교과서대", "앨범대", "개인저축", "수학여행비", "과외활동비", "건강공제비", "기숙사비", "급식비", "특별과정(계절학기)",
     ]
-    assert set(row["options"]) - set(row["support"] + row["exclude"]) == {"기타", "판단 불가"}
+    assert row["review"] == ["기타", "판단 불가"]
+    parsed = next(row for row in validate_authoring_policy(DATA).conditions if row.id == "item_class")
+    assert parsed.options == row["support"] + row["exclude"] + row["review"]
+    assert "options" not in parsed.model_dump()
     assert "회사 이외" in condition("scholarship_class")["criteria"][0]
     assert "실납입" in condition("payment_status")["criteria"][0]
 
@@ -115,7 +118,7 @@ def test_zero_and_unknown_cap_remain_distinct_and_require_review():
 @pytest.mark.parametrize("mutation", [
     "auto", "duplicate_benefit", "duplicate_course", "duplicate_id", "duplicate_pending",
     "unknown_field", "empty_criteria", "blank_clause", "source_hash", "age_range", "missing_age",
-    "unknown_choice", "overlap", "duplicate_choice", "string_count", "fixed_reimbursement", "missing_basis",
+    "manual_options", "overlap", "duplicate_choice", "review_overlap", "string_count", "fixed_reimbursement", "missing_basis",
 ])
 def test_unsafe_or_inconsistent_edits_are_rejected(mutation):
     data = deepcopy(DATA)
@@ -130,9 +133,10 @@ def test_unsafe_or_inconsistent_edits_are_rejected(mutation):
     elif mutation == "source_hash": data["source"]["sha256"] = "invalid"
     elif mutation == "age_range": data["benefits"][0]["age_min"] = 20
     elif mutation == "missing_age": data["benefits"][0].pop("age_max")
-    elif mutation == "unknown_choice": condition("item_class", data)["support"].append("없는 항목")
+    elif mutation == "manual_options": condition("item_class", data)["options"] = ["입학금"]
     elif mutation == "overlap": condition("item_class", data)["exclude"].append("입학금")
-    elif mutation == "duplicate_choice": condition("item_class", data)["options"].append("입학금")
+    elif mutation == "duplicate_choice": condition("item_class", data)["support"].append("입학금")
+    elif mutation == "review_overlap": condition("item_class", data)["review"].append("입학금")
     elif mutation == "string_count": data["benefits"][-1]["term_limits"][0]["max_terms"] = "4"
     elif mutation == "fixed_reimbursement": data["benefits"][-1]["amount_krw"] = 100
     elif mutation == "missing_basis": data["benefits"][-1].pop("amount_basis")
@@ -168,7 +172,7 @@ def test_common_authoring_model_accepts_other_programs():
         conditions=[{
             "id": "example_condition", "label": "지원 항목", "status": "부분확인",
             "clauses": ["제공된 다른 제도 기준"], "criteria": ["현업 확인 후 확정합니다."],
-            "options": ["지원", "담당자 확인"], "support": ["지원"],
+            "support": ["지원"], "review": ["담당자 확인"],
         }],
         pending_conditions=[], provisions=[], open_questions=["실행 전 버전을 확정해야 합니다."],
     )
@@ -185,3 +189,17 @@ def test_error_hides_private_input_and_traceback_context():
     with pytest.raises(PolicyValidationError) as caught:
         validate_authoring_policy(data)
     assert private_value not in "".join(traceback.format_exception(caught.value))
+
+
+def test_choice_edits_update_derived_options_without_mutating_the_source_lists():
+    data = deepcopy(DATA)
+    row = condition("item_class", data)
+    row["support"].remove("입학금")
+    row["review"].append("입학금")
+    parsed = next(row for row in validate_authoring_policy(data).conditions if row.id == "item_class")
+    assert "입학금" not in parsed.support
+    assert parsed.options[-1] == "입학금"
+    choices = parsed.options
+    choices.append("외부에서 변경한 값")
+    assert "외부에서 변경한 값" not in parsed.options
+    assert "options" not in row

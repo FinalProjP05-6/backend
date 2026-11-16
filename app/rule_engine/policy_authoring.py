@@ -105,26 +105,26 @@ class AuthoringCondition(AuthoringModel):
     clauses: list[Identifier] = Field(min_length=1)
     status: Literal["원문확인", "부분확인"]
     criteria: list[Identifier] = Field(min_length=1)
-    options: list[Identifier] = Field(default_factory=list)
     support: list[Identifier] = Field(default_factory=list)
     exclude: list[Identifier] = Field(default_factory=list)
+    review: list[Identifier] = Field(default_factory=list)
     limits: list[AmountLimit] = Field(default_factory=list)
+
+    @property
+    def options(self) -> list[str]:
+        """선택지는 세 분류에서 생성한다. YAML에 중복 입력하지 않는다."""
+        return [*self.support, *self.exclude, *self.review]
 
     @model_validator(mode="after")
     def validate_choices(self):
-        for values in (self.options, self.support, self.exclude):
-            _require_unique(values, "선택지와 지원·제외 항목은 중복할 수 없습니다.")
-        if not set(self.support + self.exclude) <= set(self.options):
-            raise ValueError("지원·제외 항목은 선택지에 포함되어야 합니다.")
-        if set(self.support) & set(self.exclude):
-            raise ValueError("같은 항목을 지원과 제외에 동시에 지정할 수 없습니다.")
+        _require_unique(self.options, "지원·제외·확인 항목은 목록 안과 목록 사이에서 중복할 수 없습니다.")
         _require_unique([row.label for row in self.limits], "한도 대상이 중복됩니다.")
         return self
 
 
 class AuthoringPolicy(AuthoringModel):
-    # v2의 구분/설정 포장 대신 지급 표와 조건 단위로 관리한다.
-    schema_version: Literal["rule-policy-authoring-v3-draft"]
+    # v4에서는 선택지를 지원·제외·확인 목록에서 생성한다.
+    schema_version: Literal["rule-policy-authoring-v4-draft"]
     name: Identifier
     program_code: Identifier
     policy_version: Identifier | None

@@ -1,14 +1,14 @@
 # 학자금 정책 초안 — 영문 키는 고정하고, 설명·선택지·기준값은 한국어로 읽습니다.
 # benefits: 지급액·기간 표 / conditions: 조건별 근거·기준·선택지 / provisions: 경과조치·예외
 # label: 표시명, clause(s): 사규 근거, criteria: 담당자가 읽는 기준(실행 코드가 아닙니다).
-# options: 분류 선택지, support: 지원 항목, exclude: 제외 항목. 기타·판단 불가는 담당자 확인입니다.
+# support: 지원, exclude: 제외, review: 담당자 확인. 전체 options는 코드가 세 목록을 합쳐 만듭니다.
 # 금액 amount_krw는 원 단위 정수(200000 = 20만원), years는 년, age_min/max는 원문 표시 나이입니다.
 # null은 미확정이며 0원과 다릅니다. 미확정 값은 open_questions와 함께 검토하세요.
 # pending_conditions는 이번 사규에 근거가 없어 활성화하지 않은 기존 공통 조건 ID입니다.
 # HTML Agent 예시는 구성만 참고했습니다. 예시의 가상 금액·기한·자동 승인 기준은 적용하지 않습니다.
 # 작성용 초안입니다. 저장만으로 RAG·실행 규정이 바뀌지 않습니다. 실행 변환은 별도 작업입니다.
 
-schema_version: rule-policy-authoring-v3-draft
+schema_version: rule-policy-authoring-v4-draft
 name: 학자금 지원 제도
 program_code: TUITION
 policy_version: null
@@ -141,22 +141,6 @@ conditions:
     criteria:
       - 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등
       - 기타·판단 불가는 자동 인정하지 않고 담당자가 확인합니다.
-    options:
-      - 입학금
-      - 수업료
-      - 학교운영지원비
-      - 학생회비
-      - 교과서대
-      - 앨범대
-      - 개인저축
-      - 수학여행비
-      - 과외활동비
-      - 건강공제비
-      - 기숙사비
-      - 급식비
-      - 특별과정(계절학기)
-      - 기타
-      - 판단 불가
     support:
       - 입학금
       - 수업료
@@ -172,6 +156,9 @@ conditions:
       - 기숙사비
       - 급식비
       - 특별과정(계절학기)
+    review:
+      - 기타
+      - 판단 불가
   - id: scholarship_class
     label: 장학금 분류
     status: 원문확인
