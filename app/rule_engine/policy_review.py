@@ -132,8 +132,11 @@ def main(argv=None) -> int:
         report, loaded = review_policy_bytes(content, bindings=bindings, previous=previous)
         if args.runtime_output and loaded is not None:
             output = Path(args.runtime_output)
-            if output.resolve() in {Path(args.policy).resolve(), Path(args.bindings).resolve()}:
-                raise PolicyValidationError("작성 정책·실행 연결 원본을 출력 파일로 덮어쓸 수 없습니다.")
+            sources = {Path(args.policy).resolve(), Path(args.bindings).resolve()}
+            if args.previous:
+                sources.add(Path(args.previous).resolve())
+            if output.resolve() in sources:
+                raise PolicyValidationError("작성 정책·실행 연결·이전 정책 원본을 출력 파일로 덮어쓸 수 없습니다.")
             output.write_bytes(compiled_policy_bytes(loaded))
     except (RuleEngineError, OSError) as error:
         info = describe_policy_error(error)

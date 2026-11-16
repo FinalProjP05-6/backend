@@ -171,3 +171,37 @@ def test_unknown_extra_conditions_remain_required_and_pending_instead_of_disappe
     assert "manual_condition" in result.required_condition_ids
     assert "manual_condition" in result.pending_condition_ids
     assert result.amount is None
+
+
+@pytest.mark.parametrize("kind", ["required", "limit"])
+@pytest.mark.parametrize(
+    "recipient,status",
+    [
+        ("", "review"),
+        (" ", "review"),
+        ("\t\n", "review"),
+        ("child", "fail"),
+        ("employee", "pass"),
+    ],
+)
+def test_conditional_checks_do_not_treat_blank_recipient_as_confirmed_non_applicability(
+    kind, recipient, status
+):
+    from app.rule_engine.policy_schemas import RequiredCheck, LimitCheck
+    from app.rule_engine.schemas import Value
+
+    when = [dict(field="recipient", equals="child")]
+    block = (
+        RequiredCheck(kind="required", fields=["amount"], when=when)
+        if kind == "required"
+        else LimitCheck(kind="limit", field="amount", maximum=50, when=when)
+    )
+    recipient_value = Value(**value(recipient))
+    amount = (
+        Value(state="not_present", value=None, reason="가상 미기재", method="synthetic")
+        if kind == "required"
+        else Value(**value(100))
+    )
+    result = evaluate_block(block, {"recipient": recipient_value, "amount": amount})
+    assert result.status == status
+    assert recipient_value.value == recipient

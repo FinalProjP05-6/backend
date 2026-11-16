@@ -12,12 +12,23 @@ from app.rule_engine.decision_adapter import (
 from app.rule_engine.limits import revalidate_limit
 from app.rule_engine.policy_compiler import compile_authoring_bytes
 from app.rule_engine.policy_loader import parse_policy_yaml
-from tests.rule_engine.execution_fixtures import approval, calculation, load
+from tests.rule_engine.execution_fixtures import (
+    approval,
+    calculation,
+    load,
+    runtime_data,
+)
 
 
 @pytest.mark.parametrize("failed", [False, True])
-def test_common_decision_handoff_calculation_and_latest_limit(failed):
-    loaded, resolver = load()
+@pytest.mark.parametrize("classification_id", ["item_class", "tuition_items"])
+def test_common_decision_handoff_calculation_and_latest_limit(
+    failed, classification_id
+):
+    policy = runtime_data()
+    policy["conditions"][2]["id"] = classification_id
+    policy["calculation"]["classification_condition_id"] = classification_id
+    loaded, resolver = load(policy)
     request = calculation(loaded, resolver)
     context = [row.to_decision_rule() for row in request.checks.results]
 
@@ -41,7 +52,7 @@ def test_common_decision_handoff_calculation_and_latest_limit(failed):
         )
         original = response(
             item.classification.request_id,
-            "item_class",
+            classification_id,
             target,
             item.classification.label,
             item.classification.treatment,
@@ -55,6 +66,7 @@ def test_common_decision_handoff_calculation_and_latest_limit(failed):
         item.classification = adapt_item_classification(
             original,
             request_id=item.classification.request_id,
+            condition_id=classification_id,
             policy=loaded.ref,
             target=target,
             rule_results=context,
@@ -75,7 +87,7 @@ def test_common_decision_handoff_calculation_and_latest_limit(failed):
     result = calculate(request, resolver=resolver)
     if failed:
         assert result.status == "undetermined" and result.amount is None
-        assert "item_class" in result.pending_condition_ids
+        assert classification_id in result.pending_condition_ids
     else:
         assert result.status == "calculated" and result.amount == 120
         assert result.pending_condition_ids == []

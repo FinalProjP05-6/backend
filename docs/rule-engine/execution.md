@@ -40,6 +40,8 @@ uv run python -m app.rule_engine.policy_review policies/examples/execution_autho
   --runtime-output /tmp/p3-runtime.json --require-executable
 ```
 
+출력 경로가 작성표·연결·`--previous` 원본과 같으면 저장을 거부한다. 심볼릭 링크로 같은 원본을 가리키는 경우도 거부한다. 계산 한도는 다른 지급 표의 금액을 참조할 수 없다.
+
 생성한 JSON은 YAML 로더로도 읽을 수 있다. 저장 바이트와 `PolicyRef.policy_sha256`가 일치한다. 원본 변경 시 기존 연결의 해시가 맞지 않아 재검토 전에는 컴파일되지 않는다. 배포 버전은 새로 발급하고 기존 버전은 보존한다. Resolver는 같은 지원 종류·버전의 중복 등록을 거부하며 최신 버전으로 자동 대체하지 않는다.
 
 `execution_ready=true`는 제공한 실행 설정으로 엔진을 실행할 수 있다는 뜻이다. 실제 신청의 모든 조건 통과·HR 승인·워커 배포 완료를 뜻하지 않는다. 연결 설정 없는 검토는 항상 실행 보류다. CLI 종료 코드는 정상 0, 입력/파일 오류 1, 실행 필수 검사 또는 연결 설정이 있는 상태의 실행 보류 2다.
@@ -62,7 +64,8 @@ checked = check(initial, resolver=resolver)
 # BE가 checked의 미실행 조건·대상별로 Decision AI를 호출한다.
 # rule_results는 [row.to_decision_rule() for row in checked.results]로 전달한다.
 # 원본 응답은 개별 요청 ID·규정 버전·조건·문서/행·rule_results와 대조한다.
-# adapt_item_classification(...), adapt_condition_decision(...)에
+# adapt_item_classification(..., condition_id=selected_plan.classification_condition_id),
+# adapt_condition_decision(...)에
 # 실제로 전송한 기대 요청 문맥을 넘기고 원본 응답은 별도로 보존한다.
 request = CalculationRequestV2.model_validate({
     **calculation_payload,
@@ -90,6 +93,8 @@ else:
 
 `check()`는 stage 0·1 코드 조건만 실행한다. `calculate()`는 동일 정책과 최초 요청으로 검사를 다시 실행하여 전달된 결과와 대조한다. 최초 fail/review를 덮어쓰지 않고 나머지 코드·AI·혼합·stage 2 조건을 결합한다. 적용 필수 조건은 선택 정책에서 만들며, 미실행 조건은 `pending_condition_ids`에 남긴다. 지급 대상 선택값 미확보·미지원이면 모든 조건을 미실행으로 보존한다.
 
+분류 전용 `adapt_item_classification()`의 `condition_id`는 필수 인자다. 워커가 선택 정책의 `CalculationPlan.classification_condition_id`를 전달하며 응답의 ID를 기대값으로 복사하거나 이름을 바꾸지 않는다. 다른 분류 ID의 실제 AI 지원 여부는 생산자 계약에서 확인해야 한다.
+
 AI 어댑터는 기존 `decision-common-result-v1-draft`의 필요한 필드만 소비한다. 전체 Decision AI 응답 검증의 대체물이 아니며 AI를 호출하지 않는다. J5의 `judgment.value`는 분류명, `judgment.treatment`는 지원/제외다. 두 값이 선택 정책의 지원/제외 목록과 일치해야 한다. 영어/한국어 분류명을 임의 번역하지 않는다. 실제 J5 선택지와 새 사규 목록의 일치 여부는 Decision AI·RAG와 확인해야 한다. 공통 응답에는 정책 원본 해시가 없으므로 BE가 요청 당시의 `PolicyRef`를 함께 고정·보존한다.
 
 ## 계산 기준
@@ -101,7 +106,7 @@ AI 어댑터는 기존 `decision-common-result-v1-draft`의 필요한 필드만 
 - 한도: `none` 또는 확정 금액 한도를 명시한다. 초과 시 감액/위반도 명시하며 관행으로 추측하지 않는다.
 - 결과: 정상은 `calculated`, 확인 필요/미실행은 `undetermined`, 확정 위반은 `policy_violation`. 정상 외 `amount`는 null이다. `eligible_amount`는 산술상 산정액이며 자격 통과나 지급 승인을 뜻하지 않는다. 모든 경로는 `hr_review`다.
 
-0은 확정된 값이고 null·키 누락·판독 불가·확인 필요·충돌은 별도 상태다. `not_found`를 0/미기재로 바꾸지 않는 기존 `to_rule_value()`를 사용한다. `compare`는 같은 단위의 비음수 정수에 lt/lte/gt/gte를 적용한다. 대상별 기준은 `when`으로 구분하며 미지원 과정 값은 pass로 빠지지 않고 review로 남긴다.
+0은 확정된 값이고 null·키 누락·판독 불가·확인 필요·충돌은 별도 상태다. `not_found`를 0/미기재로 바꾸지 않는 기존 `to_rule_value()`를 사용한다. `compare`는 같은 단위의 비음수 정수에 lt/lte/gt/gte를 적용한다. 대상별 기준은 `when`으로 구분하며 빈 문자열·공백 적용 대상은 확정 불일치로 처리하지 않고 review로 보존한다. 확정된 다른 대상의 검사는 건너뛰되 입력값을 정규화하지 않는다. 미지원 과정 값도 review로 남긴다.
 
 ## 승인 직전 한도
 
@@ -143,6 +148,6 @@ P3는 BE 제안인 **backend 이미지의 policies/runtime/에 컴파일된 실�
 
 가상 회귀는 지급액 변경 전후, 정액/실비 선택, 정상·위반·보류, 0/null, 미실행 보존, AI 실패·범위 누락·대상 혼합·문맥 위조, 장학금 이중 차감 방지, 한도 경계·감액·최신 이력, 원본 해시와 저장/재로딩을 다룬다. 실제 AI 호출·실제 증빙 정답 세트·API/DB 통합 성능 평가는 포함하지 않는다.
 
-2026-11-16 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **556개 통과**. main 252개 + 선행 검사 82개 + 선행 작성표/변경 비교 69개 + 실행 회귀 153개다. 리뷰 보완 전 기록은 527개였으며 이번에는 타입 비교 4개와 승인/컴파일 경계 25개를 추가했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다.
+2026-11-16 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **573개 통과**. main 252개 + 선행 검사 82개 + 선행 작성표/변경 비교 69개 + 실행 회귀 170개다. 이전 기록은 527개, 승인 한도 보완 후 556개였으며 이번 CodeRabbit 보완으로 공백 대상·정책 분류 ID·한도 출처·이전 원본 보호 회귀 17개를 추가했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다.
 
 실제 `tuition_v1.yaml`은 여전히 비활성이다. 규정 버전/조항 ID, 5개 보류 조건, 입력 키/대상 값, 대학 평균액·기간, 나이 계산, 입학금 집계, 중단/예외 우선순위, 실납입/차감 정의가 남았다. 실제 실행 연결은 이 확인 후 별도 검토한다. 선행 PR #32·#33 병합 뒤에는 후속 실행 커밋만 최신 main 위로 재배치하고 CI를 다시 확인한다.

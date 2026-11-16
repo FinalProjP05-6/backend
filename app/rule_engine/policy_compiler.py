@@ -464,6 +464,14 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             raise PolicyValidationError(
                 "금액 한도는 원 단위 금액 기준을 참조해야 합니다."
             )
+        if (
+            maximum_ref is not None
+            and maximum_ref.startswith("benefits.")
+            and maximum_ref != f"benefits.{benefit_id}.amount_krw"
+        ):
+            raise PolicyValidationError(
+                "계산 한도는 해당 지급 표의 금액을 참조해야 합니다."
+            )
         for ref, field in [
             (fixed_ref, "fixed_amount_krw"),
             (maximum_ref, "maximum_krw"),

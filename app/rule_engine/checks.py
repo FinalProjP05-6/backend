@@ -55,9 +55,12 @@ def evaluate_block(block: CheckBlock, facts: Mapping[str, Value[Scalar]]) -> Blo
 
     matches = [(match, facts.get(match.field)) for match in block.when]
     if any(value is not None and value.state == "available" and type(value.value) is type(match.equals)
-           and value.value != match.equals for match, value in matches):
+           and value.value != match.equals
+           and not (type(value.value) is str and not value.value.strip())
+           for match, value in matches):
         return result("pass", "현재 대상에 적용하지 않는 검사 기준입니다.")
     if any(value is None or value.state != "available" or type(value.value) is not type(match.equals)
+           or (type(value.value) is str and not value.value.strip())
            for match, value in matches):
         return result("review", "검사 기준의 적용 대상을 확정할 수 없습니다.")
 

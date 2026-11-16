@@ -35,6 +35,7 @@ def test_item_adapter_preserves_label_and_treatment_for_policy_cross_check():
     loaded, result, target = response()
     item = adapt_item_classification(
         result,
+        condition_id="item_class",
         request_id="decision-1",
         policy=loaded.ref,
         target=target,
@@ -62,6 +63,7 @@ def test_response_cannot_be_reused_for_another_request_or_context(field, value):
     with pytest.raises(DecisionInputError):
         adapt_item_classification(
             result,
+            condition_id="item_class",
             request_id="decision-1",
             policy=loaded.ref,
             target=target,
@@ -78,6 +80,7 @@ def test_failed_item_remains_failed_and_has_no_invented_treatment_or_label():
     )
     item = adapt_item_classification(
         result,
+        condition_id="item_class",
         request_id="decision-1",
         policy=loaded.ref,
         target=target,
@@ -112,6 +115,29 @@ def test_unrelated_evidence_is_rejected():
             request_id="decision-1",
             condition_id="school_official",
             submission_id="sub-1",
+            policy=loaded.ref,
+            target=target,
+            rule_results=[],
+        )
+
+
+def test_item_adapter_requires_expected_policy_classification_id_without_remapping_response():
+    loaded, result, target = response("tuition_items")
+    item = adapt_item_classification(
+        result,
+        condition_id="tuition_items",
+        request_id="decision-1",
+        policy=loaded.ref,
+        target=target,
+        rule_results=[],
+    )
+    assert item.label == "tuition" and item.treatment == "support"
+    assert result["condition_id"] == "tuition_items"
+    with pytest.raises(DecisionInputError):
+        adapt_item_classification(
+            result,
+            condition_id="item_class",
+            request_id="decision-1",
             policy=loaded.ref,
             target=target,
             rule_results=[],

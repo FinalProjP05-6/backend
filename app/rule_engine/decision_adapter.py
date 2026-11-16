@@ -31,12 +31,18 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
 
 
 def adapt_item_classification(
-    result, *, request_id: str, policy: PolicyRef, target: dict, rule_results: list
+    result,
+    *,
+    request_id: str,
+    condition_id: str,
+    policy: PolicyRef,
+    target: dict,
+    rule_results: list,
 ) -> ItemClassificationV2:
     _verify(
         result,
         request_id=request_id,
-        condition_id="item_class",
+        condition_id=condition_id,
         policy=policy,
         target=target,
         rule_results=rule_results,

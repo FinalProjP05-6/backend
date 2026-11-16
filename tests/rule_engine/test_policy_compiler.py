@@ -458,3 +458,76 @@ def test_compiler_cannot_borrow_approval_scope_or_period_from_another_benefit(fi
     content = encode(author, bindings)
     with pytest.raises(PolicyValidationError):
         compile_authoring_bytes(content, bindings)
+
+
+@pytest.mark.parametrize("limit_benefit", ["fixed_demo", "fixed_other"])
+def test_calculation_cap_cannot_reference_another_benefits_payment(limit_benefit):
+    from copy import deepcopy
+
+    author, _, bindings = authoring_and_bindings()
+    other = deepcopy(author["benefits"][0])
+    other.update(
+        id="fixed_other",
+        amount_krw=100,
+        selector=dict(input_id="benefit", equals="other"),
+    )
+    author["benefits"].append(other)
+    for condition in bindings["conditions"]:
+        condition["benefit_ids"].append("fixed_other")
+    other_binding = deepcopy(bindings["calculations"][0])
+    other_binding.update(
+        benefit_id="fixed_other", fixed_amount_ref="benefits.fixed_other.amount_krw"
+    )
+    bindings["calculations"].append(other_binding)
+    bindings["calculations"][0].update(
+        limit_kind="fixed",
+        maximum_ref=f"benefits.{limit_benefit}.amount_krw",
+        exceed="reduce",
+        requested_mode="cap_to_eligible",
+    )
+    content = encode(author, bindings)
+    if limit_benefit == "fixed_other":
+        with pytest.raises(PolicyValidationError):
+            compile_authoring_bytes(content, bindings)
+    else:
+        loaded = compile_authoring_bytes(content, bindings)
+        assert execute(loaded).amount == 200
+
+
+@pytest.mark.parametrize("symlink", [False, True])
+def test_cli_never_overwrites_previous_policy_with_runtime_output(
+    tmp_path, capsys, symlink
+):
+    from app.rule_engine.policy_review import main
+    import json
+
+    _, content, bindings = authoring_and_bindings()
+    policy = tmp_path / "current.yaml"
+    baseline = tmp_path / "previous.yaml"
+    connection = tmp_path / "bindings.yaml"
+    policy.write_bytes(content)
+    baseline.write_bytes(content)
+    connection.write_text(json.dumps(bindings))
+    output = baseline
+    if symlink:
+        output = tmp_path / "output-link.json"
+        output.symlink_to(baseline)
+    assert (
+        main(
+            [
+                str(policy),
+                "--bindings",
+                str(connection),
+                "--previous",
+                str(baseline),
+                "--runtime-output",
+                str(output),
+            ]
+        )
+        == 1
+    )
+    assert baseline.read_bytes() == content
+    assert policy.read_bytes() == content
+    message = capsys.readouterr().out
+    assert "이전 정책 원본" in message
+    assert str(baseline) not in message and str(output) not in message
