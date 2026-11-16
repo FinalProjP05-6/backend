@@ -35,7 +35,7 @@ def test_source_identity_and_registry_survive_simplification_without_inheriting_
     assert len(policy.conditions) == 14 and len(policy.pending_conditions) == 5
 
 
-@pytest.mark.parametrize("version", ["rule-policy-authoring-v1-draft", "rule-policy-authoring-v2-draft", "rule-policy-authoring-v3-draft"])
+@pytest.mark.parametrize("version", ["rule-policy-authoring-v1-draft", "rule-policy-authoring-v2-draft", "rule-policy-authoring-v3-draft", "rule-policy-authoring-v4-draft"])
 def test_previous_authoring_shapes_are_not_silently_accepted(version):
     data = deepcopy(DATA)
     data["schema_version"] = version
@@ -89,9 +89,9 @@ def test_narrative_rules_preserve_source_scope_timing_exceptions_and_transitiona
     assert "지급일" in condition("employee_eligibility")["criteria"][0]
     assert "임원·정사원" in condition("employee_eligibility")["criteria"][0]
     assert "중복 지원은 불가" in condition("duplicate_couple")["criteria"][0]
-    assert "1회" in condition("entrance_once")["criteria"][0]
+    assert condition("entrance_once")["count_limit"] == {"input_id": "entrance_count", "maximum": 1, "scope": None}
     text = "\n".join(line for row in DATA["provisions"] for line in row["criteria"])
-    for expected in ["2015-08", "2015년 2학기", "2015년 3분기", "2015년 하반기", "제한이 없습니다", "다음 학기", "90", "계속 휴학", "불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀", "별도 승인이 필요"]:
+    for expected in ["2015-08", "2015년 2학기", "2015년 3분기", "2015년 하반기", "제한이 없습니다", "다음 학기", "계속 휴학", "불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀", "별도의 승인을 얻어"]:
         assert expected in text
     assert {row["id"] for row in DATA["pending_conditions"]} == {"doc_seal", "readability", "resubmit_fit", "doc_integrity", "claim_match"}
     assert condition("payment_year")["status"] == "부분확인"
@@ -166,7 +166,7 @@ def test_common_authoring_model_accepts_other_programs():
     data.update(
         name="다른 지원 작성 예시", program_code="OTHER_SUPPORT", previous_reference=None,
         benefits=[{
-            "label": "일회 지원", "kind": "reimbursement", "clause": "제공된 다른 제도 기준",
+            "id": "one_time_support", "label": "일회 지원", "kind": "reimbursement", "clause": "제공된 다른 제도 기준",
             "period": "일회", "amount_basis": "확인된 실납입 비용",
         }],
         conditions=[{
@@ -203,3 +203,47 @@ def test_choice_edits_update_derived_options_without_mutating_the_source_lists()
     choices.append("외부에서 변경한 값")
     assert "외부에서 변경한 값" not in parsed.options
     assert "options" not in row
+
+
+def test_structured_source_thresholds_and_unconfirmed_bindings():
+    policy = validate_authoring_policy(DATA)
+    entrance = next(row for row in policy.conditions if row.id == "entrance_once")
+    stop = next(row for row in policy.provisions if row.id == "support_stop")
+    assert entrance.count_limit.maximum == 1 and entrance.count_limit.scope is None
+    assert stop.duration_limit.minimum_days == 90
+    assert stop.duration_limit.continuous is True and stop.duration_limit.starts == "다음 학기"
+    assert all(row.fact_key is None for row in policy.inputs)
+    assert all(row.selector.equals is None for row in policy.benefits)
+
+
+@pytest.mark.parametrize("mutation", [
+    "unknown_period", "unknown_limit_period", "missing_input", "wrong_input_type",
+    "selector_type", "duplicate_input", "duplicate_fact", "invalid_id", "negative_days",
+    "bool_days", "string_maximum", "unknown_start",
+])
+def test_structured_rules_reject_bad_units_references_and_types(mutation):
+    data = deepcopy(DATA)
+    if mutation == "unknown_period": data["benefits"][0]["period"] = "매학기쯤"
+    elif mutation == "unknown_limit_period": condition("overseas_limit", data)["limits"][0]["period"] = "분기"
+    elif mutation == "missing_input": data["benefits"][0]["selector"]["input_id"] = "unknown"
+    elif mutation == "wrong_input_type": data["inputs"][-1]["data_type"] = "string"
+    elif mutation == "selector_type": data["benefits"][0]["selector"]["equals"] = 1
+    elif mutation == "duplicate_input": data["inputs"].append(deepcopy(data["inputs"][0]))
+    elif mutation == "duplicate_fact":
+        data["inputs"][0]["fact_key"] = "same_key"
+        data["inputs"][1]["fact_key"] = "same_key"
+    elif mutation == "invalid_id": data["benefits"][0]["id"] = "표시 이름"
+    elif mutation == "negative_days": data["provisions"][-1]["duration_limit"]["minimum_days"] = -1
+    elif mutation == "bool_days": data["provisions"][-1]["duration_limit"]["minimum_days"] = True
+    elif mutation == "string_maximum": condition("entrance_once", data)["count_limit"]["maximum"] = "1"
+    elif mutation == "unknown_start": data["provisions"][-1]["duration_limit"]["starts"] = "즉시"
+    with pytest.raises(PolicyValidationError):
+        validate_authoring_policy(data)
+
+
+def test_display_names_can_change_without_changing_ids_or_selectors():
+    data = deepcopy(DATA)
+    data["benefits"][0]["label"] = "담당자가 수정한 유치원 표시명"
+    policy = validate_authoring_policy(data)
+    assert policy.benefits[0].id == "fixed_kindergarten"
+    assert policy.benefits[0].selector.input_id == "benefit_type"

@@ -1,6 +1,9 @@
 # 학자금 정책 초안 — 영문 키는 고정하고, 설명·선택지·기준값은 한국어로 읽습니다.
 # benefits: 지급액·기간 표 / conditions: 조건별 근거·기준·선택지 / provisions: 경과조치·예외
-# label: 표시명, clause(s): 사규 근거, criteria: 담당자가 읽는 기준(실행 코드가 아닙니다).
+# label: 수정 가능한 표시명 / id: 개발자와 관리하는 고정 식별자 / clause(s): 사규 근거
+# criteria: 사규 기준 요약 / notes: 작성 안내·미확정 메모. 문장 자체는 실행 코드가 아닙니다.
+# count_limit: 횟수 상한 / duration_limit: 연속 기간 기준 / inputs·selector: 개발자가 연결할 입력 계약
+# period는 반기별·분기별·학기별·연간·월별·일회 중 하나입니다. 입력 연결 null은 아직 합의 전입니다.
 # support: 지원, exclude: 제외, review: 담당자 확인. 전체 options는 코드가 세 목록을 합쳐 만듭니다.
 # 금액 amount_krw는 원 단위 정수(200000 = 20만원), years는 년, age_min/max는 원문 표시 나이입니다.
 # null은 미확정이며 0원과 다릅니다. 미확정 값은 open_questions와 함께 검토하세요.
@@ -8,7 +11,7 @@
 # HTML Agent 예시는 구성만 참고했습니다. 예시의 가상 금액·기한·자동 승인 기준은 적용하지 않습니다.
 # 작성용 초안입니다. 저장만으로 RAG·실행 규정이 바뀌지 않습니다. 실행 변환은 별도 작업입니다.
 
-schema_version: rule-policy-authoring-v4-draft
+schema_version: rule-policy-authoring-v5-draft
 name: 학자금 지원 제도
 program_code: TUITION
 policy_version: null
@@ -36,6 +39,10 @@ benefits:
     years: 2
     age_min: 6
     age_max: 7
+    id: fixed_kindergarten
+    selector:
+      input_id: benefit_type
+      equals: null
   - label: 초등학생
     kind: fixed
     clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
@@ -44,6 +51,10 @@ benefits:
     years: 6
     age_min: 8
     age_max: 13
+    id: fixed_elementary
+    selector:
+      input_id: benefit_type
+      equals: null
   - label: 중학생
     kind: fixed
     clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
@@ -52,6 +63,10 @@ benefits:
     years: 3
     age_min: 14
     age_max: 16
+    id: fixed_middle
+    selector:
+      input_id: benefit_type
+      equals: null
   - label: 고등학생(일반고)
     kind: fixed
     clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
@@ -60,6 +75,10 @@ benefits:
     years: 3
     age_min: 17
     age_max: 19
+    id: fixed_general_high
+    selector:
+      input_id: benefit_type
+      equals: null
   - label: 고등학생(일반고 제외)
     kind: reimbursement
     clause: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
@@ -67,6 +86,10 @@ benefits:
     amount_basis: 학비 또는 실 납입학비 전액
     years: 3
     payments_per_year: 4
+    id: reimbursement_high
+    selector:
+      input_id: benefit_type
+      equals: null
   - label: 대학생
     kind: reimbursement
     clause: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
@@ -77,10 +100,26 @@ benefits:
     term_limits:
       - label: 전문대학 2년제
         max_terms: 4
+        id: two_year_course
+        selector:
+          input_id: course_type
+          equals: null
       - label: 대학교 3년제
         max_terms: 6
+        id: three_year_course
+        selector:
+          input_id: course_type
+          equals: null
       - label: 대학교
         max_terms: 8
+        id: university_course
+        selector:
+          input_id: course_type
+          equals: null
+    id: reimbursement_university
+    selector:
+      input_id: benefit_type
+      equals: null
 
 conditions:
   - id: employee_eligibility
@@ -91,14 +130,18 @@ conditions:
       - 4.4.5. 1) 기타
       - 4.4.5. 2) 기타
     criteria:
-      - 지급일 현재 재직 중인 임원·정사원의 자녀를 지원합니다. 별도 승인·중단 기준도 함께 확인합니다.
+      - 지급일 현재 재직 중인 임원·정사원의 자녀를 지원합니다.
+    notes:
+      - 별도 승인·지원 중단과 재직 요건의 우선순위는 확인 전입니다.
   - id: duplicate_couple
     label: 사내부부 중복
     status: 원문확인
     clauses:
       - 4.4.1. 2) 대상
     criteria:
-      - 사내부부의 동일 자녀 중복 지원은 불가합니다. 이력 조회 범위·기간은 BE와 확인해야 합니다.
+      - 사내부부의 동일 자녀 중복 지원은 불가합니다.
+    notes:
+      - 이력 조회 범위·기간은 BE와 확인해야 합니다.
   - id: beneficiary_match
     label: 대상자 동일인
     status: 부분확인
@@ -106,8 +149,10 @@ conditions:
       - 4.4.1. 2) 대상
       - 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
     criteria:
-      - My HR 인사기록 가족사항과 생일
-      - 빠른 생일 입학 대상자는 My HR 가족사항의 빠른 생일 지원여부 체크가 필요합니다. 나이 체계·기준일은 확인 전입니다.
+      - My HR 인사기록 가족사항과 생일을 기준으로 지원합니다.
+      - 빠른 생일 입학 대상자는 My HR 가족사항의 빠른 생일 지원여부 체크가 필요합니다.
+    notes:
+      - 나이 체계·기준일과 실비의 동일인 대조 방법은 확인 전입니다.
   - id: school_official
     label: 정식 학교
     status: 원문확인
@@ -139,8 +184,7 @@ conditions:
     clauses:
       - 4.4.2. 3) 지원 대상 학비
     criteria:
-      - 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등
-      - 기타·판단 불가는 자동 인정하지 않고 담당자가 확인합니다.
+      - 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등은 제외합니다.
     support:
       - 입학금
       - 수업료
@@ -159,6 +203,8 @@ conditions:
     review:
       - 기타
       - 판단 불가
+    notes:
+      - 기타·판단 불가는 자동 인정하지 않고 담당자가 확인합니다.
   - id: scholarship_class
     label: 장학금 분류
     status: 원문확인
@@ -166,6 +212,7 @@ conditions:
       - 4.4.2. 3) 지원 대상 학비
     criteria:
       - 회사 이외의 교육기관 또는 단체가 지급하는 학비 보조금인 장학금은 지원에서 제외합니다.
+    notes:
       - 실납입액에 이미 반영된 장학금을 다시 차감하지 않도록 입력 의미를 확인해야 합니다.
   - id: payment_status
     label: 납입 완료
@@ -174,16 +221,19 @@ conditions:
       - 4.4.2. 3) 지원 대상 학비
       - 4.4.4. 2) 지급 절차
     criteria:
-      - 교육기관에 실제로 납입한 실납입 학비
-      - 실비는 납입 영수증을 제출합니다. 분할납부·미납 상태 처리는 확인 전입니다.
+      - 교육기관에 실제로 납입한 실납입 학비 기준으로 지원합니다.
+      - 실비는 납입 영수증을 제출합니다.
+    notes:
+      - 분할납부·미납 상태 처리는 확인 전입니다.
   - id: amount_match
     label: 금액
     status: 부분확인
     clauses:
       - 4.4.2. 3) 지원 대상 학비
     criteria:
-      - 실비는 지원 항목의 실납입 학비를 기준으로 하며 장학금 제외·별도 한도를 함께 확인합니다.
-      - 정액 지급에는 실비 산식을 적용하지 않습니다. 신청액 불일치·과소 신청 처리는 확인 전입니다.
+      - 실비는 지원 항목의 실납입 학비를 기준으로 하며 장학금은 제외합니다.
+    notes:
+      - 정액 지급에는 실비 산식을 적용하지 않습니다. 신청액 불일치·과소 신청과 장학금 중복 차감 방지 입력 계약은 확인 전입니다.
   - id: term_count
     label: 지원 학기 수
     status: 원문확인
@@ -191,7 +241,9 @@ conditions:
       - 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
       - 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
     criteria:
-      - benefits의 지원 기간·연간 횟수·과정별 최대 학기를 확인합니다. 편입·재입학·재신청 집계 방법은 확인 전입니다.
+      - 학교급별 지원 기간·연간 횟수·과정별 최대 학기는 benefits 표를 따릅니다.
+    notes:
+      - 편입·재입학·재신청 집계 방법은 확인 전입니다.
   - id: overseas_limit
     label: 해외 한도
     status: 부분확인
@@ -201,7 +253,7 @@ conditions:
       - 국외 교육기관
       - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
       - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
-      - 지급 시기는 동일합니다. 국내 일반 학교 전체에 대한 공통 상한이 아닙니다. 외화 환산 기준은 확인 전입니다.
+      - 국외 교육기관 및 국내 소재 외국인학교도 지급 시기는 동일합니다.
     limits:
       - label: 고등학교
         amount_krw: 460000
@@ -209,33 +261,53 @@ conditions:
         period: null
         reference_year: null
         status: 현업확인필요
+        id: foreign_high
+        selector:
+          input_id: school_scope
+          equals: null
       - label: 대학교
         amount_krw: null
         basis: 국내 사립대학 평균금액
         period: null
         reference_year: null
         status: 현업확인필요
+        id: foreign_university
+        selector:
+          input_id: school_scope
+          equals: null
+    notes:
+      - 국내 일반 학교 전체에 적용하는 공통 상한이 아닙니다. 한도 주기·대학 평균 수치·외화 환산 기준은 확인 전입니다.
   - id: entrance_once
     label: 입학금 1회
     status: 부분확인
     clauses:
       - 4.4.3. 2) 고등학생(일반고 제외)·대학생 실비 지급 기준 표의 비고
     criteria:
-      - 입학금은 1회 지원합니다. 적용 학교급·자녀별/학교급별 등 집계 단위는 확인 전이며 대학생만으로 한정하지 않습니다.
+      - 입학금의 지원 횟수는 count_limit의 상한을 따릅니다.
+    notes:
+      - 적용 학교급·자녀별/학교급별 등 집계 단위는 확인 전이며 대학생만으로 한정하지 않습니다.
+    count_limit:
+      input_id: entrance_count
+      maximum: 1
+      scope: null
   - id: payment_year
     label: 납부 연도
     status: 부분확인
     clauses:
       - 4.4.4. 2) 지급 절차
     criteria:
-      - 전사공지한 기간 내 제출한 건을 공지 지급시점에 일괄 지급합니다. 당해 연도 납부 제한이나 납입 후 90일 기한을 추가하지 않습니다.
+      - 전사공지한 기간 내 제출한 건을 공지 지급시점에 일괄 지급합니다.
+    notes:
+      - 당해 연도 납부 제한이나 납입 후 90일 기한을 추가하지 않습니다.
   - id: doc_required
     label: 필수 서류
     status: 부분확인
     clauses:
       - 4.4.4. 2) 지급 절차
     criteria:
-      - 일반고 제외 고등학생·대학생 실비 지원은 납입 영수증을 HR담당에게 제출합니다. 가족관계증명서·날인 의무는 이번 사규에 명시되지 않았습니다.
+      - 일반고 제외 고등학생·대학생 실비 지원은 납입 영수증을 HR담당에게 제출합니다.
+    notes:
+      - 가족관계증명서·날인 의무는 이번 사규에 명시되지 않았습니다.
 
 pending_conditions:
   - id: claim_match
@@ -258,28 +330,66 @@ provisions:
   - label: 자녀 수와 경과조치
     clause: 4.4.3. 1) 지급 인원
     criteria:
-      - 지원 자녀 수에는 제한이 없습니다. 0명 한도로 표현하지 않습니다.
-      - 2015-08부터 자녀 수 제한 폐지 기준을 적용합니다. 사규 전체 시행일은 아닙니다.
+      - 지원 자녀 수에는 제한이 없습니다.
+      - 2015-08부터 자녀 수 제한 폐지 기준을 적용합니다.
       - 기존 2자녀 외 신규 자녀는 대학교 2015년 2학기, 고등학교 2015년 3분기, 중학생 2015년 하반기 정액 지원부터 적용합니다. 그 이전 학비는 제외합니다.
+    id: child_transition
+    notes:
+      - 2015-08은 사규 전체 시행일이 아닙니다. 자녀 수 무제한을 0명 한도로 표현하지 않습니다.
   - label: 정액 지원 공통
     clause: 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
     criteria:
-      - 반기별 지급이며 나이·기간은 benefits 표를 따릅니다. 나이 체계·기준일은 확인 전입니다.
-      - My HR 인사기록 가족사항과 생일을 확인합니다. 빠른 생일 입학 대상자는 빠른 생일 지원여부 체크가 필요합니다.
-      - 주관부서가 반기별 지급 리스트를 취합하여 전사공지 지급시점에 정액 일괄지급합니다. 실비 영수증 제출 절차를 정액 전체에 적용하지 않습니다.
+      - 반기별 지급이며 나이·지원 기간은 benefits 표를 따릅니다.
+      - My HR 인사기록 가족사항과 생일을 기준으로 지원합니다. 빠른 생일 입학 대상자는 지원 대상 여부에 체크한 경우만 지원합니다.
+      - 주관부서가 반기별 지급 리스트를 취합하여 전사공지 지급시점에 정액 일괄지급합니다.
+    id: fixed_payment_process
+    notes:
+      - 나이 체계·기준일은 확인 전입니다. 실비 영수증 제출 절차를 정액 전체에 적용하지 않습니다.
   - label: 별도 승인
     clause: 4.4.5. 1) 기타
     criteria:
-      - '원문 대상: 불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀'
-      - 별도 승인이 필요합니다. 원문의 대상 표현·승인 권한·증빙은 현업 확인 전이며 일반 재직 요건을 자동 면제하지 않습니다.
+      - 불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀에 대한 학자금 지원 관련 사항은 별도의 승인을 얻어 시행합니다.
+    id: special_approval
+    notes:
+      - 원문의 대상 표현을 보존했습니다. 구체적 적용 대상·승인 권한·증빙은 현업 확인 전이며 재직 요건을 자동 면제하지 않습니다.
   - label: 지원 중단
     clause: 4.4.5. 2) 기타
     criteria:
-      - 사유 발생일을 기준한 다음 학기부터 중단합니다. 반기·분기 지원에 대한 적용은 확인 전입니다.
-      - '사유: 해당 학생의 학부모(임직원) 퇴직'
-      - '사유: 해당 학생의 제적 또는 정학 이상의 징계'
-      - '사유: 입영·질병·기타 사유로 90일 이상 계속 휴학. 단속적인 휴학 일수를 임의 합산하지 않습니다.'
-      - '사유: 기타 사유로 학비지원금 지급이 불필요하다고 인정된 경우. 담당자 판단과 별도 승인 예외를 자동 판정으로 대체하지 않습니다.'
+      - 사유 발생일을 기준한 다음 학기부터 학비 지원금 지급을 중단합니다.
+      - '중단 사유: 해당 학생의 학부모(임직원) 퇴직'
+      - '중단 사유: 해당 학생의 제적 또는 정학 이상의 징계'
+      - '중단 사유: 입영·질병·기타 사유로 duration_limit의 기간 이상 계속 휴학'
+      - '중단 사유: 기타 사유로 학비지원금 지급이 불필요하다고 인정된 경우'
+    id: support_stop
+    duration_limit:
+      input_id: continuous_leave_days
+      minimum_days: 90
+      continuous: true
+      starts: 다음 학기
+    notes:
+      - 반기·분기 지원에 대한 다음 학기 표현의 적용, 기준일·복학 처리와 별도 승인 우선순위는 확인 전입니다. 기타 사유는 담당자가 판단합니다.
+
+inputs:
+  - id: benefit_type
+    label: 지급 대상 구분
+    fact_key: null
+    data_type: string
+  - id: course_type
+    label: 과정 구분
+    fact_key: null
+    data_type: string
+  - id: school_scope
+    label: 학교 구분
+    fact_key: null
+    data_type: string
+  - id: entrance_count
+    label: 입학금 지원 이력 횟수
+    fact_key: null
+    data_type: integer
+  - id: continuous_leave_days
+    label: 연속 휴학 일수
+    fact_key: null
+    data_type: integer
 
 open_questions:
   - 사규 전체 시행일·개정일과 신규 규정 버전을 RAG/BE/P3가 함께 확인해야 합니다. 기존 TU-REG-v0.2를 새 사규의 버전으로 재사용하지 않습니다.

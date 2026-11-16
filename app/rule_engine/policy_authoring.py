@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .errors import PolicyValidationError
-from .schemas import Identifier
+from .schemas import Identifier, Scalar
 
 
 class AuthoringModel(BaseModel):
@@ -21,7 +21,40 @@ def _require_unique(values: list[str], message: str) -> None:
         raise ValueError(message)
 
 
+Period = Literal["반기별", "분기별", "학기별", "연간", "월별", "일회"]
+LocalId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+
+
+class InputBinding(AuthoringModel):
+    """정책 내부 식별자와 BE fact 키를 구분하며 미합의 연결은 null로 둔다."""
+
+    id: LocalId
+    label: Identifier
+    fact_key: Identifier | None
+    data_type: Literal["string", "integer", "boolean"]
+
+
+class InputSelector(AuthoringModel):
+    input_id: LocalId
+    equals: Scalar | None
+
+
+class CountLimit(AuthoringModel):
+    input_id: LocalId
+    maximum: Count
+    scope: Identifier | None
+
+
+class DurationLimit(AuthoringModel):
+    input_id: LocalId
+    minimum_days: Count
+    continuous: bool
+    starts: Literal["다음 학기"]
+
+
 class TermLimit(AuthoringModel):
+    id: LocalId
+    selector: InputSelector | None = None
     label: Identifier
     max_terms: Count
 
@@ -29,10 +62,12 @@ class TermLimit(AuthoringModel):
 class Benefit(AuthoringModel):
     """지원 종류 분기 없이 지급 표의 단위·금액·기간을 검증한다."""
 
+    id: LocalId
+    selector: InputSelector | None = None
     label: Identifier
     kind: Literal["fixed", "reimbursement"]
     clause: Identifier
-    period: Identifier
+    period: Period
     amount_krw: Count | None = None
     amount_basis: Identifier | None = None
     years: Count | None = None
@@ -51,15 +86,17 @@ class Benefit(AuthoringModel):
             raise ValueError("나이 범위는 시작과 끝을 함께 작성합니다.")
         if self.age_min is not None and self.age_min > self.age_max:
             raise ValueError("나이 범위의 시작은 끝보다 클 수 없습니다.")
-        _require_unique([row.label for row in self.term_limits], "과정별 학기 기준이 중복됩니다.")
+        _require_unique([row.id for row in self.term_limits], "과정별 학기 식별자가 중복됩니다.")
         return self
 
 
 class AmountLimit(AuthoringModel):
+    id: LocalId
+    selector: InputSelector | None = None
     label: Identifier
     amount_krw: Count | None
     basis: Identifier
-    period: Identifier | None
+    period: Period | None
     reference_year: Count | None
     status: Literal["원문확인", "현업확인필요"]
 
@@ -72,6 +109,9 @@ class AmountLimit(AuthoringModel):
 
 
 class Provision(AuthoringModel):
+    id: LocalId
+    duration_limit: DurationLimit | None = None
+    notes: list[Identifier] = Field(default_factory=list)
     label: Identifier
     clause: Identifier
     criteria: list[Identifier] = Field(min_length=1)
@@ -105,6 +145,8 @@ class AuthoringCondition(AuthoringModel):
     clauses: list[Identifier] = Field(min_length=1)
     status: Literal["원문확인", "부분확인"]
     criteria: list[Identifier] = Field(min_length=1)
+    notes: list[Identifier] = Field(default_factory=list)
+    count_limit: CountLimit | None = None
     support: list[Identifier] = Field(default_factory=list)
     exclude: list[Identifier] = Field(default_factory=list)
     review: list[Identifier] = Field(default_factory=list)
@@ -118,13 +160,13 @@ class AuthoringCondition(AuthoringModel):
     @model_validator(mode="after")
     def validate_choices(self):
         _require_unique(self.options, "지원·제외·확인 항목은 목록 안과 목록 사이에서 중복할 수 없습니다.")
-        _require_unique([row.label for row in self.limits], "한도 대상이 중복됩니다.")
+        _require_unique([row.id for row in self.limits], "한도 식별자가 중복됩니다.")
         return self
 
 
 class AuthoringPolicy(AuthoringModel):
-    # v4에서는 선택지를 지원·제외·확인 목록에서 생성한다.
-    schema_version: Literal["rule-policy-authoring-v4-draft"]
+    # v5는 구조화한 횟수·기간과 표시명에 독립적인 입력 참조를 검증한다.
+    schema_version: Literal["rule-policy-authoring-v5-draft"]
     name: Identifier
     program_code: Identifier
     policy_version: Identifier | None
@@ -132,6 +174,7 @@ class AuthoringPolicy(AuthoringModel):
     execution_enabled: bool
     source: AuthoringSource
     previous_reference: PreviousReference | None = None
+    inputs: list[InputBinding] = Field(default_factory=list)
     benefits: list[Benefit] = Field(min_length=1)
     conditions: list[AuthoringCondition] = Field(min_length=1)
     pending_conditions: list[PendingCondition] = Field(default_factory=list)
@@ -142,9 +185,29 @@ class AuthoringPolicy(AuthoringModel):
     def validate_references(self):
         if self.execution_enabled:
             raise ValueError("현업 작성용 정책표는 실행 정책이 아니므로 자동 실행할 수 없습니다.")
-        _require_unique([row.label for row in self.benefits], "지급 표의 대상이 중복됩니다.")
-        _require_unique([row.label for row in self.provisions], "추가 기준의 이름이 중복됩니다.")
+        _require_unique([row.id for row in self.benefits], "지급 표의 식별자가 중복됩니다.")
+        _require_unique([row.id for row in self.provisions], "추가 기준의 식별자가 중복됩니다.")
         _require_unique([row.id for row in [*self.conditions, *self.pending_conditions]], "조건 ID가 중복됩니다.")
+        _require_unique([row.id for row in self.inputs], "입력 식별자가 중복됩니다.")
+        connected_keys = [row.fact_key for row in self.inputs if row.fact_key is not None]
+        _require_unique(connected_keys, "하나의 fact 키를 여러 입력으로 중복 연결할 수 없습니다.")
+        inputs = {row.id: row for row in self.inputs}
+        selectors = [row.selector for row in self.benefits]
+        selectors += [row.selector for benefit in self.benefits for row in benefit.term_limits]
+        selectors += [row.selector for condition in self.conditions for row in condition.limits]
+        for selector in selectors:
+            if selector is None:
+                continue
+            if selector.input_id not in inputs:
+                raise ValueError("대상 선택 기준이 존재하지 않는 입력을 참조합니다.")
+            expected = {"string": str, "integer": int, "boolean": bool}[inputs[selector.input_id].data_type]
+            if selector.equals is not None and type(selector.equals) is not expected:
+                raise ValueError("대상 선택 값의 타입이 연결된 입력 타입과 다릅니다.")
+        thresholds = [row.count_limit for row in self.conditions if row.count_limit is not None]
+        thresholds += [row.duration_limit for row in self.provisions if row.duration_limit is not None]
+        for threshold in thresholds:
+            if threshold.input_id not in inputs or inputs[threshold.input_id].data_type != "integer":
+                raise ValueError("횟수·일수 기준은 선언된 정수 입력을 참조해야 합니다.")
         return self
 
 
@@ -161,7 +224,8 @@ def validate_authoring_policy(
         field_names = {
             name
             for model in (AuthoringPolicy, Benefit, TermLimit, AmountLimit, Provision, PendingCondition,
-                          AuthoringSource, PreviousReference, AuthoringCondition)
+                          AuthoringSource, PreviousReference, AuthoringCondition, InputBinding,
+                          InputSelector, CountLimit, DurationLimit)
             for name in model.model_fields
         }
         locations = []
@@ -173,7 +237,14 @@ def validate_authoring_policy(
                 else:
                     label = part if part in field_names else "추가필드"
                     path += ("." if path else "") + label
-            locations.append(path or "정책표 전체")
+            last = error["loc"][-1] if error["loc"] else None
+            hint = {
+                "amount_krw": "금액에는 원 단위 비음수 정수를 입력하세요.",
+                "period": "주기는 반기별·분기별·학기별·연간·월별·일회 중에서 선택하세요.",
+                "maximum": "최대 횟수에는 비음수 정수를 입력하세요.",
+                "minimum_days": "기준 일수에는 비음수 정수를 입력하세요.",
+            }.get(last, "값의 타입과 기준 간 연결을 확인하세요.")
+            locations.append((path or "정책표 전체") + ": " + hint)
         raise PolicyValidationError(
             f"정책표의 타입·단위·참조·확인 상태를 확인하세요: {exc.error_count()}개 오류. "
             f"위치(목록은 0부터): {', '.join(locations)}"
