@@ -1,0 +1,214 @@
+# 구현 준비용 참조 자료. tuition_v1은 파일명이며 policy_version과 구분한다.
+schema_version: rule-policy-reference-v1-draft
+status: draft
+execution_enabled: false
+notice: Reference snapshot only. No executable checks or approved operational policy. See docs/rule-engine/preparation.md.
+program_code: TUITION
+policy_version: TU-REG-v0.2
+criteria_version: TU-CRIT-v0.1
+provenance:
+  repository: FinalProjP05-6/rag
+  commit: 658dcdba09eaf89e0b3b606a8e7efb81a2ec2c0c
+  files:
+    NAMING.md: 0c8f44137ac7a521dc5a58029cfbbd5d72a39d483931850105652636f2b6fd90
+    data/judgment_criteria.yaml: 7ac982b6e73d5e2f89f64042778fecbe7abf3acd3639f6598ad05f9866ed8ba7
+    data/clauses.jsonl: e04f8ee3d2ac3cedd47ec667438376b0cd79d0c9f496e8492e33ed0ade01062b
+    data/tuition_regulation.md: 142dc2ed4cd977cad2bb12228c8d520d2b57b75fc3dc535296686058fd42ed68
+conditions:
+- id: employee_eligibility
+  stage: 0
+  method: code
+  clauses: [TU-A04-P1, TU-A04-P2, TU-A04-P3]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: duplicate_couple
+  stage: 0
+  method: code
+  clauses: [TU-A06-P1, TU-A06-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: claim_match
+  stage: 0
+  method: code
+  clauses: [TU-A05-P4, TU-A10-P1]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: beneficiary_match
+  stage: 1
+  method: code+jev
+  clauses: [TU-A05-P2, TU-A05-P4]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, PROF_PPT]
+  implementation_status: pending
+- id: school_official
+  stage: 1
+  method: code+jev
+  clauses: [TU-A07-P1, TU-A08-P1, TU-A08-P2, TU-A09-P1, TU-A09-P3]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: term_regular
+  stage: 1
+  method: jev
+  clauses: [TU-A10-P2]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [PROF_PPT]
+  implementation_status: pending
+- id: item_class
+  stage: 1
+  method: jev
+  clauses: [TU-A11-P1, TU-A11-P2, TU-A12-P1]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: scholarship_class
+  stage: 1
+  method: jev
+  clauses: [TU-A13-P1, TU-A13-P2, TU-A13-P3, TU-A13-P4]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: payment_status
+  stage: 1
+  method: jev
+  clauses: [TU-A15-P1, TU-A15-P2]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [PROF_PPT]
+  implementation_status: pending
+- id: amount_match
+  stage: 2
+  method: code
+  clauses: [TU-A14-P1, TU-A14-P2, TU-A14-P3, TU-A12-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: term_count
+  stage: 2
+  method: code
+  clauses: [TU-A16-P1, TU-A16-P2, TU-A16-P3]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: overseas_limit
+  stage: 2
+  method: code
+  clauses: [TU-A17-P1, TU-A17-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: entrance_once
+  stage: 2
+  method: code
+  clauses: [TU-A18-P1, TU-A18-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: payment_year
+  stage: 0
+  method: code
+  clauses: [TU-A20-P1, TU-A20-P2, TU-A19-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY]
+  implementation_status: pending
+- id: doc_required
+  stage: 1
+  method: code+jev
+  clauses: [TU-A21-P1, TU-A21-P2, TU-A21-P3, TU-A22-P1]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+- id: doc_seal
+  stage: 1
+  method: jev
+  clauses: [TU-A22-P2]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [PROF_PPT]
+  implementation_status: pending
+- id: readability
+  stage: 1
+  method: jev
+  clauses: [TU-A22-P4, TU-A24-P1]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [TEAM_ASSUMPTION, PROF_PPT]
+  implementation_status: pending
+- id: resubmit_fit
+  stage: 1
+  method: jev
+  clauses: [TU-A25-P3, TU-A25-P4]
+  sources: [PROF_PPT, TEAM_ASSUMPTION]
+  clause_sources: [TEAM_ASSUMPTION, PROF_PPT]
+  implementation_status: pending
+- id: doc_integrity
+  stage: 0
+  method: code
+  clauses: [TU-A24-P1, TU-A24-P2]
+  sources: [TEAM_ASSUMPTION]
+  clause_sources: [PROF_PPT, TEAM_ASSUMPTION]
+  implementation_status: pending
+clause_index:
+  TU-A04-P1: {clause_label: 제4조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A04-P2: {clause_label: 제4조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A04-P3: {clause_label: 제4조 제3항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY, TEAM_ASSUMPTION]}
+  TU-A05-P2: {clause_label: 제5조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A05-P4: {clause_label: 제5조 제4항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A06-P1: {clause_label: 제6조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A06-P2: {clause_label: 제6조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A07-P1: {clause_label: 제7조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A08-P1: {clause_label: 제8조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A08-P2: {clause_label: 제8조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A09-P1: {clause_label: 제9조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
+  TU-A09-P3: {clause_label: 제9조 제3항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A10-P1: {clause_label: 제10조 제1항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A10-P2: {clause_label: 제10조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A11-P1: {clause_label: 제11조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A11-P2: {clause_label: 제11조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
+  TU-A12-P1: {clause_label: 제12조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A12-P2: {clause_label: 제12조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A13-P1: {clause_label: 제13조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A13-P2: {clause_label: 제13조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A13-P3: {clause_label: 제13조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A13-P4: {clause_label: 제13조 제4항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A14-P1: {clause_label: 제14조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY, PROF_PPT]}
+  TU-A14-P2: {clause_label: 제14조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A14-P3: {clause_label: 제14조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A15-P1: {clause_label: 제15조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A15-P2: {clause_label: 제15조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A16-P1: {clause_label: 제16조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A16-P2: {clause_label: 제16조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A16-P3: {clause_label: 제16조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A17-P1: {clause_label: 제17조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A17-P2: {clause_label: 제17조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A18-P1: {clause_label: 제18조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A18-P2: {clause_label: 제18조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A19-P2: {clause_label: 제19조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A20-P1: {clause_label: 제20조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A20-P2: {clause_label: 제20조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A21-P1: {clause_label: 제21조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A21-P2: {clause_label: 제21조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
+  TU-A21-P3: {clause_label: 제21조 제3항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
+  TU-A22-P1: {clause_label: 제22조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
+  TU-A22-P2: {clause_label: 제22조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+  TU-A22-P4: {clause_label: 제22조 제4항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A24-P1: {clause_label: 제24조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
+  TU-A24-P2: {clause_label: 제24조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A25-P3: {clause_label: 제25조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
+  TU-A25-P4: {clause_label: 제25조 제4항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
+unresolved:
+- id: domestic_amount_cap
+  value: null
+  reason: No common domestic monetary cap verified. Do not apply the overseas cap to domestic schools.
+- id: effective_date
+  value: null
+  reason: No effective date approved; resolve by explicit version, not the filename or current date.
+- id: underclaim_payment
+  value: null
+  reason: Paying the requested amount when below eligible cost is TEAM_ASSUMPTION in TU-A14-P3.
+- id: scholarship_and_payment_inputs
+  value: null
+  reason: J6/J7 result contracts and prevention of double deductions require agreement.
+- id: history_scope
+  value: null
+  reason: Term, child, employer-couple scope, repeated applications and transfer cases require BE/HR review.

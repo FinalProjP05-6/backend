@@ -17,7 +17,7 @@ from app.rule_engine.schemas import (
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/calculation_cases.json").read_text())
-POLICY = yaml.safe_load((ROOT / "policies/drafts/tuition_v1.yaml").read_text())
+POLICY = yaml.safe_load((ROOT / "policies/references/tuition_rag_v0_2.yaml").read_text())
 
 
 def request_for(case):

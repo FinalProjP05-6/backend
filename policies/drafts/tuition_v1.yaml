@@ -1,214 +1,627 @@
-# 구현 준비용 참조 자료. tuition_v1은 파일명이며 policy_version과 구분한다.
-schema_version: rule-policy-reference-v1-draft
-status: draft
-execution_enabled: false
-notice: Reference snapshot only. No executable checks or approved operational policy. See docs/rule-engine/preparation.md.
-program_code: TUITION
-policy_version: TU-REG-v0.2
-criteria_version: TU-CRIT-v0.1
-provenance:
-  repository: FinalProjP05-6/rag
-  commit: 658dcdba09eaf89e0b3b606a8e7efb81a2ec2c0c
-  files:
-    NAMING.md: 0c8f44137ac7a521dc5a58029cfbbd5d72a39d483931850105652636f2b6fd90
-    data/judgment_criteria.yaml: 7ac982b6e73d5e2f89f64042778fecbe7abf3acd3639f6598ad05f9866ed8ba7
-    data/clauses.jsonl: e04f8ee3d2ac3cedd47ec667438376b0cd79d0c9f496e8492e33ed0ade01062b
-    data/tuition_regulation.md: 142dc2ed4cd977cad2bb12228c8d520d2b57b75fc3dc535296686058fd42ed68
+# 현업 담당자용 학자금 정책표 — 사규.html의 4.4.를 기준으로 작성했습니다.
+# 수정 방법: 아래 「기준」에서 해당 항목의 「값」을 수정하고 단위·근거를 함께 확인하세요.
+# 금액은 원 단위 정수입니다. 20만원은 200000으로 쓰며 쉼표·원 기호를 붙이지 않습니다.
+# true = 예/허용, false = 아니오/불가입니다. null = 확인 전/모름이며 0과 다릅니다.
+# 원문이 개정되어야 바꿀 수 있는 사규 값과 현업 확인이 필요한 미정 값을 구분합니다.
+# 수정 후 검증·현업 검토·RAG/BE/P3 버전 합의가 필요합니다. 파일 저장만으로 운영에 반영되지 않습니다.
+# 「conditions」의 id는 팀 공통 식별자입니다. 한국어 표시명과 설명을 읽되 ID 변경은 개발자와 협의하세요.
+# 이 파일은 작성·검토용입니다. 현재 실행 로더로 직접 실행하거나 자동_실행을 켤 수 없습니다.
+
+문서_형식: rule-policy-authoring-v1-draft
+정책명: 학자금 지원 제도
+지원_종류: TUITION
+적용_규정_버전: null
+검토_상태: 초안
+자동_실행: false
+원문:
+  파일명: 사규.html
+  원본_SHA256: 7d7cd7e69f65568eb942069a72a7b02d97b5b6d2bd8f4cf459f6c7a81d3b8eda
+  문서_내_위치: 4.4. 학자금 지원 제도
+  원문_개정일: null
+  전체_시행일: null
+이전_참조:
+  보존_파일: policies/references/tuition_rag_v0_2.yaml
+  RAG_리포지토리: FinalProjP05-6/rag
+  확인한_커밋: 658dcdba09eaf89e0b3b606a8e7efb81a2ec2c0c
+  기존_RAG_버전: TU-REG-v0.2
+  주의: 조사 당시의 혼합 출처 스냅샷입니다. 이번 현업 사규의 규정 버전이나 근거로 자동 승계하지 않습니다.
+기준:
+  - 구분: 지급 대상
+    근거: 4.4.1. 2) 대상
+    설정:
+      - 항목: 재직 확인 시점
+        값_종류: 문구
+        값: 지급일
+        단위: null
+        확인_상태: 원문확인
+        설명: 신청일이 아닌 지급일 현재 재직 여부를 확인합니다.
+      - 항목: 지원 대상 직군
+        값_종류: 목록
+        값:
+          - 임원
+          - 정사원
+        단위: null
+        확인_상태: 원문확인
+        설명: 실제 인사 시스템의 직군 코드와 연결하는 방법은 BE와 확인합니다.
+      - 항목: 지원 대상 관계
+        값_종류: 문구
+        값: 자녀
+        단위: null
+        확인_상태: 원문확인
+        설명: 자녀 관계의 데이터 확보·대조 방법을 사규 문구만으로 확정하지 않습니다.
+      - 항목: 사내부부 동일 자녀 중복 지원 허용
+        값_종류: 여부
+        값: false
+        단위: null
+        확인_상태: 원문확인
+        설명: 동일 자녀에 대한 사내부부 중복 지원은 불가합니다. 조회 범위·기간은 별도 확인합니다.
+  - 구분: 교육기관 범위
+    근거: 4.4.2. 1) 대상 교육기관
+    설정:
+      - 항목: 국내 지원 교육기관
+        값_종류: 목록
+        값:
+          - 초·중등교육법에 의거하여 교육부가 인정한 고등학교
+          - 고등교육법에 의거하여 교육부가 인정한 대학교(전문대학 포함)
+          - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
+          - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
+        단위: null
+        확인_상태: 원문확인
+        설명: 원문이 열거한 범위입니다. 학교명만으로 인정 여부를 추측하지 않습니다.
+      - 항목: 국외 교육기관 인정 요건
+        값_종류: 문구
+        값: 소재 지역 관할 재외공관의 장이 국내 초·중등교육법 및 고등교육법에 의한 학교와 동일한 것으로 확인한 학교
+        단위: null
+        확인_상태: 원문확인
+        설명: 국외 교육기관에는 원문의 별도 인정 요건을 적용합니다.
+  - 구분: 교육기관 제외
+    근거: 4.4.2. 2) 제외 대상
+    설정:
+      - 항목: 제외 대상
+        값_종류: 목록
+        값:
+          - 교육법에 의하여 설치되지 않은 학교의 재학생 및 신입생
+          - 전액 관비가 지급되는 학교의 재학생 및 신입생
+          - 재외공관장 확인이 있어도 정규입학이 아닌 어학연수·특별과정 등에 재학하는 경우
+          - 국내 학교 졸업 이후 동급 이하 국외 교육기관에 재진학하는 경우
+          - 기타 사유로 지급할 필요가 없다고 판단된 경우
+        단위: null
+        확인_상태: 원문확인
+        설명: 기타 사유의 판단은 담당자 확인 대상이며 임의의 자동 제외 목록을 만들지 않습니다.
+  - 구분: 지원 항목과 실납입 기준
+    근거: 4.4.2. 3) 지원 대상 학비
+    설정:
+      - 항목: 지원 학비 항목
+        값_종류: 목록
+        값:
+          - 입학금
+          - 수업료
+          - 학교운영지원비
+          - 학생회비
+        단위: null
+        확인_상태: 원문확인
+        설명: 원문에 명시된 항목입니다. OCR 별칭과 표준 항목 코드 매핑은 별도 계약입니다.
+      - 항목: 명시된 제외 비용
+        값_종류: 목록
+        값:
+          - 교과서대
+          - 앨범대
+          - 개인저축
+          - 수학여행비
+          - 과외활동비
+          - 건강공제비
+          - 기숙사비
+          - 급식비
+          - 특별과정(계절학기)
+        단위: null
+        확인_상태: 원문확인
+        설명: 이 목록 외 비용은 다음 포괄 제외 기준과 근거를 함께 확인합니다.
+      - 항목: 그 밖의 제외 기준
+        값_종류: 문구
+        값: 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등
+        단위: null
+        확인_상태: 원문확인
+        설명: 기준이 애매한 항목은 목록에 없다는 이유만으로 자동 인정하지 않습니다.
+      - 항목: 실비 지원 금액 기준
+        값_종류: 문구
+        값: 교육기관에 실제로 납입한 실납입 학비
+        단위: null
+        확인_상태: 원문확인
+        설명: 총교육비·공제용 금액을 실납입액으로 임의 치환하지 않습니다. 별도 정액 지원에는 금액 산식을 그대로 적용하지 않습니다.
+      - 항목: 제외할 장학금 범위
+        값_종류: 문구
+        값: 회사 이외의 교육기관 또는 단체가 지급하는 학비 보조금
+        단위: null
+        확인_상태: 원문확인
+        설명: 이미 실납입액에 반영된 장학금을 중복 차감하지 않도록 입력 의미를 확인해야 합니다.
+  - 구분: 자녀 수와 경과조치
+    근거: 4.4.3. 1) 지급 인원
+    설정:
+      - 항목: 지원 자녀 수 제한 존재
+        값_종류: 여부
+        값: false
+        단위: null
+        확인_상태: 원문확인
+        설명: 원문에 자녀 인원 수 제한이 없다고 명시되어 있습니다. 0명 한도로 표현하지 않습니다.
+      - 항목: 자녀 수 기준 적용 시작
+        값_종류: 문구
+        값: 2015-08
+        단위: null
+        확인_상태: 원문확인
+        설명: 자녀 수 제한 폐지 기준의 적용 시점이며 사규 전체 시행일이 아닙니다.
+      - 항목: 기존 2자녀 외 신규 자녀 적용 시점
+        값_종류: 목록
+        값:
+          - '대학교: 2015년 2학기'
+          - '고등학교: 2015년 3분기'
+          - '중학생: 2015년 하반기 정액 지원'
+        단위: null
+        확인_상태: 원문확인
+        설명: 적용 시점 이전 학비는 제외합니다. 유치원·초등학생의 별도 경과 시점은 이 문장에 없습니다.
+  - 구분: 정액 지원 공통
+    근거: 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
+    설정:
+      - 항목: 지급 주기
+        값_종류: 문구
+        값: 반기별
+        단위: null
+        확인_상태: 원문확인
+        설명: 연간 합계가 아닌 반기 지급액을 아래 대상별로 관리합니다.
+      - 항목: 대상 확인 자료
+        값_종류: 문구
+        값: My HR 인사기록 가족사항과 생일
+        단위: null
+        확인_상태: 원문확인
+        설명: 나이를 계산하는 기준일·나이 체계는 원문만으로 확정하지 않습니다.
+      - 항목: 빠른 생일 입학 대상자 지원 체크 필요
+        값_종류: 여부
+        값: true
+        단위: null
+        확인_상태: 원문확인
+        설명: 빠른 생일 입학 대상자에 한해 My HR 가족사항의 빠른 생일 지원여부 체크가 필요합니다.
+      - 항목: 지급 절차
+        값_종류: 문구
+        값: 주관부서가 반기별 지급 리스트를 취합하여 전사공지 지급시점에 정액 일괄지급
+        단위: null
+        확인_상태: 원문확인
+        설명: 실비 지원의 신청·납입 영수증 절차를 정액 지원 전체에 자동 적용하지 않습니다.
+  - 구분: '정액 지원: 유치원'
+    근거: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    설정:
+      - 항목: 반기 지급액
+        값_종류: 금액
+        값: 200000
+        단위: 원/반기
+        확인_상태: 원문확인
+        설명: 연간 합계가 아닌 반기별 정액입니다.
+      - 항목: 지원 기간
+        값_종류: 정수
+        값: 2
+        단위: 년
+        확인_상태: 원문확인
+        설명: 원문의 대상별 지원 기간입니다.
+      - 항목: 표시 시작 나이
+        값_종류: 정수
+        값: 6
+        단위: 세
+        확인_상태: 원문확인
+        설명: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
+      - 항목: 표시 종료 나이
+        값_종류: 정수
+        값: 7
+        단위: 세
+        확인_상태: 원문확인
+        설명: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
+  - 구분: '정액 지원: 초등학생'
+    근거: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    설정:
+      - 항목: 반기 지급액
+        값_종류: 금액
+        값: 100000
+        단위: 원/반기
+        확인_상태: 원문확인
+        설명: 연간 합계가 아닌 반기별 정액입니다.
+      - 항목: 지원 기간
+        값_종류: 정수
+        값: 6
+        단위: 년
+        확인_상태: 원문확인
+        설명: 원문의 대상별 지원 기간입니다.
+      - 항목: 표시 시작 나이
+        값_종류: 정수
+        값: 8
+        단위: 세
+        확인_상태: 원문확인
+        설명: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
+      - 항목: 표시 종료 나이
+        값_종류: 정수
+        값: 13
+        단위: 세
+        확인_상태: 원문확인
+        설명: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
+  - 구분: '정액 지원: 중학생'
+    근거: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    설정:
+      - 항목: 반기 지급액
+        값_종류: 금액
+        값: 150000
+        단위: 원/반기
+        확인_상태: 원문확인
+        설명: 연간 합계가 아닌 반기별 정액입니다.
+      - 항목: 지원 기간
+        값_종류: 정수
+        값: 3
+        단위: 년
+        확인_상태: 원문확인
+        설명: 원문의 대상별 지원 기간입니다.
+      - 항목: 표시 시작 나이
+        값_종류: 정수
+        값: 14
+        단위: 세
+        확인_상태: 원문확인
+        설명: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
+      - 항목: 표시 종료 나이
+        값_종류: 정수
+        값: 16
+        단위: 세
+        확인_상태: 원문확인
+        설명: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
+  - 구분: '정액 지원: 고등학생(일반고)'
+    근거: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    설정:
+      - 항목: 반기 지급액
+        값_종류: 금액
+        값: 200000
+        단위: 원/반기
+        확인_상태: 원문확인
+        설명: 연간 합계가 아닌 반기별 정액입니다.
+      - 항목: 지원 기간
+        값_종류: 정수
+        값: 3
+        단위: 년
+        확인_상태: 원문확인
+        설명: 원문의 대상별 지원 기간입니다.
+      - 항목: 표시 시작 나이
+        값_종류: 정수
+        값: 17
+        단위: 세
+        확인_상태: 원문확인
+        설명: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
+      - 항목: 표시 종료 나이
+        값_종류: 정수
+        값: 19
+        단위: 세
+        확인_상태: 원문확인
+        설명: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
+  - 구분: '실비 지원: 고등학생'
+    근거: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
+    설정:
+      - 항목: 대상
+        값_종류: 문구
+        값: 고등학생(일반고 제외)
+        단위: null
+        확인_상태: 원문확인
+        설명: 일반고는 정액 지원 구분과 혼동하지 않습니다.
+      - 항목: 지급 기준
+        값_종류: 문구
+        값: 학비 또는 실 납입학비 전액
+        단위: null
+        확인_상태: 원문확인
+        설명: 지원 학비 범위·장학금 제외 및 국외/국내 외국인학교 한도를 함께 확인합니다.
+      - 항목: 지급 주기
+        값_종류: 문구
+        값: 분기별
+        단위: null
+        확인_상태: 원문확인
+        설명: 신청 기간과 실제 지급일은 전사 공지를 따릅니다.
+      - 항목: 지원 기간
+        값_종류: 정수
+        값: 3
+        단위: 년
+        확인_상태: 원문확인
+        설명: 고등학생 실비 지원 표에 명시된 기간입니다.
+      - 항목: 연간 지급 횟수
+        값_종류: 정수
+        값: 4
+        단위: 회/년
+        확인_상태: 원문확인
+        설명: 총 지원 횟수·재신청 집계 방법은 원문에 명시되지 않았습니다.
+  - 구분: '실비 지원: 대학생'
+    근거: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
+    설정:
+      - 항목: 지급 기준
+        값_종류: 문구
+        값: 학비 또는 실 납입학비 전액
+        단위: null
+        확인_상태: 원문확인
+        설명: 지원 항목·장학금 제외와 별도 한도 적용 범위를 함께 확인합니다.
+      - 항목: 지급 주기
+        값_종류: 문구
+        값: 학기별
+        단위: null
+        확인_상태: 원문확인
+        설명: 국외·국내 외국인학교도 지급 시기는 동일하다고 명시되어 있습니다.
+      - 항목: 표의 지원 기간
+        값_종류: 정수
+        값: 4
+        단위: 년
+        확인_상태: 원문확인
+        설명: 아래 과정별 최대 학기 수와 함께 해석합니다.
+      - 항목: 연간 지급 횟수
+        값_종류: 정수
+        값: 2
+        단위: 회/년
+        확인_상태: 원문확인
+        설명: 분할 납부·같은 학기의 재신청 집계 방법은 별도 확인합니다.
+      - 항목: 전문대학 2년제 최대 지원
+        값_종류: 정수
+        값: 4
+        단위: 학기
+        확인_상태: 원문확인
+        설명: 편입·재입학 이력을 합산하는 방법은 원문에 없습니다.
+      - 항목: 대학교 3년제 최대 지원
+        값_종류: 정수
+        값: 6
+        단위: 학기
+        확인_상태: 원문확인
+        설명: 원문에 명시된 과정별 기준입니다.
+      - 항목: 대학교 지원 학기 상한
+        값_종류: 정수
+        값: 8
+        단위: 학기
+        확인_상태: 원문확인
+        설명: 별도 장기 과정·초과 학기 예외는 임의로 만들지 않습니다.
+  - 구분: 입학금 지원
+    근거: 4.4.3. 2) 고등학생(일반고 제외)·대학생 실비 지급 기준 표의 비고
+    설정:
+      - 항목: 입학금 지원 횟수
+        값_종류: 정수
+        값: 1
+        단위: 회
+        확인_상태: 원문확인
+        설명: 실비 표의 비고에 1회라고만 적혀 있습니다. 적용 학교급·자녀별 등 집계 단위는 확인 전이며 대학생만의 기준으로 한정하지 않습니다.
+  - 구분: 국외·국내 외국인학교 한도
+    근거: 4.4.3. 2) 실비 지급 기준 표의 비고와 별표
+    설정:
+      - 항목: 한도 적용 교육기관
+        값_종류: 목록
+        값:
+          - 국외 교육기관
+          - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
+          - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
+        단위: null
+        확인_상태: 원문확인
+        설명: 국내 일반 학교 전체에 적용하는 공통 금액 한도가 아닙니다.
+      - 항목: 고등학교 한도 금액
+        값_종류: 금액
+        값: 460000
+        단위: 원
+        확인_상태: 원문확인
+        설명: 국내 일반고 무상교육 시행 전 평균금액 46만원입니다. 지급은 분기별이지만 한도 집계 주기는 아래 확인 사항입니다.
+      - 항목: 고등학교 한도 집계 주기
+        값_종류: 문구
+        값: null
+        단위: null
+        확인_상태: 현업확인필요
+        설명: 46만원의 분기별 적용·기간 합산 범위를 담당자에게 확인해야 합니다.
+      - 항목: 대학교 한도 기준
+        값_종류: 문구
+        값: 국내 사립대학 평균금액
+        단위: null
+        확인_상태: 원문확인
+        설명: 이번 원문에는 평균금액의 실제 수치가 없습니다. 500만원 등 다른 금액으로 채우지 않습니다.
+      - 항목: 대학교 평균금액
+        값_종류: 금액
+        값: null
+        단위: 원
+        확인_상태: 현업확인필요
+        설명: 현업이 확정한 기준 금액을 입력합니다. 0은 미확정 표시가 아닙니다.
+      - 항목: 대학교 평균금액 기준 연도
+        값_종류: 정수
+        값: null
+        단위: 년
+        확인_상태: 현업확인필요
+        설명: 기준 자료·집계 방식·적용 기간을 함께 확인해야 합니다.
+      - 항목: 대학교 한도 집계 주기
+        값_종류: 문구
+        값: null
+        단위: null
+        확인_상태: 현업확인필요
+        설명: 학기별 지급과 한도 금액의 산정·적용 단위를 확인해야 합니다.
+      - 항목: 외화 환산 기준
+        값_종류: 문구
+        값: null
+        단위: null
+        확인_상태: 현업확인필요
+        설명: 기준 환율·환산일·반올림 방법이 원문에 없습니다.
+  - 구분: 실비 지급 절차
+    근거: 4.4.4. 2) 지급 절차
+    설정:
+      - 항목: 납입 영수증 제출 필요
+        값_종류: 여부
+        값: true
+        단위: null
+        확인_상태: 원문확인
+        설명: 일반고 제외 고등학생 및 대학생 실비 지원에 적용합니다.
+      - 항목: 영수증 제출처
+        값_종류: 문구
+        값: HR담당
+        단위: null
+        확인_상태: 원문확인
+        설명: 전사공지 기간 내 제출한 건에 한하여 지급 시점에 일괄 처리합니다.
+      - 항목: 신청·지급 시점 기준
+        값_종류: 문구
+        값: 전사공지한 기간과 지급 시점
+        단위: null
+        확인_상태: 원문확인
+        설명: 현재 연도 납부만 허용하거나 납입 후 90일 등 별도 기한을 원문에 추가하지 않습니다.
+  - 구분: 별도 승인
+    근거: 4.4.5. 1) 기타
+    설정:
+      - 항목: 별도 승인 대상 원문
+        값_종류: 문구
+        값: 불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀
+        단위: null
+        확인_상태: 원문확인
+        설명: 원문의 표현을 보존했습니다. 구체적 적용 대상과 승인 절차를 현업이 확인해야 합니다.
+      - 항목: 별도 승인 필요
+        값_종류: 여부
+        값: true
+        단위: null
+        확인_상태: 원문확인
+        설명: 일반 재직 요건을 자동 면제하거나 예외 대상을 자동 승인하지 않습니다.
+  - 구분: 지원 중단
+    근거: 4.4.5. 2) 기타
+    설정:
+      - 항목: 지원 중단 시작
+        값_종류: 문구
+        값: 사유 발생일을 기준한 다음 학기
+        단위: null
+        확인_상태: 원문확인
+        설명: 즉시 중단으로 바꾸지 않습니다. 반기·분기 정액/실비에 대한 적용은 현업 확인이 필요합니다.
+      - 항목: 중단 사유
+        값_종류: 목록
+        값:
+          - 해당 학생의 학부모(임직원) 퇴직
+          - 해당 학생의 제적 또는 정학 이상의 징계
+          - 입영·질병·기타 사유로 휴학 기준 일수 이상 계속 휴학
+          - 기타 사유로 학비지원금 지급이 불필요하다고 인정된 경우
+        단위: null
+        확인_상태: 원문확인
+        설명: 기타 사유의 판단과 별도 승인 예외를 자동 판정 규칙으로 대체하지 않습니다.
+      - 항목: 계속 휴학 기준
+        값_종류: 정수
+        값: 90
+        단위: 일 이상
+        확인_상태: 원문확인
+        설명: 단속적인 휴학 일수를 임의 합산하지 않습니다. 정확한 기준일·복학 처리 방식은 확인이 필요합니다.
 conditions:
-- id: employee_eligibility
-  stage: 0
-  method: code
-  clauses: [TU-A04-P1, TU-A04-P2, TU-A04-P3]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: duplicate_couple
-  stage: 0
-  method: code
-  clauses: [TU-A06-P1, TU-A06-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: claim_match
-  stage: 0
-  method: code
-  clauses: [TU-A05-P4, TU-A10-P1]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: beneficiary_match
-  stage: 1
-  method: code+jev
-  clauses: [TU-A05-P2, TU-A05-P4]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, PROF_PPT]
-  implementation_status: pending
-- id: school_official
-  stage: 1
-  method: code+jev
-  clauses: [TU-A07-P1, TU-A08-P1, TU-A08-P2, TU-A09-P1, TU-A09-P3]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: term_regular
-  stage: 1
-  method: jev
-  clauses: [TU-A10-P2]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [PROF_PPT]
-  implementation_status: pending
-- id: item_class
-  stage: 1
-  method: jev
-  clauses: [TU-A11-P1, TU-A11-P2, TU-A12-P1]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: scholarship_class
-  stage: 1
-  method: jev
-  clauses: [TU-A13-P1, TU-A13-P2, TU-A13-P3, TU-A13-P4]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: payment_status
-  stage: 1
-  method: jev
-  clauses: [TU-A15-P1, TU-A15-P2]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [PROF_PPT]
-  implementation_status: pending
-- id: amount_match
-  stage: 2
-  method: code
-  clauses: [TU-A14-P1, TU-A14-P2, TU-A14-P3, TU-A12-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: term_count
-  stage: 2
-  method: code
-  clauses: [TU-A16-P1, TU-A16-P2, TU-A16-P3]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: overseas_limit
-  stage: 2
-  method: code
-  clauses: [TU-A17-P1, TU-A17-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: entrance_once
-  stage: 2
-  method: code
-  clauses: [TU-A18-P1, TU-A18-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: payment_year
-  stage: 0
-  method: code
-  clauses: [TU-A20-P1, TU-A20-P2, TU-A19-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY]
-  implementation_status: pending
-- id: doc_required
-  stage: 1
-  method: code+jev
-  clauses: [TU-A21-P1, TU-A21-P2, TU-A21-P3, TU-A22-P1]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [REAL_POLICY, PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-- id: doc_seal
-  stage: 1
-  method: jev
-  clauses: [TU-A22-P2]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [PROF_PPT]
-  implementation_status: pending
-- id: readability
-  stage: 1
-  method: jev
-  clauses: [TU-A22-P4, TU-A24-P1]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [TEAM_ASSUMPTION, PROF_PPT]
-  implementation_status: pending
-- id: resubmit_fit
-  stage: 1
-  method: jev
-  clauses: [TU-A25-P3, TU-A25-P4]
-  sources: [PROF_PPT, TEAM_ASSUMPTION]
-  clause_sources: [TEAM_ASSUMPTION, PROF_PPT]
-  implementation_status: pending
-- id: doc_integrity
-  stage: 0
-  method: code
-  clauses: [TU-A24-P1, TU-A24-P2]
-  sources: [TEAM_ASSUMPTION]
-  clause_sources: [PROF_PPT, TEAM_ASSUMPTION]
-  implementation_status: pending
-clause_index:
-  TU-A04-P1: {clause_label: 제4조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A04-P2: {clause_label: 제4조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A04-P3: {clause_label: 제4조 제3항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY, TEAM_ASSUMPTION]}
-  TU-A05-P2: {clause_label: 제5조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A05-P4: {clause_label: 제5조 제4항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A06-P1: {clause_label: 제6조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A06-P2: {clause_label: 제6조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A07-P1: {clause_label: 제7조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A08-P1: {clause_label: 제8조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A08-P2: {clause_label: 제8조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A09-P1: {clause_label: 제9조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
-  TU-A09-P3: {clause_label: 제9조 제3항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A10-P1: {clause_label: 제10조 제1항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A10-P2: {clause_label: 제10조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A11-P1: {clause_label: 제11조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A11-P2: {clause_label: 제11조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
-  TU-A12-P1: {clause_label: 제12조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A12-P2: {clause_label: 제12조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A13-P1: {clause_label: 제13조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A13-P2: {clause_label: 제13조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A13-P3: {clause_label: 제13조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A13-P4: {clause_label: 제13조 제4항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A14-P1: {clause_label: 제14조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY, PROF_PPT]}
-  TU-A14-P2: {clause_label: 제14조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A14-P3: {clause_label: 제14조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A15-P1: {clause_label: 제15조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A15-P2: {clause_label: 제15조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A16-P1: {clause_label: 제16조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A16-P2: {clause_label: 제16조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A16-P3: {clause_label: 제16조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A17-P1: {clause_label: 제17조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A17-P2: {clause_label: 제17조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A18-P1: {clause_label: 제18조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A18-P2: {clause_label: 제18조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A19-P2: {clause_label: 제19조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A20-P1: {clause_label: 제20조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A20-P2: {clause_label: 제20조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A21-P1: {clause_label: 제21조 제1항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A21-P2: {clause_label: 제21조 제2항, policy_version: TU-REG-v0.2, sources: [REAL_POLICY]}
-  TU-A21-P3: {clause_label: 제21조 제3항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
-  TU-A22-P1: {clause_label: 제22조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
-  TU-A22-P2: {clause_label: 제22조 제2항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-  TU-A22-P4: {clause_label: 제22조 제4항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A24-P1: {clause_label: 제24조 제1항, policy_version: TU-REG-v0.2, sources: [PROF_PPT, TEAM_ASSUMPTION]}
-  TU-A24-P2: {clause_label: 제24조 제2항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A25-P3: {clause_label: 제25조 제3항, policy_version: TU-REG-v0.2, sources: [TEAM_ASSUMPTION]}
-  TU-A25-P4: {clause_label: 제25조 제4항, policy_version: TU-REG-v0.2, sources: [PROF_PPT]}
-unresolved:
-- id: domestic_amount_cap
-  value: null
-  reason: No common domestic monetary cap verified. Do not apply the overseas cap to domestic schools.
-- id: effective_date
-  value: null
-  reason: No effective date approved; resolve by explicit version, not the filename or current date.
-- id: underclaim_payment
-  value: null
-  reason: Paying the requested amount when below eligible cost is TEAM_ASSUMPTION in TU-A14-P3.
-- id: scholarship_and_payment_inputs
-  value: null
-  reason: J6/J7 result contracts and prevention of double deductions require agreement.
-- id: history_scope
-  value: null
-  reason: Term, child, employer-couple scope, repeated applications and transfer cases require BE/HR review.
+  - id: employee_eligibility
+    표시명: 구성원 자격
+    관련_구분:
+      - 지급 대상
+      - 별도 승인
+      - 지원 중단
+    원문_대조: 원문확인
+    설명: 지급일 재직·임원/정사원 기준은 확인됨. 인사 코드·예외 승인 입력은 합의 필요.
+  - id: duplicate_couple
+    표시명: 사내부부 중복
+    관련_구분:
+      - 지급 대상
+    원문_대조: 원문확인
+    설명: 동일 자녀 중복 불가는 확인됨. 중복 이력 범위·기간은 합의 필요.
+  - id: claim_match
+    표시명: 신청 내용 일치
+    관련_구분: []
+    원문_대조: 원문근거없음
+    설명: 신청값과 증빙의 항목별 일치 규칙은 이번 원문에 명시되지 않음.
+  - id: beneficiary_match
+    표시명: 대상자 동일인
+    관련_구분:
+      - 지급 대상
+      - 정액 지원 공통
+    원문_대조: 부분확인
+    설명: 자녀 지원과 정액 지급의 My HR 기준은 확인됨. 실비의 동일인 대조 방법은 미명시.
+  - id: school_official
+    표시명: 정식 학교
+    관련_구분:
+      - 교육기관 범위
+      - 교육기관 제외
+    원문_대조: 원문확인
+    설명: 원문 교육기관 범위와 제외 조건을 함께 확인해야 함.
+  - id: term_regular
+    표시명: 정규 학기
+    관련_구분:
+      - 교육기관 제외
+      - 지원 항목과 실납입 기준
+    원문_대조: 부분확인
+    설명: 비정규입학 어학연수·특별과정·계절학기 제외는 확인됨. 기타 학기 판정 기준은 미명시.
+  - id: item_class
+    표시명: 항목 분류
+    관련_구분:
+      - 지원 항목과 실납입 기준
+    원문_대조: 원문확인
+    설명: 명시 항목과 포괄 제외 기준을 보존하며 기존 사전 항목을 사규로 추가하지 않음.
+  - id: scholarship_class
+    표시명: 장학금 분류
+    관련_구분:
+      - 지원 항목과 실납입 기준
+    원문_대조: 원문확인
+    설명: 회사 외 교육기관·단체 보조금 제외는 확인됨. 대출·근로장학금 세부 판단은 미명시.
+  - id: payment_status
+    표시명: 납입 완료
+    관련_구분:
+      - 지원 항목과 실납입 기준
+      - 실비 지급 절차
+    원문_대조: 부분확인
+    설명: 실납입과 납입 영수증 기준은 확인됨. 분할 납부·미납 상태별 처리는 미명시.
+  - id: amount_match
+    표시명: 금액
+    관련_구분:
+      - 지원 항목과 실납입 기준
+    원문_대조: 부분확인
+    설명: 실납입 기준은 확인됨. 신청액 불일치와 과소 신청 처리 방식은 미명시.
+  - id: term_count
+    표시명: 지원 학기 수
+    관련_구분:
+      - '실비 지원: 대학생'
+      - '실비 지원: 고등학생'
+    원문_대조: 원문확인
+    설명: 과정별 횟수는 확인됨. 편입·재입학·중복 신청 이력 집계는 미명시.
+  - id: overseas_limit
+    표시명: 해외 한도
+    관련_구분:
+      - 국외·국내 외국인학교 한도
+    원문_대조: 부분확인
+    설명: 기존 ID의 이름과 달리 원문은 국내 외국인학교 등도 포함함. RAG 조건 범위·버전 동기화 필요.
+  - id: entrance_once
+    표시명: 입학금 1회
+    관련_구분:
+      - 입학금 지원
+    원문_대조: 부분확인
+    설명: 1회 지원은 확인됨. 적용 학교급과 자녀별/학교급별 등 집계 단위는 미명시.
+  - id: payment_year
+    표시명: 납부 연도
+    관련_구분:
+      - 실비 지급 절차
+    원문_대조: 부분확인
+    설명: 공지 기간 내 제출만 확인됨. 당해 연도 납부 제한·전년도 품의 예외는 이번 원문에 없음.
+  - id: doc_required
+    표시명: 필수 서류
+    관련_구분:
+      - 실비 지급 절차
+    원문_대조: 부분확인
+    설명: 실비의 납입 영수증 제출은 확인됨. 세부 필수 필드·다른 서류의 대체 가능 여부는 미명시.
+  - id: doc_seal
+    표시명: 날인
+    관련_구분: []
+    원문_대조: 원문근거없음
+    설명: 날인 의무는 이번 원문에 없음. 프로젝트/PPT 기준과 혼합하지 않음.
+  - id: readability
+    표시명: 판독 품질
+    관련_구분: []
+    원문_대조: 원문근거없음
+    설명: OCR 품질 정책은 별도 기술·운영 기준으로 관리해야 함.
+  - id: resubmit_fit
+    표시명: 보완 서류 적합성
+    관련_구분: []
+    원문_대조: 원문근거없음
+    설명: 보완 기한·횟수·재검수 기준은 이번 원문에 없음.
+  - id: doc_integrity
+    표시명: 서류 이상
+    관련_구분: []
+    원문_대조: 원문근거없음
+    설명: 서류 이상 탐지와 안내 정책은 별도 기술·운영 기준으로 관리해야 함.
+확인_필요:
+  - 사규 전체 시행일·개정일과 신규 규정 버전을 RAG/BE/P3가 함께 확인해야 합니다. 기존 TU-REG-v0.2를 새 사규의 버전으로 재사용하지 않습니다.
+  - 국내 사립대학 평균금액의 실제 금액·기준 연도·산출 근거·학기/연 단위 및 고등학교 46만원 한도의 집계 주기를 확인해야 합니다.
+  - 해외·국내 외국인학교 외의 국내 일반 교육기관 공통 금액 상한은 이번 원문에서 확인되지 않습니다. 상한 없음이나 무한대로 확정하지 않습니다.
+  - 입학금 1회의 집계 단위, 편입·재입학·재신청·분할 납부·장기 과정의 지원 학기 집계를 확인해야 합니다.
+  - 정액 지원 나이의 계산 방식·기준일, 학교급과 나이가 다를 때 및 빠른 생일 체크의 실제 시스템 값을 확인해야 합니다.
+  - 지급일 재직 요건과 퇴직 후 다음 학기 중단, 별도 승인 예외가 겹치는 경우의 우선순위와 기간별 적용을 확인해야 합니다.
+  - 입영·질병 등 연속 휴학 90일의 판단 기준일·복학 처리와 반기/분기 지원에 대한 다음 학기 표현의 적용을 확인해야 합니다.
+  - 원문 4.4.5. 1)의 별도 승인 대상 표현과 실제 승인 권한·입력 증빙을 확인해야 합니다.
+  - 장학금·실납입액·차감액의 포함 관계, 사후 지급 장학금·환불·대출·근로장학금과 과소 신청 처리 기준을 확인해야 합니다.
+  - 조건 ID·근거 조항·정책 버전은 RAG와 동기화해야 합니다. 기존 RAG의 제n조를 원문의 4.4.n과 같은 조항으로 간주하지 않습니다.
+  - 원문에 없는 날인·당해연도 납부 제한·전년도 예외·보완 기한 등은 이번 사규 기준으로 활성화하지 않습니다. 필요하면 별도 출처와 합의로 관리합니다.
+  - BE가 제공할 인사·자녀·학교·학기·금액·지급 이력의 키/타입/조회 범위와 현업 정책표를 실행 정책으로 변환하는 계약이 필요합니다.
