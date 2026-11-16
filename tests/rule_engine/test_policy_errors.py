@@ -139,6 +139,7 @@ def test_core_is_independent_and_adapter_imports_only_the_be_error_module():
 import sys
 import app.rule_engine.errors
 import app.rule_engine.policy_loader
+import app.rule_engine.engine
 assert "app.error_codes" not in sys.modules
 import app.rule_engine.be_adapter
 assert "app.error_codes" in sys.modules
