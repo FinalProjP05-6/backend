@@ -11,7 +11,7 @@
 # HTML Agent 예시는 구성만 참고했습니다. 예시의 가상 금액·기한·자동 승인 기준은 적용하지 않습니다.
 # 작성용 초안입니다. 저장만으로 RAG·실행 규정이 바뀌지 않습니다. 실행 변환은 별도 작업입니다.
 
-schema_version: rule-policy-authoring-v5-draft
+schema_version: rule-policy-authoring-v6-draft
 name: 학자금 지원 제도
 program_code: TUITION
 policy_version: null
@@ -386,10 +386,12 @@ inputs:
     label: 입학금 지원 이력 횟수
     fact_key: null
     data_type: integer
+    unit: count
   - id: continuous_leave_days
     label: 연속 휴학 일수
     fact_key: null
     data_type: integer
+    unit: days
 
 open_questions:
   - 사규 전체 시행일·개정일과 신규 규정 버전을 RAG/BE/P3가 함께 확인해야 합니다. 기존 TU-REG-v0.2를 새 사규의 버전으로 재사용하지 않습니다.

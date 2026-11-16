@@ -1,6 +1,6 @@
 # Rule Engine(P3) 구현 준비 — backend#5
 
-> 아래는 2026-11-12 조사 당시 기록이다. 당시 참조 스냅샷은 `policies/references/tuition_rag_v0_2.yaml`로 보존했다. 현재 `policies/drafts/tuition_v1.yaml`은 2026-11-16 제공 원문 기반 현업 작성용 정책표다. 원문과 기존 참조의 차이·실행 제한은 [tuition-source-policy.md](tuition-source-policy.md)를 따른다.
+> 아래는 2026-11-12 조사 당시 기록이다. 당시 참조 스냅샷은 `policies/references/tuition_rag_v0_2.yaml`로 보존했다. 현재 `policies/drafts/tuition_v1.yaml`은 2026-11-16 제공 원문 기반 현업 작성용 정책표다. 원문 대조는 [tuition-source-policy.md](tuition-source-policy.md), 최신 검사·계산·승인 한도 계약은 [execution.md](execution.md)를 따른다.
 
 2026-11-12 기준. **입출력 및 연결 설계 초안**이며 공통 계약 승인이나 Rule Engine 구현 완료를 의미하지 않는다. 현재 추가한 실행 코드는 `app/rule_engine/schemas.py`의 구조 검증과 Decision 규칙 결과 투영뿐이다. `check()`, `calculate()`, 정책 로더·Resolver, 공통 검사 블록 및 승인 시 한도 재계산 함수는 다음 구현 단계다.
 

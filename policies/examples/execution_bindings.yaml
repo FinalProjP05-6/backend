@@ -1,0 +1,47 @@
+# 개발자 검토용 연결 예제입니다. 실제 운영 설정이 아닙니다.
+schema_version: rule-execution-bindings-v1-draft
+program_code: DEMO
+policy_version: SYNTHETIC-v1
+authoring_sha256: 6d39308d19637116b1f48b321db0066edc0f16b5e8af1df3276b2d5264861ced
+reviewed: true
+clauses:
+- chunk_id: DEMO-A01-P1
+  clause_label: 가상 조항
+  policy_version: SYNTHETIC-v1
+  sources:
+  - SYNTHETIC
+conditions:
+- id: employee_eligibility
+  stage: 0
+  method: code
+  clauses:
+  - DEMO-A01-P1
+  benefit_ids:
+  - fixed_demo
+  checks:
+  - kind: allowed_values
+    field: role
+    values_ref: conditions.employee_eligibility.support
+- id: amount_match
+  stage: 2
+  method: code
+  clauses:
+  - DEMO-A01-P1
+  benefit_ids:
+  - fixed_demo
+  checks:
+  - kind: required
+    fields:
+    - eligible
+    - candidate
+calculations:
+- benefit_id: fixed_demo
+  kind: fixed
+  amount_condition_id: amount_match
+  fixed_amount_ref: benefits.fixed_demo.amount_krw
+  deduction_mode: already_reflected
+  requested_mode: exact
+  limit_kind: none
+  exceed: violate
+  eligible_fact: engine.eligible
+  candidate_fact: engine.candidate

@@ -1,1 +1,8 @@
-"""Rule Engine P3. engine.check()를 제공하며 calculate()·워커 연결은 후속 구현한다."""
+"""DB·큐·AI 호출에 의존하지 않는 Rule Engine 공개 실행 함수."""
+
+from .engine import check
+from .calculator import calculate
+from .limits import revalidate_limit
+from .policy_compiler import compile_authoring_bytes
+
+__all__ = ["check", "calculate", "revalidate_limit", "compile_authoring_bytes"]

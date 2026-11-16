@@ -32,6 +32,7 @@ class InputBinding(AuthoringModel):
     label: Identifier
     fact_key: Identifier | None
     data_type: Literal["string", "integer", "boolean"]
+    unit: Literal["KRW", "count", "days", "years", "age", "count_per_year"] | None = None
 
 
 class InputSelector(AuthoringModel):
@@ -165,8 +166,8 @@ class AuthoringCondition(AuthoringModel):
 
 
 class AuthoringPolicy(AuthoringModel):
-    # v5는 구조화한 횟수·기간과 표시명에 독립적인 입력 참조를 검증한다.
-    schema_version: Literal["rule-policy-authoring-v5-draft"]
+    # v5의 고정 입력 참조를 유지하고 v6에서 정수 입력 단위를 필수로 검증한다.
+    schema_version: Literal["rule-policy-authoring-v5-draft", "rule-policy-authoring-v6-draft"]
     name: Identifier
     program_code: Identifier
     policy_version: Identifier | None
@@ -189,6 +190,13 @@ class AuthoringPolicy(AuthoringModel):
         _require_unique([row.id for row in self.provisions], "추가 기준의 식별자가 중복됩니다.")
         _require_unique([row.id for row in [*self.conditions, *self.pending_conditions]], "조건 ID가 중복됩니다.")
         _require_unique([row.id for row in self.inputs], "입력 식별자가 중복됩니다.")
+        if self.schema_version == "rule-policy-authoring-v6-draft":
+            if any(row.data_type == "integer" and row.unit is None for row in self.inputs):
+                raise ValueError("정수 입력에는 금액·횟수·일수 등 단위가 필요합니다.")
+        elif any(row.unit is not None for row in self.inputs):
+            raise ValueError("단위 선언이 있는 정책은 작성용 v6가 필요합니다.")
+        if any(row.data_type != "integer" and row.unit is not None for row in self.inputs):
+            raise ValueError("숫자가 아닌 입력에는 수치 단위를 지정하지 않습니다.")
         connected_keys = [row.fact_key for row in self.inputs if row.fact_key is not None]
         _require_unique(connected_keys, "하나의 fact 키를 여러 입력으로 중복 연결할 수 없습니다.")
         inputs = {row.id: row for row in self.inputs}

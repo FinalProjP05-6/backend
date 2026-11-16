@@ -1,0 +1,554 @@
+"""현업 기준과 검토된 개발자 입력 연결을 실행 정책으로 변환한다. I/O·추측·eval은 없다."""
+
+from hashlib import sha256
+import json
+from typing import Annotated, Literal
+
+from pydantic import Field, ValidationError
+
+from .errors import PolicyNotExecutableError, PolicyValidationError, PolicyParseError
+from .execution_schemas import CalculationPlan, DecisionRule
+from .policy_authoring import AuthoringModel, LocalId, validate_authoring_policy
+from .policy_loader import LoadedPolicy, load_policy_bytes, parse_policy_yaml
+from .policy_schemas import PolicyClause
+from .schemas import Identifier
+
+
+class CheckBinding(AuthoringModel):
+    kind: Literal[
+        "required", "equals", "allowed_values", "limit", "no_duplicate", "compare"
+    ]
+    fields: list[LocalId] | None = None
+    left: LocalId | None = None
+    right: LocalId | None = None
+    field: LocalId | None = None
+    flag_field: LocalId | None = None
+    values_ref: Identifier | None = None
+    maximum_ref: Identifier | None = None
+    threshold_ref: Identifier | None = None
+    operator: Literal["lt", "lte", "gt", "gte"] | None = None
+
+
+class ConditionBinding(AuthoringModel):
+    id: Identifier
+    stage: Annotated[int, Field(ge=0, le=2)]
+    method: Literal["code", "jev", "code+jev"]
+    clauses: list[Identifier] = Field(min_length=1)
+    benefit_ids: list[LocalId] = Field(min_length=1)
+    checks: list[CheckBinding] = Field(default_factory=list)
+    decision: DecisionRule | None = None
+
+
+class CalculationBinding(AuthoringModel):
+    benefit_id: LocalId
+    kind: Literal["reimbursement", "fixed"]
+    amount_condition_id: Identifier
+    classification_condition_id: Identifier | None = None
+    fixed_amount_ref: Identifier | None = None
+    support_ref: Identifier | None = None
+    exclude_ref: Identifier | None = None
+    deduction_mode: Literal["additional", "already_reflected"]
+    requested_mode: Literal["exact", "cap_to_eligible"]
+    limit_kind: Literal["none", "fixed"]
+    maximum_ref: Identifier | None = None
+    exceed: Literal["reduce", "violate"]
+    eligible_fact: Identifier
+    candidate_fact: Identifier
+
+
+class ApprovalBinding(AuthoringModel):
+    maximum_ref: Identifier
+    scope_ref: Identifier
+    period_ref: Identifier
+    exceed: Literal["reduce", "violate"]
+
+
+class ExecutionBindings(AuthoringModel):
+    schema_version: Literal["rule-execution-bindings-v1-draft"]
+    program_code: Identifier
+    policy_version: Identifier
+    authoring_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    reviewed: bool
+    clauses: list[PolicyClause] = Field(min_length=1)
+    conditions: list[ConditionBinding] = Field(min_length=1)
+    # 설명형 부칙도 실행 조건에 연결하여 조용히 생략하지 않는다.
+    provision_bindings: dict[str, list[Identifier]] = Field(default_factory=dict)
+    calculations: list[CalculationBinding] = Field(min_length=1)
+    approval_limit: ApprovalBinding | None = None
+
+
+def _reference(data, path):
+    """정책 데이터의 고정 ID 경로만 읽는다. Python 속성·표현식은 해석하지 않는다."""
+    parts = path.split(".")
+    if (
+        parts[0] not in {"benefits", "conditions", "provisions"}
+        or "notes" in parts
+        or "criteria" in parts
+    ):
+        raise PolicyValidationError("실행 기준 참조는 구조화한 정책 값이어야 합니다.")
+    current = data
+    for part in parts:
+        if isinstance(current, dict) and part in current:
+            current = current[part]
+        elif isinstance(current, list):
+            matches = [
+                row
+                for row in current
+                if isinstance(row, dict) and row.get("id") == part
+            ]
+            if len(matches) != 1:
+                raise PolicyValidationError("정책 기준의 고정 ID 참조를 확인하세요.")
+            current = matches[0]
+        else:
+            raise PolicyValidationError("정책 기준 경로가 존재하지 않습니다.")
+    if current is None:
+        raise PolicyNotExecutableError(
+            "미확정 기준은 실행 정책으로 변환할 수 없습니다."
+        )
+    return current
+
+
+def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
+    """원본 해시가 맞는 검토 완료 자료만 컴파일하며, 결과 원본의 해시를 별도로 고정한다."""
+    try:
+        data = parse_policy_yaml(content)
+    except PolicyParseError:
+        raise PolicyParseError("실행 변환할 작성용 YAML 형식을 확인하세요.") from None
+    author = validate_authoring_policy(data)
+    if author.schema_version != "rule-policy-authoring-v6-draft":
+        raise PolicyNotExecutableError("입력 단위를 선언한 작성용 v6가 필요합니다.")
+    try:
+        if isinstance(bindings_data, ExecutionBindings):
+            bindings_data = bindings_data.model_dump(warnings=False)
+        bindings = ExecutionBindings.model_validate(bindings_data)
+    except ValidationError:
+        raise PolicyValidationError(
+            "실행 연결의 필드·타입·참조를 확인하세요."
+        ) from None
+    if bindings.authoring_sha256 != sha256(content).hexdigest():
+        raise PolicyValidationError(
+            "검토한 현업 정책 원본과 실행 연결의 해시가 다릅니다."
+        )
+    if (
+        author.program_code != bindings.program_code
+        or author.policy_version != bindings.policy_version
+    ):
+        raise PolicyValidationError(
+            "현업 정책과 실행 연결의 지원 종류·규정 버전이 다릅니다."
+        )
+    if (
+        not bindings.reviewed
+        or author.review_status != "검토완료"
+        or author.open_questions
+        or author.pending_conditions
+    ):
+        raise PolicyNotExecutableError(
+            "현업·입력 연결 검토와 보류 조건 확인이 완료되지 않았습니다."
+        )
+    if any(row.status != "원문확인" for row in author.conditions):
+        raise PolicyNotExecutableError(
+            "부분 확인 조건을 실행 가능한 조건으로 처리할 수 없습니다."
+        )
+    source_ids = {row.id for row in author.conditions}
+    ids = [row.id for row in bindings.conditions]
+    if len(ids) != len(set(ids)) or set(ids) != source_ids:
+        raise PolicyValidationError(
+            "실행 조건은 현업 정책 조건 전체와 정확히 일치해야 합니다."
+        )
+    if set(bindings.provision_bindings) != {row.id for row in author.provisions}:
+        raise PolicyNotExecutableError(
+            "모든 추가 기준을 명시적 실행 조건에 연결해야 합니다."
+        )
+    if any(
+        not values or not set(values) <= source_ids
+        for values in bindings.provision_bindings.values()
+    ):
+        raise PolicyValidationError("추가 기준이 존재하는 실행 조건을 참조해야 합니다.")
+    inputs = {row.id: row for row in author.inputs}
+    if any(row.fact_key is None for row in author.inputs):
+        raise PolicyNotExecutableError("BE 입력 키 연결이 미확정입니다.")
+    selectors = [row.selector for row in author.benefits]
+    selectors += [
+        row.selector for benefit in author.benefits for row in benefit.term_limits
+    ]
+    selectors += [
+        row.selector for condition in author.conditions for row in condition.limits
+    ]
+    if any(selector is None or selector.equals is None for selector in selectors):
+        raise PolicyNotExecutableError("정책 대상 선택 기준이 미확정입니다.")
+    if any(
+        row.count_limit is not None and row.count_limit.scope is None
+        for row in author.conditions
+    ):
+        raise PolicyNotExecutableError("횟수 집계 범위가 미확정입니다.")
+    if any(
+        limit.status != "원문확인" for row in author.conditions for limit in row.limits
+    ):
+        raise PolicyNotExecutableError(
+            "미확정 한도는 실행 정책으로 변환할 수 없습니다."
+        )
+
+    used_refs = set()
+
+    def reference(path):
+        used_refs.add(path)
+        return _reference(data, path)
+
+    def fact(key):
+        if key not in inputs or inputs[key].fact_key is None:
+            raise PolicyValidationError(
+                "검사 블록이 선언·연결되지 않은 입력을 참조합니다."
+            )
+        return inputs[key].fact_key
+
+    def reference_guards(path):
+        current = data
+        matches = []
+        for part in path.split("."):
+            if isinstance(current, dict):
+                current = current.get(part)
+            elif isinstance(current, list):
+                current = next(
+                    (
+                        row
+                        for row in current
+                        if isinstance(row, dict) and row.get("id") == part
+                    ),
+                    None,
+                )
+            if isinstance(current, dict) and current.get("selector"):
+                selector = current["selector"]
+                matches.append(
+                    dict(field=fact(selector["input_id"]), equals=selector["equals"])
+                )
+        return matches
+
+    conditions = []
+    requirements = {
+        "required": {"fields"},
+        "equals": {"left", "right"},
+        "allowed_values": {"field", "values_ref"},
+        "limit": {"field", "maximum_ref"},
+        "no_duplicate": {"flag_field"},
+        "compare": {"field", "operator", "threshold_ref"},
+    }
+    for row in bindings.conditions:
+        checks = []
+        for block in row.checks:
+            raw = block.model_dump(exclude_none=True)
+            if set(raw) - {"kind"} != requirements[block.kind]:
+                raise PolicyValidationError(
+                    "검사 종류와 입력·기준 참조 필드가 일치하지 않습니다."
+                )
+            output = {"kind": block.kind}
+            for field in requirements[block.kind]:
+                value = raw[field]
+                if field == "fields":
+                    output[field] = [fact(key) for key in value]
+                elif field.endswith("_ref"):
+                    output[field.removesuffix("_ref")] = reference(value)
+                elif field == "operator":
+                    output[field] = value
+                else:
+                    output[field] = fact(value)
+            unit_by_field = {
+                "amount_krw": "KRW",
+                "years": "years",
+                "age_min": "age",
+                "age_max": "age",
+                "payments_per_year": "count_per_year",
+                "max_terms": "count",
+                "maximum": "count",
+                "minimum_days": "days",
+            }
+            for source_field in ("maximum_ref", "threshold_ref"):
+                if source_field in raw:
+                    expected_unit = unit_by_field.get(raw[source_field].split(".")[-1])
+                    binding = inputs.get(raw.get("field"))
+                    if (
+                        expected_unit is None
+                        or binding is None
+                        or binding.data_type != "integer"
+                        or binding.unit != expected_unit
+                    ):
+                        raise PolicyValidationError(
+                            "수치 검사 입력과 정책 기준의 단위가 다릅니다."
+                        )
+            if block.kind == "allowed_values":
+                expected = {"string": str, "integer": int, "boolean": bool}[
+                    inputs[raw["field"]].data_type
+                ]
+                if not isinstance(output["values"], list) or any(
+                    type(v) is not expected for v in output["values"]
+                ):
+                    raise PolicyValidationError(
+                        "허용값 목록과 입력 선언의 타입이 다릅니다."
+                    )
+            if block.kind == "equals":
+                left, right = inputs[raw["left"]], inputs[raw["right"]]
+                if left.data_type != right.data_type or left.unit != right.unit:
+                    raise PolicyValidationError(
+                        "일치 검사 입력의 타입·단위가 다릅니다."
+                    )
+            if (
+                block.kind == "no_duplicate"
+                and inputs[raw["flag_field"]].data_type != "boolean"
+            ):
+                raise PolicyValidationError("중복 검사는 불리언 입력이어야 합니다.")
+            guards = [
+                guard
+                for field, ref in raw.items()
+                if field.endswith("_ref")
+                for guard in reference_guards(ref)
+            ]
+            if guards:
+                unique = {
+                    (g["field"], type(g["equals"]), g["equals"]): g for g in guards
+                }
+                output["when"] = list(unique.values())
+            checks.append(output)
+        coverage = {}
+        for block in checks:
+            guards = block.get("when", [])
+            for index, guard in enumerate(guards):
+                parent = guards[:index]
+                key = (
+                    guard["field"],
+                    tuple(
+                        (g["field"], type(g["equals"]).__name__, g["equals"])
+                        for g in parent
+                    ),
+                )
+                group = coverage.setdefault(
+                    key,
+                    dict(
+                        field=guard["field"],
+                        values=[],
+                        when=parent,
+                        kind="allowed_values",
+                        on_miss="review",
+                    ),
+                )
+                if not any(
+                    type(v) is type(guard["equals"]) and v == guard["equals"]
+                    for v in group["values"]
+                ):
+                    group["values"].append(guard["equals"])
+        checks = list(coverage.values()) + checks
+        conditions.append(
+            dict(
+                id=row.id,
+                stage=row.stage,
+                method=row.method,
+                configuration_status="confirmed",
+                sources=list(
+                    dict.fromkeys(
+                        s
+                        for c in bindings.clauses
+                        if c.chunk_id in row.clauses
+                        for s in c.sources
+                    )
+                ),
+                clauses=row.clauses,
+                checks=checks,
+                benefit_ids=row.benefit_ids,
+                decision=row.decision.model_dump(mode="json") if row.decision else None,
+            )
+        )
+    classification_ids = {
+        row.classification_condition_id for row in bindings.calculations
+    }
+    if any(
+        row.method != "code"
+        and row.id not in classification_ids
+        and row.decision is None
+        for row in bindings.conditions
+    ):
+        raise PolicyNotExecutableError(
+            "AI·혼합 조건에는 명시적인 대상 범위와 판단값 해석이 필요합니다."
+        )
+    benefit_map = {row.id: row for row in author.benefits}
+    case_ids = [row.benefit_id for row in bindings.calculations]
+    if len(case_ids) != len(set(case_ids)) or set(case_ids) != set(benefit_map):
+        raise PolicyValidationError(
+            "모든 지급 표를 중복 없이 계산 구분에 연결해야 합니다."
+        )
+    cases = []
+    for binding in bindings.calculations:
+        raw = binding.model_dump(exclude_none=True)
+        benefit_id = raw.pop("benefit_id")
+        benefit = benefit_map[benefit_id]
+        if raw["kind"] != benefit.kind:
+            raise PolicyValidationError("현업 지급 표와 실행 계산 방식이 다릅니다.")
+        fixed_ref, maximum_ref = (
+            raw.pop("fixed_amount_ref", None),
+            raw.pop("maximum_ref", None),
+        )
+        support_ref, exclude_ref = (
+            raw.pop("support_ref", None),
+            raw.pop("exclude_ref", None),
+        )
+        if benefit.kind == "fixed" and fixed_ref != f"benefits.{benefit_id}.amount_krw":
+            raise PolicyValidationError(
+                "정액 지급액은 해당 지급 표의 금액을 참조해야 합니다."
+            )
+        if benefit.kind == "reimbursement" and (
+            support_ref != f"conditions.{binding.classification_condition_id}.support"
+            or exclude_ref
+            != f"conditions.{binding.classification_condition_id}.exclude"
+        ):
+            raise PolicyValidationError(
+                "실비 계산은 현업 지원·제외 분류 목록을 참조해야 합니다."
+            )
+        if maximum_ref is not None and not maximum_ref.endswith(".amount_krw"):
+            raise PolicyValidationError(
+                "금액 한도는 원 단위 금액 기준을 참조해야 합니다."
+            )
+        for ref, field in [
+            (fixed_ref, "fixed_amount_krw"),
+            (maximum_ref, "maximum_krw"),
+            (support_ref, "support_labels"),
+            (exclude_ref, "exclude_labels"),
+        ]:
+            if ref is not None:
+                raw[field] = reference(ref)
+        try:
+            plan = CalculationPlan.model_validate(raw)
+        except ValidationError:
+            raise PolicyValidationError(
+                "계산 계획의 기준 참조와 처리 방식이 일치하지 않습니다."
+            ) from None
+        for key in (plan.eligible_fact, plan.candidate_fact):
+            matching_inputs = [row for row in author.inputs if row.fact_key == key]
+            if (
+                len(matching_inputs) != 1
+                or matching_inputs[0].data_type != "integer"
+                or matching_inputs[0].unit != "KRW"
+            ):
+                raise PolicyValidationError(
+                    "엔진 산출 입력은 원 단위 정수로 선언해야 합니다."
+                )
+            if any(
+                key in [fact(alias) for alias in (block.fields or [])]
+                or key
+                in [
+                    fact(alias)
+                    for alias in (
+                        block.field,
+                        block.left,
+                        block.right,
+                        block.flag_field,
+                    )
+                    if alias is not None
+                ]
+                for condition in bindings.conditions
+                if condition.stage != 2
+                for block in condition.checks
+            ):
+                raise PolicyValidationError(
+                    "계산 산출값은 stage 2에서만 참조할 수 있습니다."
+                )
+        cases.append(
+            dict(
+                id=benefit_id,
+                selector_field=fact(benefit.selector.input_id),
+                selector_value=benefit.selector.equals,
+                plan=plan.model_dump(mode="json"),
+            )
+        )
+    approval = None
+    if bindings.approval_limit is not None:
+        limit = bindings.approval_limit
+        if not limit.maximum_ref.endswith(".amount_krw"):
+            raise PolicyValidationError(
+                "승인 한도는 원 단위 금액 기준을 참조해야 합니다."
+            )
+        approval = dict(
+            maximum_krw=reference(limit.maximum_ref),
+            scope=reference(limit.scope_ref),
+            period=reference(limit.period_ref),
+            exceed=limit.exceed,
+        )
+    # 숫자를 구조화만 하고 실행 연결에서 빠뜨리는 것을 막는다.
+    numeric_fields = {
+        "amount_krw",
+        "years",
+        "age_min",
+        "age_max",
+        "payments_per_year",
+        "max_terms",
+        "maximum",
+        "minimum_days",
+    }
+
+    def parameters(value, path=""):
+        paths = set()
+        if isinstance(value, dict):
+            for key, child in value.items():
+                child_path = f"{path}.{key}" if path else key
+                if key in numeric_fields and type(child) is int:
+                    paths.add(child_path)
+                else:
+                    paths.update(parameters(child, child_path))
+        elif isinstance(value, list):
+            for row in value:
+                if isinstance(row, dict) and "id" in row:
+                    paths.update(parameters(row, f"{path}.{row['id']}"))
+        return paths
+
+    required_refs = set().union(
+        *(
+            parameters(data[key], key)
+            for key in ("benefits", "conditions", "provisions")
+        )
+    )
+    if required_refs - used_refs:
+        raise PolicyNotExecutableError(
+            "구조화한 금액·기간·횟수 중 실행에 연결되지 않은 기준이 있습니다."
+        )
+    payload = dict(
+        schema_version="rule-policy-v2-draft",
+        program_code=author.program_code,
+        policy_version=author.policy_version,
+        approval_status="confirmed",
+        execution_enabled=True,
+        clauses=[c.model_dump(mode="json") for c in bindings.clauses],
+        conditions=conditions,
+        calculation_cases=cases,
+        approval_limit=approval,
+        authoring_sha256=bindings.authoring_sha256,
+    )
+    compiled = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    try:
+        validated = load_policy_bytes(compiled, allowed_condition_ids=source_ids)
+    except PolicyValidationError:
+        raise PolicyValidationError(
+            "변환한 실행 정책의 타입·조건·조항 참조를 확인하세요."
+        ) from None
+    canonical = json.dumps(
+        validated.definition.model_dump(mode="json"),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return load_policy_bytes(canonical, allowed_condition_ids=source_ids)
+
+
+def compiled_policy_bytes(loaded: LoadedPolicy) -> bytes:
+    """컴파일 결과와 같은 원본 바이트를 반환하며 참조 해시가 다른 직렬화는 거부한다."""
+    content = json.dumps(
+        loaded.definition.model_dump(mode="json"),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if (
+        loaded.definition.authoring_sha256 is None
+        or sha256(content).hexdigest() != loaded.source_sha256
+    ):
+        raise PolicyValidationError(
+            "컴파일 결과와 직렬화할 실행 정책의 원본 해시가 다릅니다."
+        )
+    return content

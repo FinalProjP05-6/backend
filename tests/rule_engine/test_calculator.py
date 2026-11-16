@@ -1,0 +1,260 @@
+"""실제 검사·계산을 실행하여 금액과 필수 조건 보존을 확인한다."""
+
+from copy import deepcopy
+import traceback
+import pytest
+from pydantic import ValidationError
+
+from app.rule_engine.calculator import CalculationInputError, calculate
+from app.rule_engine.engine import check
+from app.rule_engine.execution_schemas import CalculationRequestV2
+from app.rule_engine.errors import PolicyNotExecutableError, PolicyValidationError
+from tests.rule_engine.execution_fixtures import calculation, load, runtime_data, value
+
+
+def test_check_decisions_calculation_complete_flow_has_policy_and_every_required_condition():
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    result = calculate(request, resolver=resolver)
+    assert (
+        result.status == "calculated" and result.amount == result.eligible_amount == 120
+    )
+    assert result.policy == loaded.ref and result.pending_condition_ids == []
+    assert result.required_condition_ids == [c.id for c in loaded.definition.conditions]
+    assert all(row.status == "pass" and row.clauses for row in result.condition_results)
+    assert result.route == "hr_review"
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "not_present",
+        "unreadable",
+        "unavailable",
+        "not_in_template",
+        "needs_review",
+        "conflict",
+    ],
+)
+@pytest.mark.parametrize(
+    "field", ["requested_amount", "paid_amount", "deductible_amount"]
+)
+def test_unknown_money_is_never_replaced_by_zero(state, field):
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    getattr(request, field).state = state
+    getattr(request, field).value = None
+    result = calculate(request, resolver=resolver)
+    assert result.status == "undetermined" and result.amount is None
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "unknown_items",
+        "failed_class",
+        "missing_decision",
+        "failed_decision",
+        "wrong_class_label",
+        "gross",
+        "paid_mismatch",
+        "too_large_deduction",
+    ],
+)
+def test_incomplete_or_inconsistent_inputs_remain_unconfirmed(mutation):
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    if mutation == "unknown_items":
+        request.items_complete = "unknown"
+    elif mutation == "failed_class":
+        c = request.items[0].classification
+        c.execution_status = "failed"
+        c.condition_status = "error"
+        c.treatment = None
+        c.label = None
+    elif mutation == "missing_decision":
+        request.decisions = []
+    elif mutation == "failed_decision":
+        d = request.decisions[0]
+        d.execution_status = "failed"
+        d.condition_status = "error"
+        d.value = None
+    elif mutation == "wrong_class_label":
+        request.items[0].classification.label = "dorm"
+    elif mutation == "gross":
+        request.items[0].amount_basis = "gross_education_amount"
+    elif mutation == "paid_mismatch":
+        request.paid_amount.value = 139
+    else:
+        request.deductible_amount.value = 121
+    result = calculate(request, resolver=resolver)
+    assert result.status == "undetermined" and result.amount is None
+    if mutation in {"missing_decision", "failed_decision"}:
+        assert "school_official" in result.pending_condition_ids
+    if mutation in {"failed_class", "wrong_class_label", "unknown_items"}:
+        assert "item_class" in result.pending_condition_ids
+
+
+@pytest.mark.parametrize(
+    "mode,requested,expected",
+    [("additional", 110, 110), ("already_reflected", 120, 120)],
+)
+def test_explicit_deduction_semantics_prevent_double_subtraction(
+    mode, requested, expected
+):
+    data = runtime_data()
+    data["calculation"]["deduction_mode"] = mode
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    request.deductible_amount.value = 10
+    request.requested_amount.value = requested
+    assert calculate(request, resolver=resolver).amount == expected
+
+
+@pytest.mark.parametrize(
+    "exceed,requested,status,amount",
+    [("reduce", 100, "calculated", 100), ("violate", 120, "policy_violation", None)],
+)
+def test_limit_behavior_comes_from_policy(exceed, requested, status, amount):
+    data = runtime_data()
+    data["calculation"].update(limit_kind="fixed", maximum_krw=100, exceed=exceed)
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    request.requested_amount.value = requested
+    result = calculate(request, resolver=resolver)
+    assert (result.status, result.amount) == (status, amount)
+    assert result.eligible_amount == 120
+
+
+def test_known_zero_empty_complete_items_and_excluded_rows_are_distinct_from_unknown():
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    request.items = []
+    request.paid_amount.value = 0
+    request.requested_amount.value = 0
+    assert calculate(request, resolver=resolver).amount == 0
+    request.items_complete = "unknown"
+    assert calculate(request, resolver=resolver).amount is None
+
+
+@pytest.mark.parametrize("source", ["code", "ai", "mixed_code", "stage2"])
+def test_known_violation_cannot_be_overridden_by_successful_classification(source):
+    data = runtime_data()
+    if source == "stage2":
+        data["conditions"][-1]["checks"] = [
+            dict(kind="limit", field="engine.eligible", maximum=100)
+        ]
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    if source == "code":
+        request.initial_check.facts["role"].value = "other"
+    elif source == "ai":
+        request.decisions[0].value = "other"
+    elif source == "mixed_code":
+        request.initial_check.facts["registered"].value = False
+        request.decisions = []
+    request.checks = check(request.initial_check, resolver=resolver)
+    assert calculate(request, resolver=resolver).status == "policy_violation"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "tampered_check",
+        "derived_override",
+        "different_facts",
+        "extra_decision",
+        "mutated_money",
+    ],
+)
+def test_call_boundary_revalidates_input_and_reproduces_check(mutation):
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    if mutation == "tampered_check":
+        request.checks.results[0].status = "fail"
+    elif mutation == "derived_override":
+        request.facts["engine.eligible"] = value(999)
+    elif mutation == "different_facts":
+        request.facts["role"] = value("other")
+    elif mutation == "extra_decision":
+        request.decisions[0].condition_id = "unknown"
+    else:
+        request.requested_amount.value = "private-value"
+    with pytest.raises(CalculationInputError) as error:
+        calculate(request, resolver=resolver)
+    assert "private-value" not in "".join(traceback.format_exception(error.value))
+
+
+def test_request_and_selected_policy_bytes_must_match():
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    wrong = deepcopy(request.model_dump())
+    wrong["policy"]["policy_sha256"] = "b" * 64
+    wrong["initial_check"]["policy"] = wrong["policy"]
+    wrong["checks"]["policy"] = wrong["policy"]
+    for decision in wrong["decisions"]:
+        decision["policy"] = wrong["policy"]
+    with pytest.raises(PolicyValidationError):
+        calculate(CalculationRequestV2.model_validate(wrong), resolver=resolver)
+
+
+def test_calculation_requires_explicit_plan():
+    data = runtime_data()
+    data.pop("calculation")
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    with pytest.raises(PolicyNotExecutableError):
+        calculate(request, resolver=resolver)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "item_doc",
+        "decision_doc",
+        "decision_submission",
+        "duplicate_decision",
+        "duplicate_request_id",
+    ],
+)
+def test_handoff_rejects_cross_target_and_reused_decision_proofs(mutation):
+    loaded, resolver = load()
+    data = calculation(loaded, resolver).model_dump()
+    if mutation == "item_doc":
+        data["items"][0]["document_id"] = "other"
+    elif mutation == "decision_doc":
+        data["decisions"][0]["document_id"] = "other"
+    elif mutation == "decision_submission":
+        data["decisions"][0]["submission_id"] = "other"
+    elif mutation == "duplicate_decision":
+        data["decisions"] *= 2
+    else:
+        data["decisions"][0]["request_id"] = data["items"][0]["classification"][
+            "request_id"
+        ]
+    with pytest.raises(ValidationError):
+        CalculationRequestV2.model_validate(data)
+
+
+def test_request_can_only_be_capped_to_eligible_when_policy_explicitly_allows_it():
+    data = runtime_data()
+    data["calculation"]["requested_mode"] = "cap_to_eligible"
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    request.requested_amount.value = 200
+    assert calculate(request, resolver=resolver).amount == 120
+
+
+def test_item_and_amount_evidence_is_preserved_in_final_condition_results():
+    from app.rule_engine.schemas import EvidenceRef
+
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    ref = EvidenceRef(document_id="d", extraction_run_id="r", evidence_id="line-1")
+    request.items[0].amount.evidence_refs = [ref]
+    request.items[0].classification.evidence_refs = [ref]
+    result = calculate(request, resolver=resolver)
+    for id in ["item_class", "amount_match"]:
+        assert next(
+            row for row in result.condition_results if row.condition_id == id
+        ).evidence_refs == [ref]

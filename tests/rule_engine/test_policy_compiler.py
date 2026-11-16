@@ -1,0 +1,338 @@
+"""가상 작성표에서 실제 실행 정책을 생성하고 YAML 변경을 검사·계산에 반영한다."""
+
+from hashlib import sha256
+from pathlib import Path
+import pytest
+import yaml
+
+from app.rule_engine.calculator import calculate
+from app.rule_engine.engine import check
+from app.rule_engine.errors import PolicyNotExecutableError, PolicyValidationError
+from app.rule_engine.execution_schemas import CalculationRequestV2
+from app.rule_engine.policy_compiler import compile_authoring_bytes
+from app.rule_engine.policy_loader import PolicyResolver
+from app.rule_engine.schemas import CheckRequest
+from tests.rule_engine.execution_fixtures import authoring_and_bindings, value
+
+
+def encode(author, bindings):
+    content = yaml.safe_dump(author, allow_unicode=True, sort_keys=False).encode()
+    bindings["authoring_sha256"] = sha256(content).hexdigest()
+    return content
+
+
+def execute(loaded, amount=200, kind="fixed", facts=None):
+    resolver = PolicyResolver([loaded])
+    initial = CheckRequest(
+        request_id="check",
+        submission_id="submission",
+        policy=loaded.ref,
+        documents=[],
+        facts={"role": value("employee"), "kind": value(kind), **(facts or {})},
+    )
+    request = CalculationRequestV2(
+        request_id="calculate",
+        submission_id="submission",
+        policy=loaded.ref,
+        initial_check=initial,
+        checks=check(initial, resolver=resolver),
+        items=[],
+        items_complete="unknown",
+        facts={},
+        requested_amount=value(amount),
+        paid_amount=dict(
+            state="unavailable", value=None, reason="정액 미사용", method="synthetic"
+        ),
+        deductible_amount=dict(
+            state="unavailable", value=None, reason="정액 미사용", method="synthetic"
+        ),
+    )
+    return calculate(request, resolver=resolver)
+
+
+def test_compilation_is_pure_and_compiled_policy_executes_fixed_amount_without_paid_placeholders(
+    monkeypatch,
+):
+    author, content, bindings = authoring_and_bindings()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("컴파일 중 파일 I/O가 발생했습니다.")
+
+    monkeypatch.setattr(Path, "open", forbidden)
+    loaded = compile_authoring_bytes(content, bindings)
+    assert loaded.definition.authoring_sha256 == sha256(content).hexdigest()
+    assert loaded.ref.policy_sha256 != loaded.definition.authoring_sha256
+    result = execute(loaded)
+    assert result.amount == 200 and result.status == "calculated"
+    assert result.required_condition_ids == ["employee_eligibility", "amount_match"]
+
+
+def test_yaml_amount_change_changes_result_after_explicit_binding_review_and_old_hash_cannot_execute():
+    author, content, bindings = authoring_and_bindings()
+    original = compile_authoring_bytes(content, bindings)
+    author["benefits"][0]["amount_krw"] = 300
+    changed = yaml.safe_dump(author, allow_unicode=True, sort_keys=False).encode()
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(changed, bindings)
+    bindings["authoring_sha256"] = sha256(changed).hexdigest()
+    new = compile_authoring_bytes(changed, bindings)
+    assert original.ref != new.ref
+    assert execute(original).amount == 200
+    assert execute(new).status == "policy_violation"
+    assert execute(new, 300).amount == 300
+
+
+def test_unknown_or_unavailable_selector_does_not_guess_a_benefit():
+    author, content, bindings = authoring_and_bindings()
+    loaded = compile_authoring_bytes(content, bindings)
+    result = execute(loaded, kind="unknown")
+    assert result.status == "undetermined" and result.amount is None
+    assert result.pending_condition_ids == result.required_condition_ids
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "unreviewed",
+        "questions",
+        "pending",
+        "partial",
+        "input",
+        "selector",
+        "missing_condition",
+        "unknown_fact",
+        "unknown_reference",
+        "wrong_version",
+        "wrong_program",
+        "unused_parameter",
+        "extra_check_field",
+        "free_text_reference",
+    ],
+)
+def test_compiler_blocks_incomplete_coverage_and_unsafe_bindings(mutation):
+    author, content, bindings = authoring_and_bindings()
+    if mutation == "unreviewed":
+        bindings["reviewed"] = False
+    elif mutation == "questions":
+        author["open_questions"] = ["미확정"]
+    elif mutation == "pending":
+        author["pending_conditions"] = [
+            dict(id="doc_seal", label="날인", note="근거 없음")
+        ]
+    elif mutation == "partial":
+        author["conditions"][0]["status"] = "부분확인"
+    elif mutation == "input":
+        author["inputs"][0]["fact_key"] = None
+    elif mutation == "selector":
+        author["benefits"][0]["selector"]["equals"] = None
+    elif mutation == "missing_condition":
+        bindings["conditions"].pop()
+    elif mutation == "unknown_fact":
+        bindings["conditions"][0]["checks"][0]["field"] = "unknown"
+    elif mutation == "unknown_reference":
+        bindings["calculations"][0]["fixed_amount_ref"] = "benefits.unknown.amount_krw"
+    elif mutation == "wrong_version":
+        bindings["policy_version"] = "OTHER"
+    elif mutation == "wrong_program":
+        bindings["program_code"] = "OTHER"
+    elif mutation == "unused_parameter":
+        author["benefits"][0]["years"] = 2
+    elif mutation == "extra_check_field":
+        bindings["conditions"][0]["checks"][0]["left"] = "role"
+    else:
+        bindings["conditions"][0]["checks"][0]["values_ref"] = (
+            "conditions.employee_eligibility.criteria"
+        )
+    content = encode(author, bindings)
+    with pytest.raises((PolicyNotExecutableError, PolicyValidationError)):
+        compile_authoring_bytes(content, bindings)
+
+
+def test_extra_provisions_cannot_be_silently_omitted():
+    author, content, bindings = authoring_and_bindings()
+    author["provisions"] = [
+        dict(
+            id="special",
+            label="별도 기준",
+            clause="가상",
+            criteria=["수동 검토가 필요한 조건"],
+        )
+    ]
+    content = encode(author, bindings)
+    with pytest.raises(PolicyNotExecutableError):
+        compile_authoring_bytes(content, bindings)
+
+
+def test_real_tuition_policy_remains_disabled_and_its_unknown_version_is_not_filled_in():
+    _, _, bindings = authoring_and_bindings()
+    path = Path(__file__).resolve().parents[2] / "policies/drafts/tuition_v1.yaml"
+    content = path.read_bytes()
+    bindings["authoring_sha256"] = sha256(content).hexdigest()
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(content, bindings)
+
+
+def test_compiled_cli_output_round_trips_with_exact_runtime_hash(tmp_path, capsys):
+    import json
+    from app.rule_engine.policy_loader import load_policy_bytes
+    from app.rule_engine.policy_review import main
+
+    _, content, bindings = authoring_and_bindings()
+    author = tmp_path / "author.yaml"
+    author.write_bytes(content)
+    manifest = tmp_path / "bindings.yaml"
+    manifest.write_text(yaml.safe_dump(bindings))
+    output = tmp_path / "runtime.json"
+    assert (
+        main(
+            [
+                str(author),
+                "--bindings",
+                str(manifest),
+                "--runtime-output",
+                str(output),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    loaded = load_policy_bytes(output.read_bytes())
+    assert report["runtime_policy_ref"] == loaded.ref.model_dump()
+    assert report["execution_ready"] is True
+    assert execute(loaded).amount == 200
+    original = author.read_bytes()
+    assert (
+        main(
+            [str(author), "--bindings", str(manifest), "--runtime-output", str(author)]
+        )
+        == 1
+    )
+    assert author.read_bytes() == original
+
+
+def test_cli_does_not_write_blocked_runtime_file(tmp_path, capsys):
+    from app.rule_engine.policy_review import main
+
+    _, content, bindings = authoring_and_bindings()
+    bindings["reviewed"] = False
+    author = tmp_path / "author.yaml"
+    author.write_bytes(content)
+    manifest = tmp_path / "bindings.yaml"
+    manifest.write_text(yaml.safe_dump(bindings))
+    output = tmp_path / "runtime.json"
+    assert (
+        main(
+            [str(author), "--bindings", str(manifest), "--runtime-output", str(output)]
+        )
+        == 2
+    )
+    assert not output.exists()
+    assert "변환 보류" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "course,count,status",
+    [
+        ("short", 4, "calculated"),
+        ("short", 5, "policy_violation"),
+        ("long", 6, "calculated"),
+        ("long", 7, "policy_violation"),
+        ("unknown", 4, "undetermined"),
+    ],
+)
+def test_nested_course_limits_are_guarded_by_their_source_selectors(
+    course, count, status
+):
+    author, _, bindings = authoring_and_bindings()
+    author["inputs"] += [
+        dict(id="course", label="과정", fact_key="course", data_type="string"),
+        dict(
+            id="terms",
+            label="이번 신청 포함 학기 수",
+            fact_key="terms",
+            data_type="integer",
+            unit="count",
+        ),
+    ]
+    author["benefits"][0]["term_limits"] = [
+        dict(
+            id="short",
+            label="가상 단기 과정",
+            max_terms=4,
+            selector=dict(input_id="course", equals="short"),
+        ),
+        dict(
+            id="long",
+            label="가상 장기 과정",
+            max_terms=6,
+            selector=dict(input_id="course", equals="long"),
+        ),
+    ]
+    bindings["conditions"][0]["checks"] += [
+        dict(
+            kind="limit",
+            field="terms",
+            maximum_ref=f"benefits.fixed_demo.term_limits.{id}.max_terms",
+        )
+        for id in ["short", "long"]
+    ]
+    loaded = compile_authoring_bytes(encode(author, bindings), bindings)
+    result = execute(loaded, facts={"course": value(course), "terms": value(count)})
+    assert result.status == status
+
+
+def test_uninterpreted_ai_condition_is_not_marked_execution_ready():
+    author, _, bindings = authoring_and_bindings()
+    author["conditions"][0]["support"] = []
+    bindings["conditions"][0].update(method="jev", checks=[])
+    with pytest.raises(PolicyNotExecutableError):
+        compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+def test_compile_failure_does_not_expose_yaml_parser_input_in_traceback():
+    import traceback
+
+    _, _, bindings = authoring_and_bindings()
+    from app.rule_engine.errors import PolicyParseError
+
+    invalid_content = b"private-source-value: [broken"
+    with pytest.raises(PolicyParseError) as error:
+        compile_authoring_bytes(invalid_content, bindings)
+    assert "private-source-value" not in "".join(
+        traceback.format_exception(error.value)
+    )
+
+
+def test_wrong_units_cannot_turn_a_duration_into_a_money_or_count_limit():
+    author, _, bindings = authoring_and_bindings()
+    author["benefits"][0]["years"] = 2
+    author["inputs"].append(
+        dict(
+            id="duration",
+            label="기간",
+            fact_key="duration",
+            data_type="integer",
+            unit="days",
+        )
+    )
+    bindings["conditions"][0]["checks"].append(
+        dict(kind="limit", field="duration", maximum_ref="benefits.fixed_demo.years")
+    )
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+def test_legacy_v5_can_be_reviewed_but_not_compiled_without_unit_migration():
+    from app.rule_engine.policy_authoring import validate_authoring_policy
+
+    author, _, bindings = authoring_and_bindings()
+    author["schema_version"] = "rule-policy-authoring-v5-draft"
+    for row in author["inputs"]:
+        row.pop("unit", None)
+    assert (
+        validate_authoring_policy(author).schema_version
+        == "rule-policy-authoring-v5-draft"
+    )
+    with pytest.raises(PolicyNotExecutableError):
+        compile_authoring_bytes(encode(author, bindings), bindings)
