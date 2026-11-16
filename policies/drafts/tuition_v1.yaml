@@ -1,15 +1,14 @@
-# 현업 담당자용 학자금 정책표 — 사규.html의 4.4.를 기준으로 작성했습니다.
-# 키와 조건 ID는 영문으로 고정하고, 항목 이름·값·설명·주석은 한국어로 제공합니다.
-# sections(기준 구분) → settings(설정 항목) → value(값)에서 수정할 기준을 찾으세요.
-# name: 항목명 / kind: 값 종류 / unit: 단위 / source: 근거 / description: 설명
-# confirmation: 원문확인 또는 현업확인필요 / open_questions: 남은 확인 사항
-# 금액은 원 단위 정수입니다. 20만원은 200000으로 쓰며 쉼표·원 기호를 붙이지 않습니다.
-# true = 예/허용, false = 아니오/불가입니다. null = 확인 전/모름이며 0과 다릅니다.
-# 사규 값 변경에는 근거·검증·현업 검토와 RAG/BE/P3 버전 합의가 필요합니다.
-# conditions의 id는 팀 공통 식별자입니다. 변경은 개발자와 협의하세요.
-# 작성·검토용 형식입니다. 실행 정책으로의 변환은 미구현이며 execution_enabled는 false로 유지합니다.
+# 학자금 정책 초안 — 영문 키는 고정하고, 설명·선택지·기준값은 한국어로 읽습니다.
+# benefits: 지급액·기간 표 / conditions: 조건별 근거·기준·선택지 / provisions: 경과조치·예외
+# label: 표시명, clause(s): 사규 근거, criteria: 담당자가 읽는 기준(실행 코드가 아닙니다).
+# options: 분류 선택지, support: 지원 항목, exclude: 제외 항목. 기타·판단 불가는 담당자 확인입니다.
+# 금액 amount_krw는 원 단위 정수(200000 = 20만원), years는 년, age_min/max는 원문 표시 나이입니다.
+# null은 미확정이며 0원과 다릅니다. 미확정 값은 open_questions와 함께 검토하세요.
+# pending_conditions는 이번 사규에 근거가 없어 활성화하지 않은 기존 공통 조건 ID입니다.
+# HTML Agent 예시는 구성만 참고했습니다. 예시의 가상 금액·기한·자동 승인 기준은 적용하지 않습니다.
+# 작성용 초안입니다. 저장만으로 RAG·실행 규정이 바뀌지 않습니다. 실행 변환은 별도 작업입니다.
 
-schema_version: rule-policy-authoring-v2-draft
+schema_version: rule-policy-authoring-v3-draft
 name: 학자금 지원 제도
 program_code: TUITION
 policy_version: null
@@ -27,593 +26,274 @@ previous_reference:
   commit: 658dcdba09eaf89e0b3b606a8e7efb81a2ec2c0c
   version: TU-REG-v0.2
   notice: 조사 당시의 혼합 출처 스냅샷입니다. 이번 현업 사규의 규정 버전이나 근거로 자동 승계하지 않습니다.
-sections:
-  - name: 지급 대상
-    source: 4.4.1. 2) 대상
-    settings:
-      - name: 재직 확인 시점
-        kind: 문구
-        value: 지급일
-        unit: null
-        confirmation: 원문확인
-        description: 신청일이 아닌 지급일 현재 재직 여부를 확인합니다.
-      - name: 지원 대상 직군
-        kind: 목록
-        value:
-          - 임원
-          - 정사원
-        unit: null
-        confirmation: 원문확인
-        description: 실제 인사 시스템의 직군 코드와 연결하는 방법은 BE와 확인합니다.
-      - name: 지원 대상 관계
-        kind: 문구
-        value: 자녀
-        unit: null
-        confirmation: 원문확인
-        description: 자녀 관계의 데이터 확보·대조 방법을 사규 문구만으로 확정하지 않습니다.
-      - name: 사내부부 동일 자녀 중복 지원 허용
-        kind: 여부
-        value: false
-        unit: null
-        confirmation: 원문확인
-        description: 동일 자녀에 대한 사내부부 중복 지원은 불가합니다. 조회 범위·기간은 별도 확인합니다.
-  - name: 교육기관 범위
-    source: 4.4.2. 1) 대상 교육기관
-    settings:
-      - name: 국내 지원 교육기관
-        kind: 목록
-        value:
-          - 초·중등교육법에 의거하여 교육부가 인정한 고등학교
-          - 고등교육법에 의거하여 교육부가 인정한 대학교(전문대학 포함)
-          - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
-          - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
-        unit: null
-        confirmation: 원문확인
-        description: 원문이 열거한 범위입니다. 학교명만으로 인정 여부를 추측하지 않습니다.
-      - name: 국외 교육기관 인정 요건
-        kind: 문구
-        value: 소재 지역 관할 재외공관의 장이 국내 초·중등교육법 및 고등교육법에 의한 학교와 동일한 것으로 확인한 학교
-        unit: null
-        confirmation: 원문확인
-        description: 국외 교육기관에는 원문의 별도 인정 요건을 적용합니다.
-  - name: 교육기관 제외
-    source: 4.4.2. 2) 제외 대상
-    settings:
-      - name: 제외 대상
-        kind: 목록
-        value:
-          - 교육법에 의하여 설치되지 않은 학교의 재학생 및 신입생
-          - 전액 관비가 지급되는 학교의 재학생 및 신입생
-          - 재외공관장 확인이 있어도 정규입학이 아닌 어학연수·특별과정 등에 재학하는 경우
-          - 국내 학교 졸업 이후 동급 이하 국외 교육기관에 재진학하는 경우
-          - 기타 사유로 지급할 필요가 없다고 판단된 경우
-        unit: null
-        confirmation: 원문확인
-        description: 기타 사유의 판단은 담당자 확인 대상이며 임의의 자동 제외 목록을 만들지 않습니다.
-  - name: 지원 항목과 실납입 기준
-    source: 4.4.2. 3) 지원 대상 학비
-    settings:
-      - name: 지원 학비 항목
-        kind: 목록
-        value:
-          - 입학금
-          - 수업료
-          - 학교운영지원비
-          - 학생회비
-        unit: null
-        confirmation: 원문확인
-        description: 원문에 명시된 항목입니다. OCR 별칭과 표준 항목 코드 매핑은 별도 계약입니다.
-      - name: 명시된 제외 비용
-        kind: 목록
-        value:
-          - 교과서대
-          - 앨범대
-          - 개인저축
-          - 수학여행비
-          - 과외활동비
-          - 건강공제비
-          - 기숙사비
-          - 급식비
-          - 특별과정(계절학기)
-        unit: null
-        confirmation: 원문확인
-        description: 이 목록 외 비용은 다음 포괄 제외 기준과 근거를 함께 확인합니다.
-      - name: 그 밖의 제외 기준
-        kind: 문구
-        value: 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등
-        unit: null
-        confirmation: 원문확인
-        description: 기준이 애매한 항목은 목록에 없다는 이유만으로 자동 인정하지 않습니다.
-      - name: 실비 지원 금액 기준
-        kind: 문구
-        value: 교육기관에 실제로 납입한 실납입 학비
-        unit: null
-        confirmation: 원문확인
-        description: 총교육비·공제용 금액을 실납입액으로 임의 치환하지 않습니다. 별도 정액 지원에는 금액 산식을 그대로 적용하지 않습니다.
-      - name: 제외할 장학금 범위
-        kind: 문구
-        value: 회사 이외의 교육기관 또는 단체가 지급하는 학비 보조금
-        unit: null
-        confirmation: 원문확인
-        description: 이미 실납입액에 반영된 장학금을 중복 차감하지 않도록 입력 의미를 확인해야 합니다.
-  - name: 자녀 수와 경과조치
-    source: 4.4.3. 1) 지급 인원
-    settings:
-      - name: 지원 자녀 수 제한 존재
-        kind: 여부
-        value: false
-        unit: null
-        confirmation: 원문확인
-        description: 원문에 자녀 인원 수 제한이 없다고 명시되어 있습니다. 0명 한도로 표현하지 않습니다.
-      - name: 자녀 수 기준 적용 시작
-        kind: 문구
-        value: 2015-08
-        unit: null
-        confirmation: 원문확인
-        description: 자녀 수 제한 폐지 기준의 적용 시점이며 사규 전체 시행일이 아닙니다.
-      - name: 기존 2자녀 외 신규 자녀 적용 시점
-        kind: 목록
-        value:
-          - '대학교: 2015년 2학기'
-          - '고등학교: 2015년 3분기'
-          - '중학생: 2015년 하반기 정액 지원'
-        unit: null
-        confirmation: 원문확인
-        description: 적용 시점 이전 학비는 제외합니다. 유치원·초등학생의 별도 경과 시점은 이 문장에 없습니다.
-  - name: 정액 지원 공통
-    source: 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
-    settings:
-      - name: 지급 주기
-        kind: 문구
-        value: 반기별
-        unit: null
-        confirmation: 원문확인
-        description: 연간 합계가 아닌 반기 지급액을 아래 대상별로 관리합니다.
-      - name: 대상 확인 자료
-        kind: 문구
-        value: My HR 인사기록 가족사항과 생일
-        unit: null
-        confirmation: 원문확인
-        description: 나이를 계산하는 기준일·나이 체계는 원문만으로 확정하지 않습니다.
-      - name: 빠른 생일 입학 대상자 지원 체크 필요
-        kind: 여부
-        value: true
-        unit: null
-        confirmation: 원문확인
-        description: 빠른 생일 입학 대상자에 한해 My HR 가족사항의 빠른 생일 지원여부 체크가 필요합니다.
-      - name: 지급 절차
-        kind: 문구
-        value: 주관부서가 반기별 지급 리스트를 취합하여 전사공지 지급시점에 정액 일괄지급
-        unit: null
-        confirmation: 원문확인
-        description: 실비 지원의 신청·납입 영수증 절차를 정액 지원 전체에 자동 적용하지 않습니다.
-  - name: '정액 지원: 유치원'
-    source: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
-    settings:
-      - name: 반기 지급액
-        kind: 금액
-        value: 200000
-        unit: 원/반기
-        confirmation: 원문확인
-        description: 연간 합계가 아닌 반기별 정액입니다.
-      - name: 지원 기간
-        kind: 정수
-        value: 2
-        unit: 년
-        confirmation: 원문확인
-        description: 원문의 대상별 지원 기간입니다.
-      - name: 표시 시작 나이
-        kind: 정수
-        value: 6
-        unit: 세
-        confirmation: 원문확인
-        description: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
-      - name: 표시 종료 나이
-        kind: 정수
-        value: 7
-        unit: 세
-        confirmation: 원문확인
-        description: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
-  - name: '정액 지원: 초등학생'
-    source: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
-    settings:
-      - name: 반기 지급액
-        kind: 금액
-        value: 100000
-        unit: 원/반기
-        confirmation: 원문확인
-        description: 연간 합계가 아닌 반기별 정액입니다.
-      - name: 지원 기간
-        kind: 정수
-        value: 6
-        unit: 년
-        confirmation: 원문확인
-        description: 원문의 대상별 지원 기간입니다.
-      - name: 표시 시작 나이
-        kind: 정수
-        value: 8
-        unit: 세
-        confirmation: 원문확인
-        description: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
-      - name: 표시 종료 나이
-        kind: 정수
-        value: 13
-        unit: 세
-        confirmation: 원문확인
-        description: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
-  - name: '정액 지원: 중학생'
-    source: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
-    settings:
-      - name: 반기 지급액
-        kind: 금액
-        value: 150000
-        unit: 원/반기
-        confirmation: 원문확인
-        description: 연간 합계가 아닌 반기별 정액입니다.
-      - name: 지원 기간
-        kind: 정수
-        value: 3
-        unit: 년
-        confirmation: 원문확인
-        description: 원문의 대상별 지원 기간입니다.
-      - name: 표시 시작 나이
-        kind: 정수
-        value: 14
-        unit: 세
-        confirmation: 원문확인
-        description: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
-      - name: 표시 종료 나이
-        kind: 정수
-        value: 16
-        unit: 세
-        confirmation: 원문확인
-        description: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
-  - name: '정액 지원: 고등학생(일반고)'
-    source: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
-    settings:
-      - name: 반기 지급액
-        kind: 금액
-        value: 200000
-        unit: 원/반기
-        confirmation: 원문확인
-        description: 연간 합계가 아닌 반기별 정액입니다.
-      - name: 지원 기간
-        kind: 정수
-        value: 3
-        unit: 년
-        confirmation: 원문확인
-        description: 원문의 대상별 지원 기간입니다.
-      - name: 표시 시작 나이
-        kind: 정수
-        value: 17
-        unit: 세
-        confirmation: 원문확인
-        description: 생일 기준의 구체적 계산 방식과 빠른 생일 적용은 별도 확인합니다.
-      - name: 표시 종료 나이
-        kind: 정수
-        value: 19
-        unit: 세
-        confirmation: 원문확인
-        description: 표시된 범위를 넘어선 예외는 원문만으로 추가하지 않습니다.
-  - name: '실비 지원: 고등학생'
-    source: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
-    settings:
-      - name: 대상
-        kind: 문구
-        value: 고등학생(일반고 제외)
-        unit: null
-        confirmation: 원문확인
-        description: 일반고는 정액 지원 구분과 혼동하지 않습니다.
-      - name: 지급 기준
-        kind: 문구
-        value: 학비 또는 실 납입학비 전액
-        unit: null
-        confirmation: 원문확인
-        description: 지원 학비 범위·장학금 제외 및 국외/국내 외국인학교 한도를 함께 확인합니다.
-      - name: 지급 주기
-        kind: 문구
-        value: 분기별
-        unit: null
-        confirmation: 원문확인
-        description: 신청 기간과 실제 지급일은 전사 공지를 따릅니다.
-      - name: 지원 기간
-        kind: 정수
-        value: 3
-        unit: 년
-        confirmation: 원문확인
-        description: 고등학생 실비 지원 표에 명시된 기간입니다.
-      - name: 연간 지급 횟수
-        kind: 정수
-        value: 4
-        unit: 회/년
-        confirmation: 원문확인
-        description: 총 지원 횟수·재신청 집계 방법은 원문에 명시되지 않았습니다.
-  - name: '실비 지원: 대학생'
-    source: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
-    settings:
-      - name: 지급 기준
-        kind: 문구
-        value: 학비 또는 실 납입학비 전액
-        unit: null
-        confirmation: 원문확인
-        description: 지원 항목·장학금 제외와 별도 한도 적용 범위를 함께 확인합니다.
-      - name: 지급 주기
-        kind: 문구
-        value: 학기별
-        unit: null
-        confirmation: 원문확인
-        description: 국외·국내 외국인학교도 지급 시기는 동일하다고 명시되어 있습니다.
-      - name: 표의 지원 기간
-        kind: 정수
-        value: 4
-        unit: 년
-        confirmation: 원문확인
-        description: 아래 과정별 최대 학기 수와 함께 해석합니다.
-      - name: 연간 지급 횟수
-        kind: 정수
-        value: 2
-        unit: 회/년
-        confirmation: 원문확인
-        description: 분할 납부·같은 학기의 재신청 집계 방법은 별도 확인합니다.
-      - name: 전문대학 2년제 최대 지원
-        kind: 정수
-        value: 4
-        unit: 학기
-        confirmation: 원문확인
-        description: 편입·재입학 이력을 합산하는 방법은 원문에 없습니다.
-      - name: 대학교 3년제 최대 지원
-        kind: 정수
-        value: 6
-        unit: 학기
-        confirmation: 원문확인
-        description: 원문에 명시된 과정별 기준입니다.
-      - name: 대학교 지원 학기 상한
-        kind: 정수
-        value: 8
-        unit: 학기
-        confirmation: 원문확인
-        description: 별도 장기 과정·초과 학기 예외는 임의로 만들지 않습니다.
-  - name: 입학금 지원
-    source: 4.4.3. 2) 고등학생(일반고 제외)·대학생 실비 지급 기준 표의 비고
-    settings:
-      - name: 입학금 지원 횟수
-        kind: 정수
-        value: 1
-        unit: 회
-        confirmation: 원문확인
-        description: 실비 표의 비고에 1회라고만 적혀 있습니다. 적용 학교급·자녀별 등 집계 단위는 확인 전이며 대학생만의 기준으로 한정하지 않습니다.
-  - name: 국외·국내 외국인학교 한도
-    source: 4.4.3. 2) 실비 지급 기준 표의 비고와 별표
-    settings:
-      - name: 한도 적용 교육기관
-        kind: 목록
-        value:
-          - 국외 교육기관
-          - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
-          - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
-        unit: null
-        confirmation: 원문확인
-        description: 국내 일반 학교 전체에 적용하는 공통 금액 한도가 아닙니다.
-      - name: 고등학교 한도 금액
-        kind: 금액
-        value: 460000
-        unit: 원
-        confirmation: 원문확인
-        description: 국내 일반고 무상교육 시행 전 평균금액 46만원입니다. 지급은 분기별이지만 한도 집계 주기는 아래 확인 사항입니다.
-      - name: 고등학교 한도 집계 주기
-        kind: 문구
-        value: null
-        unit: null
-        confirmation: 현업확인필요
-        description: 46만원의 분기별 적용·기간 합산 범위를 담당자에게 확인해야 합니다.
-      - name: 대학교 한도 기준
-        kind: 문구
-        value: 국내 사립대학 평균금액
-        unit: null
-        confirmation: 원문확인
-        description: 이번 원문에는 평균금액의 실제 수치가 없습니다. 500만원 등 다른 금액으로 채우지 않습니다.
-      - name: 대학교 평균금액
-        kind: 금액
-        value: null
-        unit: 원
-        confirmation: 현업확인필요
-        description: 현업이 확정한 기준 금액을 입력합니다. 0은 미확정 표시가 아닙니다.
-      - name: 대학교 평균금액 기준 연도
-        kind: 정수
-        value: null
-        unit: 년
-        confirmation: 현업확인필요
-        description: 기준 자료·집계 방식·적용 기간을 함께 확인해야 합니다.
-      - name: 대학교 한도 집계 주기
-        kind: 문구
-        value: null
-        unit: null
-        confirmation: 현업확인필요
-        description: 학기별 지급과 한도 금액의 산정·적용 단위를 확인해야 합니다.
-      - name: 외화 환산 기준
-        kind: 문구
-        value: null
-        unit: null
-        confirmation: 현업확인필요
-        description: 기준 환율·환산일·반올림 방법이 원문에 없습니다.
-  - name: 실비 지급 절차
-    source: 4.4.4. 2) 지급 절차
-    settings:
-      - name: 납입 영수증 제출 필요
-        kind: 여부
-        value: true
-        unit: null
-        confirmation: 원문확인
-        description: 일반고 제외 고등학생 및 대학생 실비 지원에 적용합니다.
-      - name: 영수증 제출처
-        kind: 문구
-        value: HR담당
-        unit: null
-        confirmation: 원문확인
-        description: 전사공지 기간 내 제출한 건에 한하여 지급 시점에 일괄 처리합니다.
-      - name: 신청·지급 시점 기준
-        kind: 문구
-        value: 전사공지한 기간과 지급 시점
-        unit: null
-        confirmation: 원문확인
-        description: 현재 연도 납부만 허용하거나 납입 후 90일 등 별도 기한을 원문에 추가하지 않습니다.
-  - name: 별도 승인
-    source: 4.4.5. 1) 기타
-    settings:
-      - name: 별도 승인 대상 원문
-        kind: 문구
-        value: 불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀
-        unit: null
-        confirmation: 원문확인
-        description: 원문의 표현을 보존했습니다. 구체적 적용 대상과 승인 절차를 현업이 확인해야 합니다.
-      - name: 별도 승인 필요
-        kind: 여부
-        value: true
-        unit: null
-        confirmation: 원문확인
-        description: 일반 재직 요건을 자동 면제하거나 예외 대상을 자동 승인하지 않습니다.
-  - name: 지원 중단
-    source: 4.4.5. 2) 기타
-    settings:
-      - name: 지원 중단 시작
-        kind: 문구
-        value: 사유 발생일을 기준한 다음 학기
-        unit: null
-        confirmation: 원문확인
-        description: 즉시 중단으로 바꾸지 않습니다. 반기·분기 정액/실비에 대한 적용은 현업 확인이 필요합니다.
-      - name: 중단 사유
-        kind: 목록
-        value:
-          - 해당 학생의 학부모(임직원) 퇴직
-          - 해당 학생의 제적 또는 정학 이상의 징계
-          - 입영·질병·기타 사유로 휴학 기준 일수 이상 계속 휴학
-          - 기타 사유로 학비지원금 지급이 불필요하다고 인정된 경우
-        unit: null
-        confirmation: 원문확인
-        description: 기타 사유의 판단과 별도 승인 예외를 자동 판정 규칙으로 대체하지 않습니다.
-      - name: 계속 휴학 기준
-        kind: 정수
-        value: 90
-        unit: 일 이상
-        confirmation: 원문확인
-        description: 단속적인 휴학 일수를 임의 합산하지 않습니다. 정확한 기준일·복학 처리 방식은 확인이 필요합니다.
+
+benefits:
+  - label: 유치원
+    kind: fixed
+    clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    period: 반기별
+    amount_krw: 200000
+    years: 2
+    age_min: 6
+    age_max: 7
+  - label: 초등학생
+    kind: fixed
+    clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    period: 반기별
+    amount_krw: 100000
+    years: 6
+    age_min: 8
+    age_max: 13
+  - label: 중학생
+    kind: fixed
+    clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    period: 반기별
+    amount_krw: 150000
+    years: 3
+    age_min: 14
+    age_max: 16
+  - label: 고등학생(일반고)
+    kind: fixed
+    clause: 4.4.3. 2) 유치원·초등학생·중학생·고등학생(일반고) 표
+    period: 반기별
+    amount_krw: 200000
+    years: 3
+    age_min: 17
+    age_max: 19
+  - label: 고등학생(일반고 제외)
+    kind: reimbursement
+    clause: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
+    period: 분기별
+    amount_basis: 학비 또는 실 납입학비 전액
+    years: 3
+    payments_per_year: 4
+  - label: 대학생
+    kind: reimbursement
+    clause: 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
+    period: 학기별
+    amount_basis: 학비 또는 실 납입학비 전액
+    years: 4
+    payments_per_year: 2
+    term_limits:
+      - label: 전문대학 2년제
+        max_terms: 4
+      - label: 대학교 3년제
+        max_terms: 6
+      - label: 대학교
+        max_terms: 8
+
 conditions:
   - id: employee_eligibility
-    name: 구성원 자격
-    source_sections:
-      - 지급 대상
-      - 별도 승인
-      - 지원 중단
+    label: 구성원 자격
     status: 원문확인
-    note: 지급일 재직·임원/정사원 기준은 확인됨. 인사 코드·예외 승인 입력은 합의 필요.
+    clauses:
+      - 4.4.1. 2) 대상
+      - 4.4.5. 1) 기타
+      - 4.4.5. 2) 기타
+    criteria:
+      - 지급일 현재 재직 중인 임원·정사원의 자녀를 지원합니다. 별도 승인·중단 기준도 함께 확인합니다.
   - id: duplicate_couple
-    name: 사내부부 중복
-    source_sections:
-      - 지급 대상
+    label: 사내부부 중복
     status: 원문확인
-    note: 동일 자녀 중복 불가는 확인됨. 중복 이력 범위·기간은 합의 필요.
-  - id: claim_match
-    name: 신청 내용 일치
-    source_sections: []
-    status: 원문근거없음
-    note: 신청값과 증빙의 항목별 일치 규칙은 이번 원문에 명시되지 않음.
+    clauses:
+      - 4.4.1. 2) 대상
+    criteria:
+      - 사내부부의 동일 자녀 중복 지원은 불가합니다. 이력 조회 범위·기간은 BE와 확인해야 합니다.
   - id: beneficiary_match
-    name: 대상자 동일인
-    source_sections:
-      - 지급 대상
-      - 정액 지원 공통
+    label: 대상자 동일인
     status: 부분확인
-    note: 자녀 지원과 정액 지급의 My HR 기준은 확인됨. 실비의 동일인 대조 방법은 미명시.
+    clauses:
+      - 4.4.1. 2) 대상
+      - 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
+    criteria:
+      - My HR 인사기록 가족사항과 생일
+      - 빠른 생일 입학 대상자는 My HR 가족사항의 빠른 생일 지원여부 체크가 필요합니다. 나이 체계·기준일은 확인 전입니다.
   - id: school_official
-    name: 정식 학교
-    source_sections:
-      - 교육기관 범위
-      - 교육기관 제외
+    label: 정식 학교
     status: 원문확인
-    note: 원문 교육기관 범위와 제외 조건을 함께 확인해야 함.
+    clauses:
+      - 4.4.2. 1) 대상 교육기관
+      - 4.4.2. 2) 제외 대상
+    criteria:
+      - 초·중등교육법에 의거하여 교육부가 인정한 고등학교
+      - 고등교육법에 의거하여 교육부가 인정한 대학교(전문대학 포함)
+      - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
+      - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
+      - 소재 지역 관할 재외공관의 장이 국내 초·중등교육법 및 고등교육법에 의한 학교와 동일한 것으로 확인한 학교
+      - '제외: 교육법에 의하여 설치되지 않은 학교의 재학생 및 신입생'
+      - '제외: 전액 관비가 지급되는 학교의 재학생 및 신입생'
+      - '제외: 재외공관장 확인이 있어도 정규입학이 아닌 어학연수·특별과정 등에 재학하는 경우'
+      - '제외: 국내 학교 졸업 이후 동급 이하 국외 교육기관에 재진학하는 경우'
+      - '제외: 기타 사유로 지급할 필요가 없다고 판단된 경우'
   - id: term_regular
-    name: 정규 학기
-    source_sections:
-      - 교육기관 제외
-      - 지원 항목과 실납입 기준
+    label: 정규 학기
     status: 부분확인
-    note: 비정규입학 어학연수·특별과정·계절학기 제외는 확인됨. 기타 학기 판정 기준은 미명시.
+    clauses:
+      - 4.4.2. 2) 제외 대상
+      - 4.4.2. 3) 지원 대상 학비
+    criteria:
+      - 정규입학이 아닌 어학연수·특별과정과 특별과정(계절학기)은 제외합니다.
   - id: item_class
-    name: 항목 분류
-    source_sections:
-      - 지원 항목과 실납입 기준
+    label: 항목 분류
     status: 원문확인
-    note: 명시 항목과 포괄 제외 기준을 보존하며 기존 사전 항목을 사규로 추가하지 않음.
+    clauses:
+      - 4.4.2. 3) 지원 대상 학비
+    criteria:
+      - 개인적 사유로 납부하는 비용이나 학교의 특성에 따라 부과기준이 일정하지 않은 비용 등
+      - 기타·판단 불가는 자동 인정하지 않고 담당자가 확인합니다.
+    options:
+      - 입학금
+      - 수업료
+      - 학교운영지원비
+      - 학생회비
+      - 교과서대
+      - 앨범대
+      - 개인저축
+      - 수학여행비
+      - 과외활동비
+      - 건강공제비
+      - 기숙사비
+      - 급식비
+      - 특별과정(계절학기)
+      - 기타
+      - 판단 불가
+    support:
+      - 입학금
+      - 수업료
+      - 학교운영지원비
+      - 학생회비
+    exclude:
+      - 교과서대
+      - 앨범대
+      - 개인저축
+      - 수학여행비
+      - 과외활동비
+      - 건강공제비
+      - 기숙사비
+      - 급식비
+      - 특별과정(계절학기)
   - id: scholarship_class
-    name: 장학금 분류
-    source_sections:
-      - 지원 항목과 실납입 기준
+    label: 장학금 분류
     status: 원문확인
-    note: 회사 외 교육기관·단체 보조금 제외는 확인됨. 대출·근로장학금 세부 판단은 미명시.
+    clauses:
+      - 4.4.2. 3) 지원 대상 학비
+    criteria:
+      - 회사 이외의 교육기관 또는 단체가 지급하는 학비 보조금인 장학금은 지원에서 제외합니다.
+      - 실납입액에 이미 반영된 장학금을 다시 차감하지 않도록 입력 의미를 확인해야 합니다.
   - id: payment_status
-    name: 납입 완료
-    source_sections:
-      - 지원 항목과 실납입 기준
-      - 실비 지급 절차
+    label: 납입 완료
     status: 부분확인
-    note: 실납입과 납입 영수증 기준은 확인됨. 분할 납부·미납 상태별 처리는 미명시.
+    clauses:
+      - 4.4.2. 3) 지원 대상 학비
+      - 4.4.4. 2) 지급 절차
+    criteria:
+      - 교육기관에 실제로 납입한 실납입 학비
+      - 실비는 납입 영수증을 제출합니다. 분할납부·미납 상태 처리는 확인 전입니다.
   - id: amount_match
-    name: 금액
-    source_sections:
-      - 지원 항목과 실납입 기준
+    label: 금액
     status: 부분확인
-    note: 실납입 기준은 확인됨. 신청액 불일치와 과소 신청 처리 방식은 미명시.
+    clauses:
+      - 4.4.2. 3) 지원 대상 학비
+    criteria:
+      - 실비는 지원 항목의 실납입 학비를 기준으로 하며 장학금 제외·별도 한도를 함께 확인합니다.
+      - 정액 지급에는 실비 산식을 적용하지 않습니다. 신청액 불일치·과소 신청 처리는 확인 전입니다.
   - id: term_count
-    name: 지원 학기 수
-    source_sections:
-      - '실비 지원: 대학생'
-      - '실비 지원: 고등학생'
+    label: 지원 학기 수
     status: 원문확인
-    note: 과정별 횟수는 확인됨. 편입·재입학·중복 신청 이력 집계는 미명시.
+    clauses:
+      - 4.4.3. 2) 고등학생(일반고 제외)·대학생 표와 비고
+      - 4.4.3. 2) 고등학생(일반고 제외)·대학생 표; 4.4.4. 2)
+    criteria:
+      - benefits의 지원 기간·연간 횟수·과정별 최대 학기를 확인합니다. 편입·재입학·재신청 집계 방법은 확인 전입니다.
   - id: overseas_limit
-    name: 해외 한도
-    source_sections:
-      - 국외·국내 외국인학교 한도
+    label: 해외 한도
     status: 부분확인
-    note: 기존 ID의 이름과 달리 원문은 국내 외국인학교 등도 포함함. RAG 조건 범위·버전 동기화 필요.
+    clauses:
+      - 4.4.3. 2) 실비 지급 기준 표의 비고와 별표
+    criteria:
+      - 국외 교육기관
+      - 국내 소재 초·중등교육법에 의해 설치된 외국인학교
+      - 외국교육기관법 또는 제주특별법에 의해 설치된 학교
+      - 지급 시기는 동일합니다. 국내 일반 학교 전체에 대한 공통 상한이 아닙니다. 외화 환산 기준은 확인 전입니다.
+    limits:
+      - label: 고등학교
+        amount_krw: 460000
+        basis: 국내 일반고 무상교육 시행 전 평균금액
+        period: null
+        reference_year: null
+        status: 현업확인필요
+      - label: 대학교
+        amount_krw: null
+        basis: 국내 사립대학 평균금액
+        period: null
+        reference_year: null
+        status: 현업확인필요
   - id: entrance_once
-    name: 입학금 1회
-    source_sections:
-      - 입학금 지원
+    label: 입학금 1회
     status: 부분확인
-    note: 1회 지원은 확인됨. 적용 학교급과 자녀별/학교급별 등 집계 단위는 미명시.
+    clauses:
+      - 4.4.3. 2) 고등학생(일반고 제외)·대학생 실비 지급 기준 표의 비고
+    criteria:
+      - 입학금은 1회 지원합니다. 적용 학교급·자녀별/학교급별 등 집계 단위는 확인 전이며 대학생만으로 한정하지 않습니다.
   - id: payment_year
-    name: 납부 연도
-    source_sections:
-      - 실비 지급 절차
+    label: 납부 연도
     status: 부분확인
-    note: 공지 기간 내 제출만 확인됨. 당해 연도 납부 제한·전년도 품의 예외는 이번 원문에 없음.
+    clauses:
+      - 4.4.4. 2) 지급 절차
+    criteria:
+      - 전사공지한 기간 내 제출한 건을 공지 지급시점에 일괄 지급합니다. 당해 연도 납부 제한이나 납입 후 90일 기한을 추가하지 않습니다.
   - id: doc_required
-    name: 필수 서류
-    source_sections:
-      - 실비 지급 절차
+    label: 필수 서류
     status: 부분확인
-    note: 실비의 납입 영수증 제출은 확인됨. 세부 필수 필드·다른 서류의 대체 가능 여부는 미명시.
+    clauses:
+      - 4.4.4. 2) 지급 절차
+    criteria:
+      - 일반고 제외 고등학생·대학생 실비 지원은 납입 영수증을 HR담당에게 제출합니다. 가족관계증명서·날인 의무는 이번 사규에 명시되지 않았습니다.
+
+pending_conditions:
+  - id: claim_match
+    label: 신청 내용 일치
+    note: 신청값과 증빙의 항목별 일치 규칙은 이번 원문에 명시되지 않음.
   - id: doc_seal
-    name: 날인
-    source_sections: []
-    status: 원문근거없음
+    label: 날인
     note: 날인 의무는 이번 원문에 없음. 프로젝트/PPT 기준과 혼합하지 않음.
   - id: readability
-    name: 판독 품질
-    source_sections: []
-    status: 원문근거없음
+    label: 판독 품질
     note: OCR 품질 정책은 별도 기술·운영 기준으로 관리해야 함.
   - id: resubmit_fit
-    name: 보완 서류 적합성
-    source_sections: []
-    status: 원문근거없음
+    label: 보완 서류 적합성
     note: 보완 기한·횟수·재검수 기준은 이번 원문에 없음.
   - id: doc_integrity
-    name: 서류 이상
-    source_sections: []
-    status: 원문근거없음
+    label: 서류 이상
     note: 서류 이상 탐지와 안내 정책은 별도 기술·운영 기준으로 관리해야 함.
+
+provisions:
+  - label: 자녀 수와 경과조치
+    clause: 4.4.3. 1) 지급 인원
+    criteria:
+      - 지원 자녀 수에는 제한이 없습니다. 0명 한도로 표현하지 않습니다.
+      - 2015-08부터 자녀 수 제한 폐지 기준을 적용합니다. 사규 전체 시행일은 아닙니다.
+      - 기존 2자녀 외 신규 자녀는 대학교 2015년 2학기, 고등학교 2015년 3분기, 중학생 2015년 하반기 정액 지원부터 적용합니다. 그 이전 학비는 제외합니다.
+  - label: 정액 지원 공통
+    clause: 4.4.3. 2) 정액 지급 기준 표와 빠른 생일 비고; 4.4.4. 1)
+    criteria:
+      - 반기별 지급이며 나이·기간은 benefits 표를 따릅니다. 나이 체계·기준일은 확인 전입니다.
+      - My HR 인사기록 가족사항과 생일을 확인합니다. 빠른 생일 입학 대상자는 빠른 생일 지원여부 체크가 필요합니다.
+      - 주관부서가 반기별 지급 리스트를 취합하여 전사공지 지급시점에 정액 일괄지급합니다. 실비 영수증 제출 절차를 정액 전체에 적용하지 않습니다.
+  - label: 별도 승인
+    clause: 4.4.5. 1) 기타
+    criteria:
+      - '원문 대상: 불구 폐질 등 사망으로 인하여 퇴직한 임직원의 자녀'
+      - 별도 승인이 필요합니다. 원문의 대상 표현·승인 권한·증빙은 현업 확인 전이며 일반 재직 요건을 자동 면제하지 않습니다.
+  - label: 지원 중단
+    clause: 4.4.5. 2) 기타
+    criteria:
+      - 사유 발생일을 기준한 다음 학기부터 중단합니다. 반기·분기 지원에 대한 적용은 확인 전입니다.
+      - '사유: 해당 학생의 학부모(임직원) 퇴직'
+      - '사유: 해당 학생의 제적 또는 정학 이상의 징계'
+      - '사유: 입영·질병·기타 사유로 90일 이상 계속 휴학. 단속적인 휴학 일수를 임의 합산하지 않습니다.'
+      - '사유: 기타 사유로 학비지원금 지급이 불필요하다고 인정된 경우. 담당자 판단과 별도 승인 예외를 자동 판정으로 대체하지 않습니다.'
+
 open_questions:
   - 사규 전체 시행일·개정일과 신규 규정 버전을 RAG/BE/P3가 함께 확인해야 합니다. 기존 TU-REG-v0.2를 새 사규의 버전으로 재사용하지 않습니다.
   - 국내 사립대학 평균금액의 실제 금액·기준 연도·산출 근거·학기/연 단위 및 고등학교 46만원 한도의 집계 주기를 확인해야 합니다.

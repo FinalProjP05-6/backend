@@ -1,62 +1,80 @@
 """현업 작성용 정책표 검증. 원문 읽기·실행 정책 변환·규정 판단과 분리한다."""
 
 from collections.abc import Collection, Mapping
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .errors import PolicyValidationError
-from .schemas import Identifier, Scalar
+from .schemas import Identifier
 
 
 class AuthoringModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
 
-class AuthoringSetting(AuthoringModel):
-    """기술적인 검사식 대신 이름·값·단위·근거 설명으로 기준을 관리한다."""
+Count = Annotated[int, Field(ge=0)]
 
-    name: Identifier
-    kind: Literal["금액", "정수", "여부", "문구", "목록"]
-    value: Scalar | list[Scalar] | None
-    unit: Identifier | None
-    confirmation: Literal["원문확인", "현업확인필요"]
-    description: Identifier
+
+def _require_unique(values: list[str], message: str) -> None:
+    if len(values) != len(set(values)):
+        raise ValueError(message)
+
+
+class TermLimit(AuthoringModel):
+    label: Identifier
+    max_terms: Count
+
+
+class Benefit(AuthoringModel):
+    """지원 종류 분기 없이 지급 표의 단위·금액·기간을 검증한다."""
+
+    label: Identifier
+    kind: Literal["fixed", "reimbursement"]
+    clause: Identifier
+    period: Identifier
+    amount_krw: Count | None = None
+    amount_basis: Identifier | None = None
+    years: Count | None = None
+    age_min: Count | None = None
+    age_max: Count | None = None
+    payments_per_year: Count | None = None
+    term_limits: list[TermLimit] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def validate_setting(self):
-        if self.value is None:
-            if self.confirmation != "현업확인필요":
-                raise ValueError("미확보 값은 현업확인필요로 표시해야 합니다.")
-            return self
-        if self.kind in {"금액", "정수"}:
-            if type(self.value) is not int or self.value < 0 or self.unit is None:
-                raise ValueError("금액·정수 기준은 비음수 정수와 단위가 필요합니다.")
-        elif self.kind == "여부":
-            if type(self.value) is not bool:
-                raise ValueError("여부 기준은 true 또는 false로 작성해야 합니다.")
-        elif self.kind == "문구":
-            if type(self.value) is not str or not self.value.strip():
-                raise ValueError("문구 기준은 빈 값이 아닌 문자열이어야 합니다.")
-        elif self.kind == "목록":
-            if not isinstance(self.value, list) or not self.value or any(
-                type(item) is not str or not item.strip() for item in self.value
-            ):
-                raise ValueError("목록 기준은 비어 있지 않은 문자열 목록이어야 합니다.")
+    def validate_benefit(self):
+        if self.kind == "fixed" and self.amount_krw is None:
+            raise ValueError("정액 지급액은 확정된 원 단위 정수가 필요합니다.")
+        if self.kind == "reimbursement" and (self.amount_basis is None or self.amount_krw is not None):
+            raise ValueError("실비는 고정 지급액 대신 지급 기준을 작성합니다.")
+        if (self.age_min is None) != (self.age_max is None):
+            raise ValueError("나이 범위는 시작과 끝을 함께 작성합니다.")
+        if self.age_min is not None and self.age_min > self.age_max:
+            raise ValueError("나이 범위의 시작은 끝보다 클 수 없습니다.")
+        _require_unique([row.label for row in self.term_limits], "과정별 학기 기준이 중복됩니다.")
         return self
 
 
-class AuthoringSection(AuthoringModel):
-    name: Identifier
-    source: Identifier
-    settings: list[AuthoringSetting] = Field(min_length=1)
+class AmountLimit(AuthoringModel):
+    label: Identifier
+    amount_krw: Count | None
+    basis: Identifier
+    period: Identifier | None
+    reference_year: Count | None
+    status: Literal["원문확인", "현업확인필요"]
 
     @model_validator(mode="after")
-    def validate_names(self):
-        names = [setting.name for setting in self.settings]
-        if len(names) != len(set(names)):
-            raise ValueError("같은 구분 안의 항목 이름은 중복할 수 없습니다.")
+    def validate_confirmation(self):
+        unresolved = self.amount_krw is None or self.period is None or self.reference_year is None
+        if unresolved and self.status != "현업확인필요":
+            raise ValueError("금액·기간·기준 연도가 미확정이면 현업확인필요로 표시합니다.")
         return self
+
+
+class Provision(AuthoringModel):
+    label: Identifier
+    clause: Identifier
+    criteria: list[Identifier] = Field(min_length=1)
 
 
 class AuthoringSource(AuthoringModel):
@@ -75,17 +93,38 @@ class PreviousReference(AuthoringModel):
     notice: Identifier
 
 
-class AuthoringCondition(AuthoringModel):
+class PendingCondition(AuthoringModel):
     id: Identifier
-    name: Identifier
-    source_sections: list[Identifier]
-    status: Literal["원문확인", "부분확인", "원문근거없음"]
+    label: Identifier
     note: Identifier
 
 
+class AuthoringCondition(AuthoringModel):
+    id: Identifier
+    label: Identifier
+    clauses: list[Identifier] = Field(min_length=1)
+    status: Literal["원문확인", "부분확인"]
+    criteria: list[Identifier] = Field(min_length=1)
+    options: list[Identifier] = Field(default_factory=list)
+    support: list[Identifier] = Field(default_factory=list)
+    exclude: list[Identifier] = Field(default_factory=list)
+    limits: list[AmountLimit] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_choices(self):
+        for values in (self.options, self.support, self.exclude):
+            _require_unique(values, "선택지와 지원·제외 항목은 중복할 수 없습니다.")
+        if not set(self.support + self.exclude) <= set(self.options):
+            raise ValueError("지원·제외 항목은 선택지에 포함되어야 합니다.")
+        if set(self.support) & set(self.exclude):
+            raise ValueError("같은 항목을 지원과 제외에 동시에 지정할 수 없습니다.")
+        _require_unique([row.label for row in self.limits], "한도 대상이 중복됩니다.")
+        return self
+
+
 class AuthoringPolicy(AuthoringModel):
-    # 한국어 키의 v1 초안과 혼용하지 않으며 Python 필드명과 YAML 키를 일치시킨다.
-    schema_version: Literal["rule-policy-authoring-v2-draft"]
+    # v2의 구분/설정 포장 대신 지급 표와 조건 단위로 관리한다.
+    schema_version: Literal["rule-policy-authoring-v3-draft"]
     name: Identifier
     program_code: Identifier
     policy_version: Identifier | None
@@ -93,20 +132,19 @@ class AuthoringPolicy(AuthoringModel):
     execution_enabled: bool
     source: AuthoringSource
     previous_reference: PreviousReference | None = None
-    sections: list[AuthoringSection] = Field(min_length=1)
+    benefits: list[Benefit] = Field(min_length=1)
     conditions: list[AuthoringCondition] = Field(min_length=1)
+    pending_conditions: list[PendingCondition] = Field(default_factory=list)
+    provisions: list[Provision] = Field(default_factory=list)
     open_questions: list[Identifier]
 
     @model_validator(mode="after")
     def validate_references(self):
         if self.execution_enabled:
             raise ValueError("현업 작성용 정책표는 실행 정책이 아니므로 자동 실행할 수 없습니다.")
-        names = [section.name for section in self.sections]
-        ids = [condition.id for condition in self.conditions]
-        if len(names) != len(set(names)) or len(ids) != len(set(ids)):
-            raise ValueError("구분 이름과 조건 ID는 각각 중복할 수 없습니다.")
-        if any(not set(condition.source_sections) <= set(names) for condition in self.conditions):
-            raise ValueError("조건이 존재하지 않는 기준 구분을 참조합니다.")
+        _require_unique([row.label for row in self.benefits], "지급 표의 대상이 중복됩니다.")
+        _require_unique([row.label for row in self.provisions], "추가 기준의 이름이 중복됩니다.")
+        _require_unique([row.id for row in [*self.conditions, *self.pending_conditions]], "조건 ID가 중복됩니다.")
         return self
 
 
@@ -122,7 +160,7 @@ def validate_authoring_policy(
         # 원문 값·예외 체인을 사용자 응답이나 기본 traceback에 포함하지 않는다.
         field_names = {
             name
-            for model in (AuthoringPolicy, AuthoringSection, AuthoringSetting,
+            for model in (AuthoringPolicy, Benefit, TermLimit, AmountLimit, Provision, PendingCondition,
                           AuthoringSource, PreviousReference, AuthoringCondition)
             for name in model.model_fields
         }
@@ -141,6 +179,7 @@ def validate_authoring_policy(
             f"위치(목록은 0부터): {', '.join(locations)}"
         ) from None
     if allowed_condition_ids is not None:
-        if not {condition.id for condition in policy.conditions} <= set(allowed_condition_ids):
+        ids = {condition.id for condition in [*policy.conditions, *policy.pending_conditions]}
+        if not ids <= set(allowed_condition_ids):
             raise PolicyValidationError("명칭 사전에 없는 조건 ID가 있습니다.")
     return policy
