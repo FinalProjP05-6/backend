@@ -1,0 +1,88 @@
+# 공통 검사 작성법을 보여 주는 가상 정책입니다. 실제 학자금 사규가 아닙니다.
+# 운영 정책으로 등록하지 마세요. 실행 예시는 docs/rule-engine/policy-authoring.md 참고.
+schema_version: rule-policy-v1-draft
+program_code: DEMO_SUPPORT
+policy_version: DEMO-REG-v1
+approval_status: draft
+execution_enabled: false
+
+clauses:
+  - chunk_id: DEMO-A01-P1
+    clause_label: 가상 규정 제1조 제1항
+    policy_version: DEMO-REG-v1
+    sources: [SYNTHETIC]
+
+conditions:
+  # 조건 안의 검사들은 모두 충족해야 합니다. 조건 ID는 결과에도 그대로 기록됩니다.
+  - id: demo_required
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: required
+        fields: [claim.amount, employee.role]
+
+  - id: demo_match
+    stage: 1
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: equals
+        left: claim.year
+        right: document.year
+
+  - id: demo_eligibility
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: allowed_values
+        field: employee.role
+        values: [demo_employee]
+
+  - id: demo_limit
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: limit
+        field: claim.amount
+        maximum: 100  # 가상 수치이며 실제 지원 한도가 아닙니다. 한도와 같은 값은 통과합니다.
+
+  - id: demo_duplicate
+    stage: 0
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: no_duplicate
+        flag_field: history.duplicate_exists  # 워커가 합의한 범위를 조회한 뒤 불리언으로 전달합니다.
+
+  # 아래 조건은 check()에서 실행하지 않고 pending_condition_ids에 남깁니다.
+  - id: demo_item_class
+    stage: 1
+    method: jev
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks: []
+
+  - id: demo_after_calculation
+    stage: 2
+    method: code
+    configuration_status: confirmed
+    sources: [SYNTHETIC]
+    clauses: [DEMO-A01-P1]
+    checks:
+      - kind: limit
+        field: calculation.amount
+        maximum: 100  # 계산 후 입력은 후속 calculate()에서 준비해야 합니다.
