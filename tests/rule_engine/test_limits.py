@@ -102,3 +102,206 @@ def test_matching_request_and_history_types_must_also_match_policy():
     request.scope_type = request.usage.scope_type = "household"
     with pytest.raises(LimitInputError):
         revalidate_limit(request, resolver=resolver)
+
+
+def scoped_policy():
+    """실제 국내/해외 금액과 무관한 대상별 승인 한도 예제."""
+    data = runtime_data()
+    data["schema_version"] = "rule-policy-v3-draft"
+    plan = data.pop("calculation")
+    data.pop("approval_limit")
+    data["calculation_cases"] = [
+        dict(
+            id="college",
+            selector_field="benefit",
+            selector_value="college",
+            plan=plan,
+            approval_limit_cases=[
+                dict(
+                    id="unlimited",
+                    selector_field="school",
+                    selector_value="local",
+                    plan=dict(kind="none"),
+                ),
+                dict(
+                    id="foreign",
+                    selector_field="school",
+                    selector_value="foreign",
+                    plan=dict(
+                        kind="fixed",
+                        maximum_krw=180,
+                        scope="child",
+                        period="semester",
+                        exceed="reduce",
+                    ),
+                ),
+            ],
+        ),
+        dict(
+            id="school",
+            selector_field="benefit",
+            selector_value="school",
+            plan=plan,
+            approval_limit=dict(
+                kind="fixed",
+                maximum_krw=70,
+                scope="child",
+                period="semester",
+                exceed="violate",
+            ),
+        ),
+    ]
+    return load(data)
+
+
+def scoped_request(loaded, benefit="college", school="local", candidate=100):
+    from app.rule_engine.execution_schemas import LimitRevalidationRequest
+    from tests.rule_engine.execution_fixtures import value
+
+    return LimitRevalidationRequest(
+        request_id="approval-case",
+        policy=loaded.ref,
+        candidate_amount=value(candidate),
+        facts={"benefit": value(benefit), "school": value(school)},
+    )
+
+
+def test_unlimited_preflight_and_result_need_no_history_or_fake_zero():
+    from app.rule_engine.limits import resolve_approval_limit
+
+    loaded, resolver = scoped_policy()
+    request = scoped_request(loaded)
+    assert request.usage is None
+    assert resolve_approval_limit(request, resolver=resolver).kind == "none"
+    result = revalidate_limit(request, resolver=resolver)
+    assert result.status == "not_applicable" and result.amount == 100
+    assert result.remaining_amount is None and result.route == "hr_review"
+
+
+@pytest.mark.parametrize(
+    "benefit,school,maximum", [("college", "foreign", 180), ("school", "local", 70)]
+)
+def test_case_specific_preflight_requires_history_for_fixed_limit(
+    benefit, school, maximum
+):
+    from app.rule_engine.limits import resolve_approval_limit
+
+    loaded, resolver = scoped_policy()
+    request = scoped_request(loaded, benefit, school)
+    assert resolve_approval_limit(request, resolver=resolver).maximum_krw == maximum
+    result = revalidate_limit(request, resolver=resolver)
+    assert result.status == "undetermined" and result.amount is None
+    with_history = approval(loaded, 100, 120 if maximum == 180 else 0)
+    with_history.facts = request.facts
+    result = revalidate_limit(with_history, resolver=resolver)
+    assert (result.status, result.amount, result.remaining_amount) == (
+        ("reduced", 60, 60) if maximum == 180 else ("exceeded", None, 70)
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing_benefit",
+        "missing_school",
+        "unknown_school",
+        "wrong_school_type",
+        "unavailable_school",
+        "unavailable_benefit",
+    ],
+)
+def test_unknown_selector_never_falls_back_to_unlimited(mutation):
+    from app.rule_engine.limits import resolve_approval_limit
+    from tests.rule_engine.execution_fixtures import value
+
+    loaded, resolver = scoped_policy()
+    request = scoped_request(loaded)
+    if mutation.startswith("missing_"):
+        request.facts.pop(mutation.removeprefix("missing_"))
+    elif mutation == "unknown_school":
+        request.facts["school"] = value("unknown")
+    elif mutation == "wrong_school_type":
+        request.facts["school"] = value(True)
+    else:
+        key = mutation.removeprefix("unavailable_")
+        request.facts[key] = dict(
+            state="unavailable", value=None, reason="가상 미확보", method="synthetic"
+        )
+    assert resolve_approval_limit(request, resolver=resolver) is None
+    result = revalidate_limit(request, resolver=resolver)
+    assert result.status == "undetermined" and result.amount is None
+
+
+def test_unlimited_does_not_confirm_an_unknown_candidate():
+    loaded, resolver = scoped_policy()
+    request = scoped_request(loaded)
+    request.candidate_amount.state = "unavailable"
+    request.candidate_amount.value = None
+    assert revalidate_limit(request, resolver=resolver).status == "undetermined"
+
+
+@pytest.mark.parametrize(
+    "candidate,status,amount", [(1, "exceeded", None), (0, "within_limit", 0)]
+)
+def test_exhausted_reduce_limit_does_not_reduce_positive_candidate_to_zero(
+    candidate, status, amount
+):
+    data = runtime_data()
+    data["approval_limit"]["exceed"] = "reduce"
+    loaded, resolver = load(data)
+    result = revalidate_limit(
+        approval(loaded, candidate=candidate, used=1000), resolver=resolver
+    )
+    assert (result.status, result.amount, result.remaining_amount) == (
+        status,
+        amount,
+        0,
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "v2_unlimited",
+        "v2_scoped",
+        "mixed_global",
+        "duplicate_case",
+        "mixed_case_modes",
+        "unlimited_with_amount",
+    ],
+)
+def test_invalid_approval_configuration_is_rejected(mutation):
+    import json
+    from app.rule_engine.errors import PolicyValidationError
+    from app.rule_engine.policy_loader import load_policy_bytes
+
+    loaded, _ = scoped_policy()
+    data = loaded.definition.model_dump(mode="json")
+    if mutation == "v2_unlimited":
+        data = runtime_data()
+        data["approval_limit"] = dict(kind="none")
+    elif mutation == "v2_scoped":
+        data["schema_version"] = "rule-policy-v2-draft"
+    elif mutation == "mixed_global":
+        data["approval_limit"] = dict(kind="none")
+    elif mutation == "duplicate_case":
+        data["calculation_cases"][0]["approval_limit_cases"] *= 2
+    elif mutation == "mixed_case_modes":
+        data["calculation_cases"][0]["approval_limit"] = dict(kind="none")
+    else:
+        data["calculation_cases"][0]["approval_limit_cases"][0]["plan"][
+            "maximum_krw"
+        ] = 0
+    with pytest.raises(PolicyValidationError):
+        load_policy_bytes(json.dumps(data).encode())
+
+
+def test_legacy_request_version_is_not_silently_upgraded():
+    from pydantic import ValidationError
+    from app.rule_engine.execution_schemas import LimitRevalidationRequest
+
+    loaded, _ = load()
+    payload = approval(loaded).model_dump()
+    payload["schema_version"] = "rule-limit-request-v1-draft"
+    with pytest.raises(ValidationError):
+        LimitRevalidationRequest.model_validate(payload)

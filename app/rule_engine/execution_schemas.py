@@ -11,6 +11,7 @@ from .schemas import (
     EvidenceRef,
     Identifier,
     Money,
+    Value,
     PolicyRef,
     Scalar,
     Won,
@@ -47,10 +48,30 @@ class DecisionRule(FrozenPlan):
 
 
 class ApprovalLimitPlan(FrozenPlan):
-    maximum_krw: Won | None
-    scope: Identifier | None
-    period: Identifier | None
-    exceed: Literal["reduce", "violate"] | None
+    # 기존 실행 정책 v2는 fixed로 읽는다. 없음은 kind=none으로만 명시한다.
+    kind: Literal["none", "fixed"] = "fixed"
+    maximum_krw: Won | None = None
+    scope: Identifier | None = None
+    period: Identifier | None = None
+    exceed: Literal["reduce", "violate"] | None = None
+
+    @model_validator(mode="after")
+    def validate_unlimited(self):
+        if self.kind == "none" and any(
+            v is not None
+            for v in (self.maximum_krw, self.scope, self.period, self.exceed)
+        ):
+            raise ValueError(
+                "한도 없음에는 금액·집계 범위·초과 처리를 혼합하지 않습니다."
+            )
+        return self
+
+
+class ApprovalLimitCase(FrozenPlan):
+    id: Identifier
+    selector_field: Identifier
+    selector_value: Scalar
+    plan: ApprovalLimitPlan
 
 
 class CalculationPlan(FrozenPlan):
@@ -101,6 +122,21 @@ class CalculationCase(FrozenPlan):
     selector_field: Identifier
     selector_value: Scalar
     plan: CalculationPlan
+    approval_limit: ApprovalLimitPlan | None = None
+    approval_limit_cases: Annotated[
+        tuple[ApprovalLimitCase, ...], BeforeValidator(_values)
+    ] = ()
+
+    @model_validator(mode="after")
+    def validate_approval_cases(self):
+        if self.approval_limit is not None and self.approval_limit_cases:
+            raise ValueError("단일 승인 한도와 대상별 승인 한도를 혼용하지 않습니다.")
+        rows = self.approval_limit_cases
+        if len({r.id for r in rows}) != len(rows) or len(
+            {(r.selector_field, type(r.selector_value), r.selector_value) for r in rows}
+        ) != len(rows):
+            raise ValueError("승인 한도 구분의 식별자·입력값 연결이 중복됩니다.")
+        return self
 
 
 class ConditionDecision(DraftModel):
@@ -228,20 +264,23 @@ class LimitUsage(DraftModel):
 
 
 class LimitRevalidationRequest(DraftModel):
-    schema_version: Literal["rule-limit-request-v1-draft"] = (
-        "rule-limit-request-v1-draft"
+    schema_version: Literal["rule-limit-request-v2-draft"] = (
+        "rule-limit-request-v2-draft"
     )
     request_id: Identifier
     policy: PolicyRef
     candidate_amount: Money
-    scope_key: Identifier
-    scope_type: Identifier
-    period_key: Identifier
-    period_type: Identifier
-    usage: LimitUsage
+    facts: dict[Identifier, Value[Scalar]] = Field(default_factory=dict)
+    scope_key: Identifier | None = None
+    scope_type: Identifier | None = None
+    period_key: Identifier | None = None
+    period_type: Identifier | None = None
+    usage: LimitUsage | None = None
 
     @model_validator(mode="after")
     def validate_usage_identity(self):
+        if self.usage is None:
+            return self
         if (
             self.usage.policy != self.policy
             or self.usage.scope_key != self.scope_key
@@ -254,10 +293,12 @@ class LimitRevalidationRequest(DraftModel):
 
 
 class LimitRevalidationResult(DraftModel):
-    schema_version: Literal["rule-limit-result-v1-draft"] = "rule-limit-result-v1-draft"
+    schema_version: Literal["rule-limit-result-v2-draft"] = "rule-limit-result-v2-draft"
     request_id: Identifier
     policy: PolicyRef
-    status: Literal["within_limit", "reduced", "exceeded", "undetermined"]
+    status: Literal[
+        "within_limit", "reduced", "exceeded", "undetermined", "not_applicable"
+    ]
     amount: Won | None
     remaining_amount: Won | None
     reasons: list[Identifier] = Field(min_length=1)
@@ -273,6 +314,11 @@ class LimitRevalidationResult(DraftModel):
                 or self.amount > self.remaining_amount
             ):
                 raise ValueError("확정 후보는 남은 한도 이하여야 합니다.")
+        elif self.status == "not_applicable":
+            if self.amount is None or self.remaining_amount is not None:
+                raise ValueError(
+                    "한도 없음은 확정 후보를 보존하며 잔여 한도는 null입니다."
+                )
         elif self.amount is not None:
             raise ValueError("미확정·한도 초과 결과의 후보 금액은 null이어야 합니다.")
         return self

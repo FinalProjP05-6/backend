@@ -2,7 +2,7 @@
 
 from .engine import check
 from .calculator import calculate
-from .limits import revalidate_limit
+from .limits import revalidate_limit, resolve_approval_limit
 from .policy_compiler import compile_authoring_bytes
 
-__all__ = ["check", "calculate", "revalidate_limit", "compile_authoring_bytes"]
+__all__ = ["check", "calculate", "revalidate_limit", "resolve_approval_limit", "compile_authoring_bytes"]

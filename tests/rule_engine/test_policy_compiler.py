@@ -336,3 +336,125 @@ def test_legacy_v5_can_be_reviewed_but_not_compiled_without_unit_migration():
     )
     with pytest.raises(PolicyNotExecutableError):
         compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+def test_compiler_preserves_explicit_unlimited_approval_per_benefit():
+    from app.rule_engine.execution_schemas import LimitRevalidationRequest
+    from app.rule_engine.limits import revalidate_limit, resolve_approval_limit
+    from app.rule_engine.policy_loader import PolicyResolver
+
+    author, content, bindings = authoring_and_bindings()
+    bindings["calculations"][0]["approval_limit"] = dict(kind="none")
+    loaded = compile_authoring_bytes(content, bindings)
+    resolver = PolicyResolver([loaded])
+    request = LimitRevalidationRequest(
+        request_id="approval",
+        policy=loaded.ref,
+        candidate_amount=value(200),
+        facts={"kind": value("fixed")},
+    )
+    assert loaded.definition.schema_version == "rule-policy-v3-draft"
+    assert resolve_approval_limit(request, resolver=resolver).kind == "none"
+    assert revalidate_limit(request, resolver=resolver).status == "not_applicable"
+
+
+def test_compiler_connects_school_variants_without_copying_approval_amounts():
+    from app.rule_engine.execution_schemas import LimitRevalidationRequest
+    from app.rule_engine.limits import resolve_approval_limit
+    from app.rule_engine.policy_loader import PolicyResolver
+
+    author, _, bindings = authoring_and_bindings()
+    author["inputs"].append(
+        dict(id="school", label="가상 학교 구분", fact_key="school", data_type="string")
+    )
+    content = yaml.safe_dump(author, allow_unicode=True, sort_keys=False).encode()
+    bindings["authoring_sha256"] = sha256(content).hexdigest()
+    bindings["calculations"][0]["approval_limit_cases"] = [
+        dict(
+            id="local",
+            selector=dict(input_id="school", equals="local"),
+            plan=dict(kind="none"),
+        ),
+        dict(
+            id="foreign",
+            selector=dict(input_id="school", equals="foreign"),
+            plan=dict(
+                kind="fixed",
+                maximum_ref="benefits.fixed_demo.amount_krw",
+                scope_ref="benefits.fixed_demo.label",
+                period_ref="benefits.fixed_demo.period",
+                exceed="violate",
+            ),
+        ),
+    ]
+    loaded = compile_authoring_bytes(content, bindings)
+    resolver = PolicyResolver([loaded])
+    for school, expected in [
+        ("local", "none"),
+        ("foreign", "fixed"),
+        ("unlisted", None),
+    ]:
+        request = LimitRevalidationRequest(
+            request_id="approval",
+            policy=loaded.ref,
+            candidate_amount=value(200),
+            facts={"kind": value("fixed"), "school": value(school)},
+        )
+        plan = resolve_approval_limit(request, resolver=resolver)
+        assert (plan.kind if plan else None) == expected
+        if expected == "fixed":
+            assert plan.maximum_krw == 200
+    bindings["calculations"][0]["approval_limit_cases"][1]["selector"]["equals"] = True
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(content, bindings)
+
+
+def test_compiler_cannot_apply_a_benefit_specific_approval_limit_globally():
+    _, content, bindings = authoring_and_bindings()
+    bindings["approval_limit"] = dict(
+        kind="fixed",
+        maximum_ref="benefits.fixed_demo.amount_krw",
+        scope_ref="benefits.fixed_demo.label",
+        period_ref="benefits.fixed_demo.period",
+        exceed="violate",
+    )
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(content, bindings)
+
+
+def test_old_binding_contract_requires_explicit_migration():
+    _, content, bindings = authoring_and_bindings()
+    bindings["schema_version"] = "rule-execution-bindings-v1-draft"
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(content, bindings)
+
+
+@pytest.mark.parametrize("field", ["scope_ref", "period_ref"])
+def test_compiler_cannot_borrow_approval_scope_or_period_from_another_benefit(field):
+    from copy import deepcopy
+
+    author, _, bindings = authoring_and_bindings()
+    other = deepcopy(author["benefits"][0])
+    other.update(id="other_demo", selector=dict(input_id="benefit", equals="other"))
+    author["benefits"].append(other)
+    for row in bindings["conditions"]:
+        row["benefit_ids"].append("other_demo")
+    other_binding = deepcopy(bindings["calculations"][0])
+    other_binding.update(
+        benefit_id="other_demo", fixed_amount_ref="benefits.other_demo.amount_krw"
+    )
+    bindings["calculations"].append(other_binding)
+    limit = dict(
+        kind="fixed",
+        maximum_ref="benefits.fixed_demo.amount_krw",
+        scope_ref="benefits.fixed_demo.label",
+        period_ref="benefits.fixed_demo.period",
+        exceed="violate",
+    )
+    limit[field] = "benefits.other_demo." + (
+        "label" if field == "scope_ref" else "period"
+    )
+    bindings["calculations"][0]["approval_limit"] = limit
+    content = encode(author, bindings)
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(content, bindings)

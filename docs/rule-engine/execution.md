@@ -47,7 +47,7 @@ uv run python -m app.rule_engine.policy_review policies/examples/execution_autho
 ## 공개 함수와 BE 호출 순서
 
 ```python
-from app.rule_engine import check, calculate, revalidate_limit
+from app.rule_engine import check, calculate, revalidate_limit, resolve_approval_limit
 from app.rule_engine.decision_adapter import adapt_item_classification, adapt_condition_decision
 from app.rule_engine.execution_schemas import CalculationRequestV2, LimitRevalidationRequest
 from app.rule_engine.policy_loader import PolicyResolver, load_policy_file
@@ -72,12 +72,21 @@ request = CalculationRequestV2.model_validate({
 result = calculate(request, resolver=resolver)
 result_json = result.model_dump(mode="json")
 
-# HR 승인 트랜잭션 안에서 BE가 최신 이력을 다시 조회한다.
-approval_request = LimitRevalidationRequest.model_validate(latest_limit_payload)
-approval_result = revalidate_limit(approval_request, resolver=resolver)
+# 계산에 사용한 지급 대상 facts와 확정 후보를 그대로 연결한다.
+# 한도 요청 v2는 이력 없이 사전 조회할 수 있다.
+approval_request = LimitRevalidationRequest.model_validate(limit_payload_without_usage)
+plan = resolve_approval_limit(approval_request, resolver=resolver)
+if plan is not None and plan.kind == "none":
+    approval_result = revalidate_limit(approval_request, resolver=resolver)
+    # not_applicable: 한도용 이력 조회/잠금 생략 가능. 최종 승인·중복 방지는 BE 책임.
+else:
+    # None 또는 불완전한 fixed 설정이면 보류한다.
+    # 확정 fixed인 경우 BE 트랜잭션에서 최신 이력을 조회해 추가한 뒤 재검증한다.
+    approval_request = LimitRevalidationRequest.model_validate(latest_limit_payload)
+    approval_result = revalidate_limit(approval_request, resolver=resolver)
 ```
 
-`check_payload`·`calculation_payload`·`latest_limit_payload`는 BE가 해당 모델에 맞게 만드는 데이터다. 바로 실행 가능한 합성 전체 흐름은 `tests/rule_engine/test_execution_flow.py`, 입력 예시는 `execution_fixtures.py`를 따른다. 실제 테이블·필드 매핑은 미합의다.
+`check_payload`·`calculation_payload`·`limit_payload_without_usage`·`latest_limit_payload`는 BE가 해당 모델에 맞게 만드는 데이터다. 바로 실행 가능한 합성 전체 흐름은 `tests/rule_engine/test_execution_flow.py`, 입력 예시는 `execution_fixtures.py`를 따른다. 실제 테이블·필드 매핑은 미합의다.
 
 `check()`는 stage 0·1 코드 조건만 실행한다. `calculate()`는 동일 정책과 최초 요청으로 검사를 다시 실행하여 전달된 결과와 대조한다. 최초 fail/review를 덮어쓰지 않고 나머지 코드·AI·혼합·stage 2 조건을 결합한다. 적용 필수 조건은 선택 정책에서 만들며, 미실행 조건은 `pending_condition_ids`에 남긴다. 지급 대상 선택값 미확보·미지원이면 모든 조건을 미실행으로 보존한다.
 
@@ -96,21 +105,36 @@ AI 어댑터는 기존 `decision-common-result-v1-draft`의 필요한 필드만 
 
 ## 승인 직전 한도
 
-`revalidate_limit()`는 정책·원본 해시·집계 대상 유형/키·기간 유형/키가 일치하는 이력만 받는다. 한도·집계 기준이 없거나 이력 불완전/미확보이면 `undetermined`, 한도 초과는 `exceeded`와 amount=null이다. 명시적 감액인 경우에만 `reduced`, 이내는 `within_limit`이다. 결과의 remaining_amount는 이번 후보 차감 전 남은 한도다. 현재 clauses는 선택 정책의 전체 근거이며 특정 한도 조항만 정밀 추적하는 계약은 별도 보완할 수 있다.
+`resolve_approval_limit()`로 이력 조회 전에 적용할 한도를 확인한다. 승인 요청 v2의 facts는 계산 당시와 같은 지급 대상·학교 구분 스냅샷이어야 하며 BE가 연결을 보장한다. 반환 None은 미설정·미선택으로 **한도 없음이 아니다**. plan.kind=none인 경우에만 한도용 이력 조회를 생략할 수 있다.
 
-이력의 최신성·조회 정확성·트랜잭션·잠금·동시 승인 방지는 BE 책임이다. 함수의 complete 플래그만으로 이를 증명하지 않는다. 실제 학자금의 범위/주기/평균액 기준이 미확정이므로 가상 한도를 실제 사규로 전용하지 않는다.
+실행 정책 v3의 `calculation_cases[].approval_limit`에 지급 대상별 한도를 지정한다. 같은 지급 대상 안에서 학교 구분으로 달라지면 `approval_limit_cases`의 고정 ID·selector_field/value·plan으로 나눈다. 미지원/미확보 값은 한도 없음으로 빠지지 않고 보류한다. 전체 정책 한도와 대상별 한도는 혼용하지 않는다. 단일 계산 계획·이전 실행 정책 v2의 전체 fixed 한도는 읽기 호환성을 유지한다.
+
+- 명시적 `kind: none`: 확정 후보는 `not_applicable`과 amount로 보존하고 remaining_amount는 null. 후보가 미확보이면 undetermined.
+- `kind: fixed`: 금액·집계 대상/기간·초과 처리가 확정되어야 한다. 이력 없거나 불완전/미확보이면 undetermined.
+- 확정 이력의 정책·원본 해시·집계 유형/키·기간 유형/키를 대조한다. 이내는 within_limit, 초과는 exceeded와 amount=null이다.
+- reduce로 명시한 경우 남은 한도가 양수일 때만 reduced. 잔여 0에 양수 후보면 exceeded로 소진을 표시한다. 확정 0원 후보는 이력이 한도 이내일 때 within_limit이다.
+
+remaining_amount는 이번 후보 차감 전 남은 한도다. clauses는 선택 정책의 전체 근거다. 이력 최신성·조회 정확성·트랜잭션·잠금·동시 승인 방지는 BE 책임이며 complete 플래그만으로 증명하지 않는다. 한도 없음이 최종 승인·권한·중복 처리 잠금까지 생략해도 된다는 뜻은 아니다.
+
+컴파일 연결 v2는 대상별 승인 한도와 하위 학교 선택 기준을 선언한다. fixed의 금액·집계 범위/기간은 작성표의 구조화한 값을 참조하고 원본의 대상 selector와 실행 selector를 대조한다. none은 현업·개발 검토 후에만 명시한다. 실제 학자금 금액·평균 기준·기간은 확정하지 않았고 정책표도 비활성으로 유지한다.
+
+## 정책 제공과 감사 추적
+
+P3는 BE 제안인 **backend 이미지의 policies/runtime/에 컴파일된 실행 JSON 포함 → review-worker 시작 시 Resolver 등록** 방식에 동의한다. Dockerfile COPY·정책 목록 검증·시작 실패 처리·ArgoCD 배포는 BE #7에서 구현한다. 이 PR은 이미지나 워커를 수정하지 않으며 실제 배포 완료로 표시하지 않는다. 가상 예제는 policies/examples/에만 두고 운영 등록 대상으로 혼합하지 않는다.
+
+정책 변경은 원본/연결 검토·새 버전 발급·컴파일·PR·이미지·배포 이력으로 남긴다. BE는 최초 CheckRequest/facts, CheckResult, 개별 Decision 요청/원본 응답, CalculationRequest/Result, PolicyRef와 승인 이력 스냅샷을 함께 보존한다. 모델 생성 단계 ValidationError 원문도 로그에 출력하지 않는다.
 
 ## 계약 버전과 오류
 
 | 계약 | 버전/호환성 |
 | --- | --- |
 | 현업 작성용 | v6: 정수 입력 단위 필수. v5는 읽기·미리보기만 지원 |
-| 개발자 연결 | rule-execution-bindings-v1-draft 신규 |
-| 실행 정책 | rule-policy-v2-draft 신규. v1 읽기는 유지하고 v2 필드 혼입은 거부 |
+| 개발자 연결 | rule-execution-bindings-v2-draft: 대상별 승인 한도. v1 연결은 명시적 이행 필요 |
+| 실행 정책 | rule-policy-v3-draft: 한도 없음·대상별 승인 한도. v1/v2 읽기 유지, v3 기능의 구버전 혼입 거부 |
 | 검사 요청/결과 | 기존 v1 유지 |
 | 계산 요청 | rule-calculate-request-v2-draft 신규: 최초 검사 요청·분류명·증빙·개별 조건 판단 포함 |
 | 계산 결과 | 기존 rule-calculate-result-v2-draft 유지 |
-| 한도 요청/결과 | rule-limit-request-v1-draft / rule-limit-result-v1-draft 신규 |
+| 한도 요청/결과 | rule-limit-request-v2-draft / rule-limit-result-v2-draft: 대상 facts·선택적 이력·not_applicable. v1 자동 보정 없음 |
 | 작성 검토 결과 | policy-authoring-review-v2-draft: 컴파일 상태·실행 정책 참조 포함 |
 
 계산은 v1 요청을 자동 보정하지 않는다. 생산자 BE·Decision AI와 소비자 BE/P3의 계약 리뷰가 필요하다. 입력 모델 생성 시 Pydantic 원문에 입력값이 포함될 수 있으므로 BE가 원문 ValidationError를 로그/응답에 노출하지 않아야 한다. 공개 실행 함수의 재검증 오류는 고정 문구와 기존 RuleEngineError 계층으로 전달한다. 엔진은 HTTP 응답이나 큐 재시도를 결정하지 않는다. POLICY_* 공통 CONFIG 등록은 BE의 워커 연결 작업이며 app/error_codes.py를 수정하지 않았다.
@@ -119,6 +143,6 @@ AI 어댑터는 기존 `decision-common-result-v1-draft`의 필요한 필드만 
 
 가상 회귀는 지급액 변경 전후, 정액/실비 선택, 정상·위반·보류, 0/null, 미실행 보존, AI 실패·범위 누락·대상 혼합·문맥 위조, 장학금 이중 차감 방지, 한도 경계·감액·최신 이력, 원본 해시와 저장/재로딩을 다룬다. 실제 AI 호출·실제 증빙 정답 세트·API/DB 통합 성능 평가는 포함하지 않는다.
 
-2026-11-16 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **527개 통과**. main 252개 + 선행 검사 82개 + 선행 작성표 65개 + 이번 실행 회귀 128개다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다.
+2026-11-16 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **556개 통과**. main 252개 + 선행 검사 82개 + 선행 작성표/변경 비교 69개 + 실행 회귀 153개다. 리뷰 보완 전 기록은 527개였으며 이번에는 타입 비교 4개와 승인/컴파일 경계 25개를 추가했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다.
 
 실제 `tuition_v1.yaml`은 여전히 비활성이다. 규정 버전/조항 ID, 5개 보류 조건, 입력 키/대상 값, 대학 평균액·기간, 나이 계산, 입학금 집계, 중단/예외 우선순위, 실납입/차감 정의가 남았다. 실제 실행 연결은 이 확인 후 별도 검토한다. 선행 PR #32·#33 병합 뒤에는 후속 실행 커밋만 최신 main 위로 재배치하고 CI를 다시 확인한다.

@@ -4,11 +4,16 @@ from hashlib import sha256
 import json
 from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from .errors import PolicyNotExecutableError, PolicyValidationError, PolicyParseError
 from .execution_schemas import CalculationPlan, DecisionRule
-from .policy_authoring import AuthoringModel, LocalId, validate_authoring_policy
+from .policy_authoring import (
+    AuthoringModel,
+    InputSelector,
+    LocalId,
+    validate_authoring_policy,
+)
 from .policy_loader import LoadedPolicy, load_policy_bytes, parse_policy_yaml
 from .policy_schemas import PolicyClause
 from .schemas import Identifier
@@ -39,6 +44,29 @@ class ConditionBinding(AuthoringModel):
     decision: DecisionRule | None = None
 
 
+class ApprovalBinding(AuthoringModel):
+    kind: Literal["none", "fixed"]
+    maximum_ref: Identifier | None = None
+    scope_ref: Identifier | None = None
+    period_ref: Identifier | None = None
+    exceed: Literal["reduce", "violate"] | None = None
+
+    @model_validator(mode="after")
+    def validate_kind(self):
+        values = (self.maximum_ref, self.scope_ref, self.period_ref, self.exceed)
+        if (self.kind == "none" and any(v is not None for v in values)) or (
+            self.kind == "fixed" and any(v is None for v in values)
+        ):
+            raise ValueError("승인 한도 없음과 확정 한도의 필드를 구분해야 합니다.")
+        return self
+
+
+class ApprovalCaseBinding(AuthoringModel):
+    id: LocalId
+    selector: InputSelector
+    plan: ApprovalBinding
+
+
 class CalculationBinding(AuthoringModel):
     benefit_id: LocalId
     kind: Literal["reimbursement", "fixed"]
@@ -54,17 +82,12 @@ class CalculationBinding(AuthoringModel):
     exceed: Literal["reduce", "violate"]
     eligible_fact: Identifier
     candidate_fact: Identifier
-
-
-class ApprovalBinding(AuthoringModel):
-    maximum_ref: Identifier
-    scope_ref: Identifier
-    period_ref: Identifier
-    exceed: Literal["reduce", "violate"]
+    approval_limit: ApprovalBinding | None = None
+    approval_limit_cases: list[ApprovalCaseBinding] = Field(default_factory=list)
 
 
 class ExecutionBindings(AuthoringModel):
-    schema_version: Literal["rule-execution-bindings-v1-draft"]
+    schema_version: Literal["rule-execution-bindings-v2-draft"]
     program_code: Identifier
     policy_version: Identifier
     authoring_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
@@ -373,9 +396,46 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         raise PolicyValidationError(
             "모든 지급 표를 중복 없이 계산 구분에 연결해야 합니다."
         )
+
+    def compile_approval(limit, selectors):
+        if limit is None:
+            return None
+        if limit.kind == "none":
+            return dict(kind="none")
+        if not limit.maximum_ref.endswith(".amount_krw"):
+            raise PolicyValidationError(
+                "승인 한도는 원 단위 금액 기준을 참조해야 합니다."
+            )
+        guards = [
+            guard
+            for path in (limit.maximum_ref, limit.scope_ref, limit.period_ref)
+            for guard in reference_guards(path)
+        ]
+        if any(
+            not any(
+                g["field"] == s["field"]
+                and type(g["equals"]) is type(s["equals"])
+                and g["equals"] == s["equals"]
+                for s in selectors
+            )
+            for g in guards
+        ):
+            raise PolicyValidationError(
+                "승인 한도의 원본 적용 대상과 실행 선택 기준이 다릅니다."
+            )
+        return dict(
+            kind="fixed",
+            maximum_krw=reference(limit.maximum_ref),
+            scope=reference(limit.scope_ref),
+            period=reference(limit.period_ref),
+            exceed=limit.exceed,
+        )
+
     cases = []
     for binding in bindings.calculations:
         raw = binding.model_dump(exclude_none=True)
+        raw.pop("approval_limit", None)
+        raw.pop("approval_limit_cases", None)
         benefit_id = raw.pop("benefit_id")
         benefit = benefit_map[benefit_id]
         if raw["kind"] != benefit.kind:
@@ -448,27 +508,47 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 raise PolicyValidationError(
                     "계산 산출값은 stage 2에서만 참조할 수 있습니다."
                 )
+        base_selector = dict(
+            field=fact(benefit.selector.input_id), equals=benefit.selector.equals
+        )
+        approval_cases = []
+        for row in binding.approval_limit_cases:
+            declaration = inputs.get(row.selector.input_id)
+            expected = (
+                {"string": str, "integer": int, "boolean": bool}.get(
+                    declaration.data_type
+                )
+                if declaration
+                else None
+            )
+            if row.selector.equals is None or type(row.selector.equals) is not expected:
+                raise PolicyValidationError(
+                    "승인 한도 대상 입력의 선언·타입·확정값을 확인하세요."
+                )
+            selector = dict(
+                field=fact(row.selector.input_id), equals=row.selector.equals
+            )
+            approval_cases.append(
+                dict(
+                    id=row.id,
+                    selector_field=selector["field"],
+                    selector_value=selector["equals"],
+                    plan=compile_approval(row.plan, [base_selector, selector]),
+                )
+            )
         cases.append(
             dict(
                 id=benefit_id,
                 selector_field=fact(benefit.selector.input_id),
                 selector_value=benefit.selector.equals,
                 plan=plan.model_dump(mode="json"),
+                approval_limit=compile_approval(
+                    binding.approval_limit, [base_selector]
+                ),
+                approval_limit_cases=approval_cases,
             )
         )
-    approval = None
-    if bindings.approval_limit is not None:
-        limit = bindings.approval_limit
-        if not limit.maximum_ref.endswith(".amount_krw"):
-            raise PolicyValidationError(
-                "승인 한도는 원 단위 금액 기준을 참조해야 합니다."
-            )
-        approval = dict(
-            maximum_krw=reference(limit.maximum_ref),
-            scope=reference(limit.scope_ref),
-            period=reference(limit.period_ref),
-            exceed=limit.exceed,
-        )
+    approval = compile_approval(bindings.approval_limit, [])
     # 숫자를 구조화만 하고 실행 연결에서 빠뜨리는 것을 막는다.
     numeric_fields = {
         "amount_krw",
@@ -507,7 +587,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             "구조화한 금액·기간·횟수 중 실행에 연결되지 않은 기준이 있습니다."
         )
     payload = dict(
-        schema_version="rule-policy-v2-draft",
+        schema_version="rule-policy-v3-draft",
         program_code=author.program_code,
         policy_version=author.policy_version,
         approval_status="confirmed",

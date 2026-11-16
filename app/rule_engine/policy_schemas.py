@@ -116,7 +116,7 @@ class PolicyCondition(PolicyModel):
 
 
 class PolicyDefinition(PolicyModel):
-    schema_version: Literal["rule-policy-v1-draft", "rule-policy-v2-draft"]
+    schema_version: Literal["rule-policy-v1-draft", "rule-policy-v2-draft", "rule-policy-v3-draft"]
     program_code: Identifier
     policy_version: Identifier
     approval_status: Literal["draft", "confirmed"]
@@ -131,6 +131,11 @@ class PolicyDefinition(PolicyModel):
 
     @model_validator(mode="after")
     def validate_references(self):
+        scoped_approval = any(c.approval_limit is not None or c.approval_limit_cases for c in self.calculation_cases)
+        if scoped_approval and self.approval_limit is not None:
+            raise ValueError("정책 전체 한도와 지급 대상별 승인 한도를 혼용하지 않습니다.")
+        if self.schema_version != "rule-policy-v3-draft" and (scoped_approval or (self.approval_limit is not None and self.approval_limit.kind == "none")):
+            raise ValueError("한도 없음·대상별 승인 한도는 실행 정책 v3가 필요합니다.")
         if self.schema_version == "rule-policy-v1-draft" and (
             self.calculation is not None or self.approval_limit is not None or self.authoring_sha256 is not None
             or any(isinstance(block, CompareCheck) or block.when or (isinstance(block, AllowedValuesCheck) and block.on_miss != "fail") for c in self.conditions for block in c.checks)
