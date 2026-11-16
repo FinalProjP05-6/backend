@@ -19,11 +19,11 @@ OLD = parse_policy_yaml((ROOT / "policies/references/tuition_rag_v0_2.yaml").rea
 
 
 def section(name, data=None):
-    return next(item for item in (DATA if data is None else data)["기준"] if item["구분"] == name)
+    return next(item for item in (DATA if data is None else data)["sections"] if item["name"] == name)
 
 
 def settings(name):
-    return {item["항목"]: item["값"] for item in section(name)["설정"]}
+    return {item["name"]: item["value"] for item in section(name)["settings"]}
 
 
 def test_authoring_preserves_source_identity_without_assigning_rag_version_to_new_source():
@@ -34,7 +34,18 @@ def test_authoring_preserves_source_identity_without_assigning_rag_version_to_ne
     assert policy.source.revision_date is None and policy.source.effective_date is None
     assert policy.execution_enabled is False
     assert policy.previous_reference.version == "TU-REG-v0.2"
-    assert policy.model_dump(by_alias=True) == DATA
+    assert policy.model_dump() == DATA
+
+
+@pytest.mark.parametrize("mutation", ["korean_keys", "old_version"])
+def test_authoring_requires_english_keys_and_the_new_draft_version(mutation):
+    data = deepcopy(DATA)
+    if mutation == "korean_keys":
+        data["기준"] = data.pop("sections")
+    else:
+        data["schema_version"] = "rule-policy-authoring-v1-draft"
+    with pytest.raises(PolicyValidationError):
+        validate_authoring_policy(data)
 
 
 @pytest.mark.parametrize("name,amount,years,start,end", [
@@ -60,7 +71,7 @@ def test_reimbursement_and_foreign_school_caps_are_not_the_old_five_million_assu
     for key in ["대학교 평균금액", "대학교 평균금액 기준 연도", "대학교 한도 집계 주기", "고등학교 한도 집계 주기", "외화 환산 기준"]:
         assert limits[key] is None
     assert len(limits["한도 적용 교육기관"]) == 3
-    assert all(item["값"] != 5000000 for group in DATA["기준"] for item in group["설정"])
+    assert all(item["value"] != 5000000 for group in DATA["sections"] for item in group["settings"])
 
 
 def test_actual_support_items_and_explicit_exclusions_come_from_source():
@@ -91,31 +102,31 @@ def test_existing_condition_ids_are_preserved_but_unsupported_rag_requirements_a
     conditions = {item["id"]: item for item in DATA["conditions"]}
     assert set(conditions) == {item["id"] for item in OLD["conditions"]}
     for key in ["doc_seal", "readability", "resubmit_fit", "doc_integrity", "claim_match"]:
-        assert conditions[key]["원문_대조"] == "원문근거없음"
-        assert conditions[key]["관련_구분"] == []
-    assert conditions["payment_year"]["원문_대조"] == "부분확인"
-    assert conditions["overseas_limit"]["원문_대조"] == "부분확인"
+        assert conditions[key]["status"] == "원문근거없음"
+        assert conditions[key]["source_sections"] == []
+    assert conditions["payment_year"]["status"] == "부분확인"
+    assert conditions["overseas_limit"]["status"] == "부분확인"
 
 
 @pytest.mark.parametrize("raw", ["200000", "20만원", True, -1, 20.5])
 def test_money_edit_rejects_strings_booleans_negative_values_and_fractions(raw):
     data = deepcopy(DATA)
-    section("정액 지원: 유치원", data)["설정"][0]["값"] = raw
+    section("정액 지원: 유치원", data)["settings"][0]["value"] = raw
     with pytest.raises(PolicyValidationError):
         validate_authoring_policy(data)
 
 
 def test_zero_is_a_real_authored_amount_but_unknown_requires_explicit_review_status():
     data = deepcopy(DATA)
-    setting = section("정액 지원: 유치원", data)["설정"][0]
-    setting["값"] = 0
+    setting = section("정액 지원: 유치원", data)["settings"][0]
+    setting["value"] = 0
     validated = validate_authoring_policy(data)
     actual = next(item for group in validated.sections if group.name == "정액 지원: 유치원" for item in group.settings if item.name == "반기 지급액")
     assert actual.value == 0
-    setting["값"] = None
+    setting["value"] = None
     with pytest.raises(PolicyValidationError):
         validate_authoring_policy(data)
-    setting["확인_상태"] = "현업확인필요"
+    setting["confirmation"] = "현업확인필요"
     policy = validate_authoring_policy(data)
     actual = next(item for group in policy.sections if group.name == "정액 지원: 유치원" for item in group.settings if item.name == "반기 지급액")
     assert actual.value is None
@@ -128,29 +139,29 @@ def test_zero_is_a_real_authored_amount_but_unknown_requires_explicit_review_sta
 def test_authoring_rejects_unsafe_or_ambiguous_edits(mutation):
     data = deepcopy(DATA)
     if mutation == "auto":
-        data["자동_실행"] = True
+        data["execution_enabled"] = True
     elif mutation == "number_unit":
-        section("정액 지원: 유치원", data)["설정"][0]["단위"] = None
+        section("정액 지원: 유치원", data)["settings"][0]["unit"] = None
     elif mutation == "duplicate_section":
-        data["기준"].append(deepcopy(data["기준"][0]))
+        data["sections"].append(deepcopy(data["sections"][0]))
     elif mutation == "duplicate_setting":
-        data["기준"][0]["설정"] *= 2
+        data["sections"][0]["settings"] *= 2
     elif mutation == "duplicate_id":
         data["conditions"].append(deepcopy(data["conditions"][0]))
     elif mutation == "unknown_section":
-        data["conditions"][0]["관련_구분"] = ["없는 구분"]
+        data["conditions"][0]["source_sections"] = ["없는 구분"]
     elif mutation == "unknown_field":
         data["자동_승인"] = True
     elif mutation == "bool_string":
-        section("지급 대상", data)["설정"][3]["값"] = "false"
+        section("지급 대상", data)["settings"][3]["value"] = "false"
     elif mutation == "empty_list":
-        section("지급 대상", data)["설정"][1]["값"] = []
+        section("지급 대상", data)["settings"][1]["value"] = []
     elif mutation == "list_type":
-        section("지급 대상", data)["설정"][1]["값"] = [1]
+        section("지급 대상", data)["settings"][1]["value"] = [1]
     elif mutation == "blank_text":
-        section("지급 대상", data)["설정"][0]["값"] = " "
+        section("지급 대상", data)["settings"][0]["value"] = " "
     elif mutation == "source_hash":
-        data["원문"]["원본_SHA256"] = "invalid"
+        data["source"]["sha256"] = "invalid"
     with pytest.raises(PolicyValidationError):
         validate_authoring_policy(data)
 
@@ -175,14 +186,14 @@ def test_condition_registry_and_pure_validation_without_io(monkeypatch):
 
 def test_authoring_is_reusable_for_other_programs_without_tuition_branches():
     data = deepcopy(DATA)
-    data.update(정책명="다른 지원 작성 예시", 지원_종류="OTHER_SUPPORT", 이전_참조=None)
+    data.update(name="다른 지원 작성 예시", program_code="OTHER_SUPPORT", previous_reference=None)
     assert validate_authoring_policy(data).program_code == "OTHER_SUPPORT"
 
 
 def test_validation_failure_has_safe_message_and_suppressed_input_traceback():
     data = deepcopy(DATA)
     private_value = "private-source-value"
-    section("정액 지원: 유치원", data)["설정"][0]["값"] = {"private": private_value}
+    section("정액 지원: 유치원", data)["settings"][0]["value"] = {"private": private_value}
     with pytest.raises(PolicyValidationError) as caught:
         validate_authoring_policy(data)
     assert private_value not in "".join(traceback.format_exception(caught.value))
