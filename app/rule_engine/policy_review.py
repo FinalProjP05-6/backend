@@ -14,6 +14,15 @@ def _changes(before, after, path="") -> list[str]:
         if all(isinstance(row, dict) and "id" in row for row in before + after):
             before = {row["id"]: row for row in before}
             after = {row["id"]: row for row in after}
+        else:
+            paths = []
+            for index in range(max(len(before), len(after))):
+                child = f"{path}.{index}"
+                if index >= len(before) or index >= len(after):
+                    paths.append(child)
+                else:
+                    paths.extend(_changes(before[index], after[index], child))
+            return paths
     if isinstance(before, dict) and isinstance(after, dict):
         paths = []
         for key in sorted(before.keys() | after.keys()):
@@ -23,7 +32,7 @@ def _changes(before, after, path="") -> list[str]:
             else:
                 paths.extend(_changes(before[key], after[key], child))
         return paths
-    return [] if before == after else [path]
+    return [] if type(before) is type(after) and before == after else [path]
 
 
 def review_authoring_policy(data, *, previous=None) -> dict:

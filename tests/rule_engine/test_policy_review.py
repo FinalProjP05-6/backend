@@ -48,6 +48,27 @@ def test_diff_rejects_other_programs():
         review_authoring_policy(data, previous=DATA)
 
 
+@pytest.mark.parametrize("number,boolean", [(1, True), (0, False)])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_diff_preserves_selector_type_changes_between_integer_and_boolean(number, boolean, reverse):
+    before = deepcopy(DATA)
+    binding = next(row for row in before["inputs"] if row["id"] == "benefit_type")
+    binding["data_type"] = "integer"
+    if before["schema_version"] == "rule-policy-authoring-v6-draft":
+        binding["unit"] = "count"
+    before["benefits"][0]["selector"]["equals"] = number
+    after = deepcopy(before)
+    changed = next(row for row in after["inputs"] if row["id"] == "benefit_type")
+    changed["data_type"] = "boolean"
+    changed.pop("unit", None)
+    after["benefits"][0]["selector"]["equals"] = boolean
+    if reverse:
+        before, after = after, before
+    report = review_authoring_policy(after, previous=before)
+    assert "inputs.benefit_type.data_type" in report["changed_fields"]
+    assert "benefits.fixed_kindergarten.selector.equals" in report["changed_fields"]
+
+
 def test_missing_implementation_is_never_reported_ready_after_setting_all_top_level_flags():
     data = deepcopy(DATA)
     data.update(policy_version="SYNTHETIC-v1", review_status="검토완료", open_questions=[], pending_conditions=[])
