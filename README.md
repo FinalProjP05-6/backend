@@ -42,6 +42,7 @@ docker compose up
 - review-worker는 연동 검증용 예제 정책(`TUITION-INTEGRATION-v1-draft`, 실제 사규 검사 아님)과 Decision 목업으로 규정 검사 결과를 저장합니다. 키가 필요 없습니다. 자세한 내용은 [docs/review-worker.md](docs/review-worker.md)에 있습니다.
 - extract-worker는 실제 OCR(document-ai, Paddle)로 추출하며 linux/amd64 이미지입니다. Apple Silicon에서는 에뮬레이션으로 돌고, OCR 문서 1건에 약 6~12초 걸립니다. 자세한 내용과 측정값은 [docs/real-ocr.md](docs/real-ocr.md)에 있습니다.
 - document-ai clone이 없으면 빌드가 `additional privileges requested: pass "--allow=fs.read=.."`로 실패합니다. clone 위치가 다르면 `DOCUMENT_AI_DIR`로 지정합니다.
+- 업로드 파일은 기본으로 로컬 디스크(`data/uploads`)에 저장합니다. 클러스터에서는 `STORAGE_BACKEND=s3`로 S3를 씁니다([docs/storage.md](docs/storage.md)).
 - `.env` 없이도 실행됩니다. compose에 로컬 컨테이너 DB 전용 기본값이 있고, 바꾸려면 `.env.example`을 `.env`로 복사해 고칩니다.
 - 포트는 `127.0.0.1`에만 열립니다. API `http://localhost:8000/docs`, DB `localhost:15432`.
 - DB 호스트 포트가 5432가 아니라 15432인 이유: 로컬에 설치한 Postgres가 5432를 쓰면 충돌하기 때문입니다. 바꾸려면 `.env`의 `DB_PORT`를 고칩니다. 컨테이너끼리는 `db:5432`로 접속합니다.

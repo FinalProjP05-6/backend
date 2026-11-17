@@ -8,6 +8,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+    # Upload file storage. local: files under upload_dir (local compose, CI, tests). s3: S3_BUCKET with
+    # S3_PREFIX in front of each key, credentials from boto3's default chain (IRSA on the cluster, no
+    # access key in settings). Only the cluster manifests set s3; nothing switches by itself.
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_bucket: str | None = None
+    s3_prefix: str = "uploads/"
+    aws_region: str | None = None
+    # local inside Kubernetes is refused at start (Pod disks are not shared and do not survive a
+    # restart). Set true only to allow it on purpose.
+    allow_local_storage_in_cluster: bool = False
     upload_dir: Path = Path("data/uploads")
     # Input limits from document-ai docs/contract.md (document-result-v1-draft).
     max_upload_bytes: int = 12 * 1024 * 1024
