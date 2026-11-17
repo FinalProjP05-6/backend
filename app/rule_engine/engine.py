@@ -6,6 +6,7 @@ from .checks import collect_evidence, evaluate_block, referenced_fields
 from .errors import PolicyValidationError, RuleEngineError
 from .policy_loader import PolicyResolver
 from .policy_schemas import PolicyDefinition
+from .runtime import select_plan
 from .schemas import CheckRequest, CheckResult, ClauseRef, RuleResult
 
 
@@ -40,10 +41,14 @@ def check(request: CheckRequest, *, resolver: PolicyResolver) -> CheckResult:
     if loaded.ref != request.policy:
         raise PolicyValidationError("요청과 선택 정책의 원본 참조가 일치하지 않습니다.")
     policy = loaded.definition
+    plan, conditions = select_plan(policy, request.facts)
+    if policy.calculation_cases and plan is None:
+        return CheckResult(request_id=request.request_id, submission_id=request.submission_id,
+                           policy=request.policy, results=[], pending_condition_ids=[c.id for c in policy.conditions])
     clauses = {clause.chunk_id: clause for clause in policy.clauses}
     results = []
     pending = []
-    for condition in policy.conditions:
+    for condition in conditions:
         if condition.stage == 2 or condition.method != "code":
             pending.append(condition.id)
             continue

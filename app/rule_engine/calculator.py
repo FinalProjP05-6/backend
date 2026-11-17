@@ -1,0 +1,334 @@
+"""선택 정책·검사·항목별 판단을 결합하는 순수 계산. 신청 승인과 I/O는 수행하지 않는다."""
+
+from pydantic import ValidationError
+
+from .checks import collect_evidence, evaluate_block, referenced_fields
+from .engine import check
+from .errors import PolicyNotExecutableError, PolicyValidationError, RuleEngineError
+from .execution_schemas import CalculationRequestV2
+from .runtime import select_plan
+from .schemas import CalculationResult, ClauseRef, RuleResult, Value
+
+
+class CalculationInputError(RuleEngineError, ValueError):
+    """계산 계약 위반이며 규정 위반·신청 반려와 구분한다."""
+
+
+def _status(statuses):
+    return (
+        "fail" if "fail" in statuses else "review" if "review" in statuses else "pass"
+    )
+
+
+def _classified(item, plan):
+    classification = item.classification
+    labels = (
+        plan.support_labels
+        if classification.treatment == "support"
+        else plan.exclude_labels
+    )
+    return (
+        classification.execution_status == "completed"
+        and classification.condition_status == "classified"
+        and classification.label in labels
+    )
+
+
+def _money(request, plan):
+    """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다."""
+    if request.requested_amount.state != "available":
+        return "review", None, None, "신청 금액을 확정할 수 없습니다."
+    if plan.kind == "fixed":
+        eligible = plan.fixed_amount_krw
+    else:
+        if request.items_complete != "complete":
+            return "review", None, None, "항목 목록의 완전성이 확인되지 않았습니다."
+        if any(not _classified(i, plan) for i in request.items):
+            return "review", None, None, "항목 분류가 완료되지 않았습니다."
+        if any(
+            i.amount.state != "available" or i.amount_basis != "paid_amount"
+            for i in request.items
+        ):
+            return "review", None, None, "항목별 실납입 금액을 확정할 수 없습니다."
+        if (
+            request.paid_amount.state != "available"
+            or request.deductible_amount.state != "available"
+        ):
+            return "review", None, None, "실납입액 또는 차감액을 확정할 수 없습니다."
+        if sum(i.amount.value for i in request.items) != request.paid_amount.value:
+            return (
+                "review",
+                None,
+                None,
+                "전체 항목 합계와 실납입액의 범위가 일치하지 않습니다.",
+            )
+        eligible = sum(
+            i.amount.value
+            for i in request.items
+            if i.classification.treatment == "support"
+        )
+        if plan.deduction_mode == "additional":
+            if request.deductible_amount.value > eligible:
+                return (
+                    "review",
+                    None,
+                    None,
+                    "추가 차감액이 지원 항목 합계를 넘어 입력 의미 확인이 필요합니다.",
+                )
+            eligible -= request.deductible_amount.value
+    entitlement = eligible
+    if plan.limit_kind == "fixed" and entitlement > plan.maximum_krw:
+        if plan.exceed == "violate":
+            return "fail", eligible, None, "명시된 계산 한도를 초과했습니다."
+        entitlement = plan.maximum_krw
+    if plan.requested_mode == "exact" and request.requested_amount.value != entitlement:
+        return (
+            "fail",
+            eligible,
+            None,
+            "신청 금액과 규정상 산정 금액이 일치하지 않습니다.",
+        )
+    candidate = min(request.requested_amount.value, entitlement)
+    return (
+        "pass",
+        eligible,
+        candidate,
+        "명시된 지급·차감·한도 기준으로 지급 후보를 계산했습니다.",
+    )
+
+
+def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
+    """최초 검사 재현 → 판단 범위 확인 → stage 2 검사 → 금액/필수 조건 결합."""
+    if not isinstance(request, CalculationRequestV2):
+        raise CalculationInputError(
+            "최초 검사 요청을 포함한 CalculationRequestV2가 필요합니다."
+        )
+    try:
+        request = CalculationRequestV2.model_validate(
+            request.model_dump(warnings=False)
+        )
+    except ValidationError:
+        raise CalculationInputError(
+            "계산 입력의 구조·상태·대상 참조가 올바르지 않습니다."
+        ) from None
+    loaded = resolver.resolve(
+        request.policy.program_code, request.policy.policy_version, for_execution=True
+    )
+    if loaded.ref != request.policy:
+        raise PolicyValidationError("계산 요청과 선택 정책의 원본 참조가 다릅니다.")
+    policy = loaded.definition
+    plan, conditions = select_plan(policy, request.initial_check.facts)
+    if plan is None and not policy.calculation_cases:
+        raise PolicyNotExecutableError("명시적인 계산 계획이 필요합니다.")
+    actual_check = check(request.initial_check, resolver=resolver)
+    if actual_check != request.checks:
+        raise CalculationInputError(
+            "전달된 검사 결과가 최초 검사 입력·선택 정책의 실행 결과와 다릅니다."
+        )
+    if plan is None:
+        return CalculationResult(
+            request_id=request.request_id,
+            submission_id=request.submission_id,
+            policy=request.policy,
+            status="undetermined",
+            result_code="REVIEW_REQUIRED",
+            amount=None,
+            eligible_amount=None,
+            reasons=["지급 대상 구분이 미확정이거나 미지원 값입니다."],
+            condition_results=[],
+            required_condition_ids=[c.id for c in conditions],
+            pending_condition_ids=[c.id for c in conditions],
+        )
+    known = {condition.id: condition for condition in conditions}
+    if any(
+        d.condition_id not in known or known[d.condition_id].method == "code"
+        for d in request.decisions
+    ):
+        raise CalculationInputError(
+            "정책에 없거나 코드 전용인 조건의 AI 판단이 전달되었습니다."
+        )
+    if any(
+        d.condition_id == plan.classification_condition_id for d in request.decisions
+    ):
+        raise CalculationInputError(
+            "항목 분류 결과는 항목별 classification으로만 전달하세요."
+        )
+    facts = dict(request.initial_check.facts)
+    for key, value in request.facts.items():
+        if key in facts and facts[key] != value:
+            raise CalculationInputError(
+                "최초 검사와 계산의 동일 입력 키 값이 다릅니다."
+            )
+        facts[key] = value
+    if any(key in facts for key in (plan.eligible_fact, plan.candidate_fact)):
+        raise CalculationInputError("엔진 산출 입력 키를 호출자가 덮어쓸 수 없습니다.")
+    money_status, eligible, candidate, money_reason = _money(request, plan)
+    money_evidence = list(
+        collect_evidence(
+            tuple(
+                [
+                    request.requested_amount,
+                    request.paid_amount,
+                    request.deductible_amount,
+                ]
+                + [item.amount for item in request.items]
+            )
+        )
+    )
+    money_evidence += [
+        ref for item in request.items for ref in item.classification.evidence_refs
+    ]
+    money_evidence = list(
+        {
+            (ref.document_id, ref.extraction_run_id, ref.evidence_id): ref
+            for ref in money_evidence
+        }.values()
+    )
+    for key, amount in (
+        (plan.eligible_fact, eligible),
+        (plan.candidate_fact, candidate),
+    ):
+        facts[key] = Value(
+            state="available" if amount is not None else "unavailable",
+            value=amount,
+            reason="엔진의 명시적 계산 산출값",
+            method="rule_engine",
+            evidence_refs=money_evidence,
+        )
+    clause_map = {c.chunk_id: c for c in policy.clauses}
+    results = {row.condition_id: row for row in actual_check.results}
+    pending = set(actual_check.pending_condition_ids)
+
+    def result_for(condition, statuses, reasons, evidence=()):
+        return RuleResult(
+            condition_id=condition.id,
+            status=_status(statuses),
+            reason=" ".join(dict.fromkeys(reasons)),
+            clauses=[
+                ClauseRef(**clause_map[key].model_dump(mode="json"))
+                for key in condition.clauses
+            ],
+            evidence_refs=list(evidence),
+        )
+
+    def ai_outcome(condition):
+        rule = condition.decision
+        if rule is None:
+            return None, [], []
+        expected = (
+            {
+                (d.document_id, d.extraction_run_id, None)
+                for d in request.initial_check.documents
+            }
+            if rule.scope == "all_documents"
+            else {
+                (i.document_id, i.extraction_run_id, i.item_id) for i in request.items
+            }
+        )
+        decisions = [d for d in request.decisions if d.condition_id == condition.id]
+        expected_kind = "document" if rule.scope == "all_documents" else "row"
+        if any(d.target_kind != expected_kind for d in decisions):
+            raise CalculationInputError("정책과 AI 판단의 대상 범위가 다릅니다.")
+        completed = [d for d in decisions if d.execution_status == "completed"]
+        statuses = []
+        for decision in completed:
+            value = decision.value
+            if decision.condition_status != "classified" or value is None:
+                statuses.append("review")
+            elif any(type(value) is type(v) and value == v for v in rule.pass_values):
+                statuses.append("pass")
+            elif any(type(value) is type(v) and value == v for v in rule.fail_values):
+                statuses.append("fail")
+            else:
+                statuses.append("review")
+        complete_targets = {
+            (d.document_id, d.extraction_run_id, d.item_id) for d in completed
+        }
+        refs = [ref for d in decisions for ref in d.evidence_refs]
+        if "fail" in statuses:
+            return "fail", ["필수 AI 판단에서 위반이 확인되었습니다."], refs
+        if not expected or complete_targets != expected:
+            return None, [], refs
+        return (
+            _status(statuses),
+            ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."],
+            refs,
+        )
+
+    for condition in conditions:
+        if condition.id in results:
+            continue
+        if condition.id == plan.classification_condition_id:
+            complete = request.items_complete == "complete" and all(
+                _classified(i, plan) for i in request.items
+            )
+            if complete:
+                results[condition.id] = result_for(
+                    condition,
+                    ["pass"],
+                    ["전체 항목의 인정·제외 분류가 완료되었습니다."],
+                    money_evidence,
+                )
+                pending.discard(condition.id)
+            continue
+        statuses, reasons = [], []
+        keys = tuple(
+            dict.fromkeys(
+                key for block in condition.checks for key in referenced_fields(block)
+            )
+        )
+        refs = list(collect_evidence(tuple(facts.get(key) for key in keys)))
+        if condition.method != "jev":
+            blocks = [evaluate_block(block, facts) for block in condition.checks]
+            statuses.extend(row.status for row in blocks)
+            reasons.extend(row.reason for row in blocks)
+        ai_missing = False
+        if condition.method != "code":
+            ai_status, ai_reasons, ai_refs = ai_outcome(condition)
+            ai_missing = ai_status is None
+            if ai_status is not None:
+                statuses.append(ai_status)
+            reasons.extend(ai_reasons)
+            refs.extend(ai_refs)
+        if condition.id == plan.amount_condition_id:
+            statuses.append(money_status)
+            reasons.append(money_reason)
+        if ai_missing and "fail" not in statuses:
+            continue
+        if statuses:
+            unique_refs = {
+                (r.document_id, r.extraction_run_id, r.evidence_id): r for r in refs
+            }
+            results[condition.id] = result_for(
+                condition, statuses, reasons, unique_refs.values()
+            )
+            pending.discard(condition.id)
+    ordered_results = [results[c.id] for c in conditions if c.id in results]
+    pending = [c.id for c in conditions if c.id not in results]
+    statuses = {row.status for row in ordered_results}
+    if "fail" in statuses or money_status == "fail":
+        status, code = "policy_violation", "POLICY_VIOLATION"
+    elif pending or "review" in statuses or money_status != "pass":
+        status, code = "undetermined", "REVIEW_REQUIRED"
+    else:
+        status, code = "calculated", "NORMAL"
+    reasons = [money_reason]
+    if pending:
+        reasons.append("필수 미실행 조건이 남아 있습니다.")
+    if "review" in statuses:
+        reasons.append("필수 조건에 확인 필요 결과가 있습니다.")
+    if "fail" in statuses:
+        reasons.append("필수 조건의 규정 위반이 확인되었습니다.")
+    return CalculationResult(
+        request_id=request.request_id,
+        submission_id=request.submission_id,
+        policy=request.policy,
+        status=status,
+        result_code=code,
+        amount=candidate if status == "calculated" else None,
+        eligible_amount=eligible,
+        reasons=reasons,
+        condition_results=ordered_results,
+        required_condition_ids=[c.id for c in conditions],
+        pending_condition_ids=pending,
+    )

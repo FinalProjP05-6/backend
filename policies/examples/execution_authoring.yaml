@@ -1,0 +1,62 @@
+# 가상 정책 예제입니다. 실제 사규·지원 금액이 아닙니다.
+schema_version: rule-policy-authoring-v6-draft
+name: 가상 지원
+program_code: DEMO
+policy_version: SYNTHETIC-v1
+review_status: 검토완료
+execution_enabled: false
+source:
+  filename: synthetic
+  sha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+  section: 가상 자료
+  revision_date: null
+  effective_date: null
+benefits:
+- id: fixed_demo
+  label: 가상 정액
+  kind: fixed
+  clause: 가상 조항
+  period: 일회
+  amount_krw: 200
+  selector:
+    input_id: benefit
+    equals: fixed
+inputs:
+- id: benefit
+  label: benefit
+  fact_key: kind
+  data_type: string
+- id: role
+  label: role
+  fact_key: role
+  data_type: string
+- id: eligible
+  label: eligible
+  fact_key: engine.eligible
+  data_type: integer
+  unit: KRW
+- id: candidate
+  label: candidate
+  fact_key: engine.candidate
+  data_type: integer
+  unit: KRW
+conditions:
+- id: employee_eligibility
+  label: 가상 자격
+  clauses:
+  - 가상 조항
+  status: 원문확인
+  criteria:
+  - 가상 기준
+  support:
+  - employee
+- id: amount_match
+  label: 가상 금액
+  clauses:
+  - 가상 조항
+  status: 원문확인
+  criteria:
+  - 가상 금액 기준
+pending_conditions: []
+provisions: []
+open_questions: []

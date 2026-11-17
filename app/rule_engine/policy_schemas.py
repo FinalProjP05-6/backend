@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from .schemas import Identifier, Scalar, SourceCode
+from .execution_schemas import ApprovalLimitPlan, CalculationCase, CalculationPlan, DecisionRule
 
 
 def _sequence(value):
@@ -22,37 +23,54 @@ class PolicyModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
 
 
-class RequiredCheck(PolicyModel):
+class FactMatch(PolicyModel):
+    field: Identifier
+    equals: Scalar
+
+
+class PolicyCheck(PolicyModel):
+    when: Annotated[tuple[FactMatch, ...], BeforeValidator(_sequence)] = ()
+
+
+class RequiredCheck(PolicyCheck):
     kind: Literal["required"]
     fields: Names
 
 
-class EqualsCheck(PolicyModel):
+class EqualsCheck(PolicyCheck):
     kind: Literal["equals"]
     left: Identifier
     right: Identifier
 
 
-class AllowedValuesCheck(PolicyModel):
+class AllowedValuesCheck(PolicyCheck):
+    on_miss: Literal["fail", "review"] = "fail"
     kind: Literal["allowed_values"]
     field: Identifier
     values: Annotated[tuple[Scalar, ...], BeforeValidator(_sequence), Field(min_length=1)]
 
 
-class LimitCheck(PolicyModel):
+class LimitCheck(PolicyCheck):
     kind: Literal["limit"]
     field: Identifier
     maximum: Annotated[int, Field(ge=0)] | None
 
 
-class NoDuplicateCheck(PolicyModel):
+class CompareCheck(PolicyCheck):
+    kind: Literal["compare"]
+    field: Identifier
+    operator: Literal["lt", "lte", "gt", "gte"]
+    threshold: Annotated[int, Field(ge=0)] | None
+
+
+class NoDuplicateCheck(PolicyCheck):
     kind: Literal["no_duplicate"]
     # 조회 범위에 맞는 중복 존재 여부를 워커가 불리언 fact로 전달한다.
     flag_field: Identifier
 
 
 CheckBlock = Annotated[
-    RequiredCheck | EqualsCheck | AllowedValuesCheck | LimitCheck | NoDuplicateCheck,
+    RequiredCheck | EqualsCheck | AllowedValuesCheck | LimitCheck | NoDuplicateCheck | CompareCheck,
     Field(discriminator="kind"),
 ]
 
@@ -72,6 +90,8 @@ class PolicyCondition(PolicyModel):
     sources: Sources
     clauses: Names
     checks: Annotated[tuple[CheckBlock, ...], BeforeValidator(_sequence)] = ()
+    decision: DecisionRule | None = None
+    benefit_ids: Annotated[tuple[Identifier, ...], BeforeValidator(_sequence)] = ()
 
     @model_validator(mode="before")
     @classmethod
@@ -90,13 +110,13 @@ class PolicyCondition(PolicyModel):
         if self.configuration_status == "confirmed":
             if self.method != "jev" and not self.checks:
                 raise ValueError("확정된 코드 조건에는 검사 블록이 필요합니다.")
-            if any(isinstance(block, LimitCheck) and block.maximum is None for block in self.checks):
+            if any((isinstance(block, LimitCheck) and block.maximum is None) or (isinstance(block, CompareCheck) and block.threshold is None) for block in self.checks):
                 raise ValueError("미확정 한도를 확정된 조건으로 표시할 수 없습니다.")
         return self
 
 
 class PolicyDefinition(PolicyModel):
-    schema_version: Literal["rule-policy-v1-draft"]
+    schema_version: Literal["rule-policy-v1-draft", "rule-policy-v2-draft", "rule-policy-v3-draft"]
     program_code: Identifier
     policy_version: Identifier
     approval_status: Literal["draft", "confirmed"]
@@ -104,8 +124,45 @@ class PolicyDefinition(PolicyModel):
     clauses: Annotated[tuple[PolicyClause, ...], BeforeValidator(_sequence), Field(min_length=1)]
     conditions: Annotated[tuple[PolicyCondition, ...], BeforeValidator(_sequence), Field(min_length=1)]
 
+    calculation: CalculationPlan | None = None
+    calculation_cases: Annotated[tuple[CalculationCase, ...], BeforeValidator(_sequence)] = ()
+    approval_limit: ApprovalLimitPlan | None = None
+    authoring_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
+
     @model_validator(mode="after")
     def validate_references(self):
+        scoped_approval = any(c.approval_limit is not None or c.approval_limit_cases for c in self.calculation_cases)
+        if scoped_approval and self.approval_limit is not None:
+            raise ValueError("정책 전체 한도와 지급 대상별 승인 한도를 혼용하지 않습니다.")
+        if self.schema_version != "rule-policy-v3-draft" and (scoped_approval or (self.approval_limit is not None and self.approval_limit.kind == "none")):
+            raise ValueError("한도 없음·대상별 승인 한도는 실행 정책 v3가 필요합니다.")
+        if self.schema_version == "rule-policy-v1-draft" and (
+            self.calculation is not None or self.approval_limit is not None or self.authoring_sha256 is not None
+            or any(isinstance(block, CompareCheck) or block.when or (isinstance(block, AllowedValuesCheck) and block.on_miss != "fail") for c in self.conditions for block in c.checks)
+            or self.calculation_cases or any(condition.decision is not None or condition.benefit_ids for condition in self.conditions)
+        ):
+            raise ValueError("실행 계획·판단 해석 확장은 정책 v2가 필요합니다.")
+        case_ids = [case.id for case in self.calculation_cases]
+        if len(case_ids) != len(set(case_ids)) or (self.calculation is not None and self.calculation_cases):
+            raise ValueError("계산 구분은 중복하거나 단일 계산 계획과 혼용할 수 없습니다.")
+        selectors = [(case.selector_field, type(case.selector_value), case.selector_value) for case in self.calculation_cases]
+        if len(selectors) != len(set(selectors)):
+            raise ValueError("동일 입력·값에 계산 구분을 중복 연결할 수 없습니다.")
+        for condition in self.conditions:
+            if len(condition.benefit_ids) != len(set(condition.benefit_ids)) or not set(condition.benefit_ids) <= set(case_ids):
+                raise ValueError("조건의 적용 지급 구분을 확인하세요.")
+        plans = [(None, self.calculation)] if self.calculation is not None else [(case.id, case.plan) for case in self.calculation_cases]
+        for case_id, plan in plans:
+            by_id = {condition.id: condition for condition in self.conditions}
+            amount = by_id.get(plan.amount_condition_id)
+            if amount is None or amount.stage != 2 or amount.method != "code" or (case_id and amount.benefit_ids and case_id not in amount.benefit_ids):
+                raise ValueError("금액 조건은 stage 2 코드 조건이어야 합니다.")
+            if plan.classification_condition_id is not None:
+                classification = by_id.get(plan.classification_condition_id)
+                if classification is None or classification.method != "jev" or classification.stage != 1 or (case_id and classification.benefit_ids and case_id not in classification.benefit_ids):
+                    raise ValueError("항목 분류는 stage 1 AI 조건이어야 합니다.")
+        if any(condition.method == "code" and condition.decision is not None for condition in self.conditions):
+            raise ValueError("코드 전용 조건에는 AI 판단 해석을 지정하지 않습니다.")
         clause_ids = [clause.chunk_id for clause in self.clauses]
         condition_ids = [condition.id for condition in self.conditions]
         if len(clause_ids) != len(set(clause_ids)):
@@ -122,4 +179,42 @@ class PolicyDefinition(PolicyModel):
             or any(condition.configuration_status != "confirmed" for condition in self.conditions)
         ):
             raise ValueError("초안 또는 미확정 조건이 있는 정책은 실행을 활성화할 수 없습니다.")
+        if self.schema_version == "rule-policy-v3-draft" and self.execution_enabled:
+            self._validate_case_inputs(plans)
         return self
+
+    def _validate_case_inputs(self, plans):
+        """컴파일러를 거치지 않은 활성 v3도 동일한 실행 가능 범위로 제한한다."""
+        derived = {
+            key for _, plan in plans
+            for key in (plan.eligible_fact, plan.candidate_fact)
+        }
+        case_map = {case.id: case for case in self.calculation_cases}
+        for case_id, plan in plans:
+            case = case_map.get(case_id)
+            for condition in self.conditions:
+                if case_id and condition.benefit_ids and case_id not in condition.benefit_ids:
+                    continue
+                if (
+                    condition.method != "code" and condition.decision is None
+                    and not (condition.method == "jev" and condition.id == plan.classification_condition_id)
+                ):
+                    raise ValueError("AI 조건은 적용 지급 표마다 해석할 수 있어야 합니다.")
+                for block in condition.checks:
+                    # 확정된 다른 지급 표에만 적용되는 블록은 입력을 읽지 않는다.
+                    if case and any(
+                        g.field == case.selector_field
+                        and type(g.equals) is type(case.selector_value)
+                        and g.equals != case.selector_value
+                        for g in block.when
+                    ):
+                        continue
+                    fields = block.model_dump()
+                    read = set(fields.get("fields", []))
+                    read.update(fields[key] for key in ("field", "left", "right", "flag_field") if key in fields)
+                    read.update(g.field for g in block.when)
+                    calculated = read & derived
+                    if calculated and condition.stage != 2:
+                        raise ValueError("계산 전 검사는 산출값을 읽을 수 없습니다.")
+                    if not calculated <= {plan.eligible_fact, plan.candidate_fact}:
+                        raise ValueError("계산 후 검사는 적용 지급 표의 산출값만 읽어야 합니다.")

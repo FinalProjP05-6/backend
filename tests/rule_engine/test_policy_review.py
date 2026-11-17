@@ -69,7 +69,7 @@ def test_diff_preserves_selector_type_changes_between_integer_and_boolean(number
     assert "benefits.fixed_kindergarten.selector.equals" in report["changed_fields"]
 
 
-def test_missing_implementation_is_never_reported_ready_after_setting_all_top_level_flags():
+def test_missing_bindings_is_never_reported_ready_after_setting_all_top_level_flags():
     data = deepcopy(DATA)
     data.update(policy_version="SYNTHETIC-v1", review_status="검토완료", open_questions=[], pending_conditions=[])
     for row in data["inputs"]:
@@ -86,7 +86,7 @@ def test_missing_implementation_is_never_reported_ready_after_setting_all_top_le
         selector["equals"] = "synthetic_value"
     report = review_authoring_policy(data)
     assert report["execution_ready"] is False
-    assert "변환" in report["blockers"][0]
+    assert "실행 연결" in report["blockers"][0]
     assert len(report["blocked_conditions"]) == 14
 
 

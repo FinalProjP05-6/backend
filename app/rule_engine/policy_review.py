@@ -2,6 +2,9 @@
 
 import argparse
 import json
+from pathlib import Path
+
+from .policy_compiler import compile_authoring_bytes, compiled_policy_bytes
 
 from .errors import PolicyValidationError, RuleEngineError, describe_policy_error
 from .policy_authoring import AuthoringPolicy, validate_authoring_policy
@@ -45,7 +48,7 @@ def review_authoring_policy(data, *, previous=None) -> dict:
 def _review(policy: AuthoringPolicy, baseline: AuthoringPolicy | None) -> dict:
     if baseline is not None and baseline.program_code != policy.program_code:
         raise PolicyValidationError("같은 지원 종류의 정책끼리 비교하세요.")
-    blockers = ["작성용 정책을 실행 정책으로 변환하고 검사·계산에 연결하는 구현과 계약 확인이 필요합니다."]
+    blockers = ["검토된 실행 연결 설정을 함께 제공하여 정책을 컴파일하고 입력 계약을 확인해야 합니다."]
     if policy.policy_version is None:
         blockers.append("새 규정 버전이 확정되지 않았습니다.")
     if policy.review_status != "검토완료":
@@ -78,7 +81,7 @@ def _review(policy: AuthoringPolicy, baseline: AuthoringPolicy | None) -> dict:
     previous_data = baseline.model_dump() if baseline is not None else None
     changed_fields = _changes(previous_data, normalized) if baseline is not None else []
     return {
-        "schema_version": "policy-authoring-review-v1-draft",
+        "schema_version": "policy-authoring-review-v2-draft",
         "validation_status": "valid",
         "execution_ready": False,
         "blockers": blockers,
@@ -92,17 +95,49 @@ def _review(policy: AuthoringPolicy, baseline: AuthoringPolicy | None) -> dict:
     }
 
 
+def review_policy_bytes(content: bytes, *, bindings=None, previous=None):
+    """원본 바이트와 실행 연결을 함께 검토한다. 파일 저장은 호출자의 책임이다."""
+    report = review_authoring_policy(parse_policy_yaml(content), previous=previous)
+    report["compilation_status"] = "not_requested"
+    loaded = None
+    if bindings is not None:
+        try:
+            loaded = compile_authoring_bytes(content, bindings)
+        except RuleEngineError as error:
+            info = describe_policy_error(error)
+            report["compilation_status"] = "blocked"
+            report["compile_error"] = {"code": info.code, "message": info.message}
+        else:
+            report.update(execution_ready=True, compilation_status="compiled", blockers=[], blocked_conditions=[],
+                          runtime_policy=loaded.definition.model_dump(mode="json"),
+                          runtime_policy_ref=loaded.ref.model_dump())
+    return report, loaded
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="정책 형식·입력 연결·실행 보류 사유를 확인합니다.")
     parser.add_argument("policy", help="검토할 YAML 파일")
     parser.add_argument("--previous", help="비교할 이전 YAML(동일 작성용 버전)")
     parser.add_argument("--json", action="store_true", help="구조화된 검토 결과 출력")
     parser.add_argument("--require-executable", action="store_true", help="실행 불가 상태도 실패로 반환")
+    parser.add_argument("--bindings", help="개발자가 검토한 실행 연결 YAML")
+    parser.add_argument("--runtime-output", help="검증된 실행 정책 저장 경로(--bindings 필요)")
     args = parser.parse_args(argv)
+    if args.runtime_output and not args.bindings:
+        parser.error("실행 정책 저장에는 --bindings가 필요합니다.")
     try:
-        data = parse_policy_yaml(read_policy_file(args.policy))
+        content = read_policy_file(args.policy)
         previous = parse_policy_yaml(read_policy_file(args.previous)) if args.previous else None
-        report = review_authoring_policy(data, previous=previous)
+        bindings = parse_policy_yaml(read_policy_file(args.bindings)) if args.bindings else None
+        report, loaded = review_policy_bytes(content, bindings=bindings, previous=previous)
+        if args.runtime_output and loaded is not None:
+            output = Path(args.runtime_output)
+            sources = {Path(args.policy).resolve(), Path(args.bindings).resolve()}
+            if args.previous:
+                sources.add(Path(args.previous).resolve())
+            if output.resolve() in sources:
+                raise PolicyValidationError("작성 정책·실행 연결·이전 정책 원본을 출력 파일로 덮어쓸 수 없습니다.")
+            output.write_bytes(compiled_policy_bytes(loaded))
     except (RuleEngineError, OSError) as error:
         info = describe_policy_error(error)
         message = str(error) if isinstance(error, PolicyValidationError) else info.message
@@ -112,18 +147,20 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print("작성 형식 검증: 통과 / 실제 실행: 보류")
+        print("작성 형식·실행 설정 검증: 통과 / HR 승인·워커 연결 별도" if report["execution_ready"] else "작성 형식 검증: 통과 / 실제 실행: 보류")
         if report["comparison_performed"]:
             print(f"변경된 항목: {len(report['changed_fields'])}개")
             for field in report["changed_fields"]:
                 print(f"  - {field}")
         if report["changed_fields"]:
             print("변경의 실행 영향 연결이 확정되기 전까지 모든 조건을 재검토합니다.")
+        if "compile_error" in report:
+            print("실행 변환 보류: " + report["compile_error"]["message"])
         print("실행 보류 사유:")
         for reason in report["blockers"]:
             print(f"  - {reason}")
         print(f"검사·계산에 연결되지 않은 조건: {len(report['blocked_conditions'])}개")
-    return 2 if args.require_executable and not report["execution_ready"] else 0
+    return 2 if (args.require_executable or args.bindings) and not report["execution_ready"] else 0
 
 
 if __name__ == "__main__":
