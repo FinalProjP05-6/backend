@@ -105,6 +105,38 @@ python -m pytest --confcutdir=tests/rule_engine \
 
 ## 공개 함수와 BE 호출 순서
 
+### review-worker 공개 조회 계약
+
+PR #36의 호출 경계에서 `from app.rule_engine import select_plan, external_fact_keys`를 사용한다. 기존 `app.rule_engine.runtime.select_plan` 경로도 유지하며 별도의 선택 로직을 만들지 않는다.
+
+| 함수 | 입력 | 반환과 제한 |
+| --- | --- | --- |
+| `external_fact_keys(policy)` | 로더가 검증한 `PolicyDefinition` | 검사 본문/when·지급 구분 selector·승인 한도 하위 selector가 참조하는 외부 fact 키의 중복 없는 tuple. 모든 계산 계획의 eligible_fact/candidate_fact는 이름으로 제외한다. 모든 대상·단계의 합집합이며 필수값·DB/문서 매핑·기본값은 정의하지 않는다 |
+| `select_plan(policy, facts)` | 검증한 정책, `Mapping[str, Value[Scalar]]` | `(CalculationPlan 또는 None, 적용 조건 tuple)`. 선택값의 자료형까지 비교하며 미확보/미지원은 `(None, 전체 조건)`, 복수 일치는 PolicyValidationError. 단일 계획은 selector 없이 반환 |
+
+`referenced_fact_keys()`는 기존대로 검사 본문·when의 모든 참조 키만 조회한다. 지급 구분 선택 키는 없고 계산 후 산출 키가 포함될 수 있으므로 BE 외부 입력 수집 목록으로 대신 쓰지 않는다. `external_fact_keys()`는 모든 지급 표의 산출 키를 제외하며 `engine.` 접두사만으로 외부 입력을 제거하지 않는다. 반환 순서는 검사 참조 → 지급 선택 → 승인 선택의 최초 참조 순서다. 지급 전 검사에 현재 필요 없는 대상/승인 키가 포함될 수 있다. 선택값/가드가 미확보이면 해당 실행 경로의 기존 보류 처리를 따르며 모든 키를 일괄 필수화하지 않는다.
+
+```python
+from app.rule_engine import external_fact_keys, select_plan
+
+# worker 시작 시 정책 로더/Resolver로 실행 가능한 정책을 명시적으로 선택한다.
+loaded = resolver.resolve(program_code, policy_version, for_execution=True)
+input_keys = external_fact_keys(loaded.definition)
+# BE가 각 키의 실제 출처로 facts를 구성한다. 미확보는 unavailable이며 기본값을 주입하지 않는다.
+# requested_amount/paid_amount/deductible_amount/items/items_complete는 별도 계산 요청 필드다.
+
+# 아래 initial은 loaded.ref를 지정한 검증된 CheckRequest이며 check()가 원본 참조도 대조한다.
+checked = check(initial, resolver=resolver)
+plan, conditions = select_plan(loaded.definition, initial.facts)
+if plan is None:
+    classification_condition_id = None  # AI 호출을 보류하고 pending을 유지한다.
+else:
+    classification_condition_id = plan.classification_condition_id
+    # 정액 계획은 이 ID가 None이다. J5용 가짜 행이나 기본 item_class를 만들지 않는다.
+```
+
+두 조회 함수는 정책 실행 허가/PolicyRef 대조, `check()`·`calculate()` 실행, HR 승인, 입력 출처 검증을 대신하지 않는다. 기존 입출력 JSON/YAML 필드·상태·타입과 schema_version은 유지한다.
+
 ```python
 from app.rule_engine import check, calculate, revalidate_limit, resolve_approval_limit
 from app.rule_engine.decision_adapter import adapt_item_classification, adapt_condition_decision
@@ -199,12 +231,33 @@ P3는 BE 제안인 **backend 이미지의 policies/runtime/에 컴파일된 실�
 | 한도 요청/결과 | rule-limit-request-v2-draft / rule-limit-result-v2-draft: 대상 facts·선택적 이력·not_applicable. v1 자동 보정 없음 |
 | 작성 검토 결과 | policy-authoring-review-v2-draft: 컴파일 상태·실행 정책 참조 포함 |
 
-계산은 v1 요청을 자동 보정하지 않는다. 생산자 BE·Decision AI와 소비자 BE/P3의 계약 리뷰가 필요하다. 입력 모델 생성 시 Pydantic 원문에 입력값이 포함될 수 있으므로 BE가 원문 ValidationError를 로그/응답에 노출하지 않아야 한다. 공개 실행 함수의 재검증 오류는 고정 문구와 기존 RuleEngineError 계층으로 전달한다. 엔진은 fact 출처를 인증하지 않으며 available 값은 빈 evidence_refs여도 사용한다. BE가 available을 만들기 전에 출처·정규화·제출본 매핑을 확인해야 한다. 엔진은 HTTP 응답이나 큐 재시도를 결정하지 않는다. POLICY_* 공통 CONFIG 등록은 BE의 워커 연결 작업이며 app/error_codes.py를 수정하지 않았다.
+계산은 v1 요청을 자동 보정하지 않는다. 생산자 BE·Decision AI와 소비자 BE/P3의 계약 리뷰가 필요하다. 입력 모델 생성 시 Pydantic 원문에 입력값이 포함될 수 있으므로 BE가 원문 ValidationError를 로그/응답에 노출하지 않아야 한다. 공개 실행 함수의 재검증 오류는 고정 문구와 기존 RuleEngineError 계층으로 전달한다. 엔진은 fact 출처를 인증하지 않으며 available 값은 빈 evidence_refs여도 사용한다. BE가 available을 만들기 전에 출처·정규화·제출본 매핑을 확인해야 한다. 엔진은 HTTP 응답이나 큐 재시도를 결정하지 않는다. BE 공통 오류 등록은 워커 연결 후속이며 P3가 app/error_codes.py를 수정하지 않는다. POLICY_*를 전부 CONFIG로 등록하지 않고 아래 분류를 따른다.
+
+### BE 공통 오류 등록 기준 — PR #36 후속 합의
+
+기준은 순수 모듈의 `app.rule_engine.errors.ERROR_CATALOG`다. BE는 P3 공개 계약 변경이 병합된 후 공통 분류기에 등록한다. 미등록 여부를 고정한 테스트는 제거하고 등록 전/후 안전한 변환, 실제 등록된 코드의 카탈로그 일치를 검증한다.
+
+| 코드 | category | retryable |
+| --- | --- | --- |
+| POLICY_PARSE_FAILED | config | false |
+| POLICY_VALIDATION_FAILED | config | false |
+| POLICY_NOT_FOUND | config | false |
+| POLICY_CONDITION_NOT_FOUND | config | false |
+| POLICY_NOT_EXECUTABLE | config | false |
+| POLICY_SOURCE_NOT_FOUND | config | false |
+| POLICY_SOURCE_FORBIDDEN | config | false |
+| POLICY_SOURCE_UNAVAILABLE | transient | true |
+| POLICY_SOURCE_READ_FAILED | internal | false |
+| RULE_ENGINE_ERROR | internal | false |
+
+등록 전에도 `to_be_failure(error).queue_kwargs()`가 명시적 재시도 기준을 제공한다. 등록 후에도 어댑터를 유지하여 파일/연결/OSError 등의 변환과 예외 원문·경로 비노출을 보장한다. `processing_error()`의 category=system은 현재 API 표시 계약이며 위 실행 오류 category와 구분한다. 정책의 정상 fail/review 결과는 예외로 바꾸지 않는다. Rule Engine 코어는 BE 공통 파일을 import하지 않으며 BE 등록 자체는 이 P3 변경에 포함하지 않는다.
 
 ## 검증 범위와 남은 배포 조건
 
+2026-11-17 PR #36 연동 경계 후속: `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q` **686개 통과**. 기존 646개 + 공개 계획/외부 입력 조회 회귀 21개 + 오류 등록 전/후 검증 순증 19개다. 미등록 전제를 고정한 테스트 1개를 10종 × 등록 여부 2개로 대체했다. 산출 키/가드/승인 선택/구버전 조회와 미확보/잘못된 타입/복수 일치/0·False/조건 적용 범위를 검증했다. 실제 BE 코드 등록·worker 호출부 교체는 BE 후속이며 실제 모델·프롬프트·검색·사규 기준은 바꾸지 않았다.
+
 가상 회귀는 지급액 변경 전후, 정액/실비 선택, 정상·위반·보류, 0/null, 미실행 보존, AI 실패·범위 누락·대상 혼합·문맥 위조, 장학금 이중 차감 방지, 한도 경계·감액·최신 이력, 원본 해시와 저장/재로딩을 다룬다. 실제 AI 호출·실제 증빙 정답 세트·API/DB 통합 성능 평가는 포함하지 않는다.
 
-2026-11-17 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **646개 통과**. main 403개(계약/로더/상태 변환 252 + 검사 82 + 작성표/변경 비교 69) + 후속 실행 회귀 243개다. 이번 사규 기반 학자금 연동 예제 회귀 14개를 추가했다. 직전 보완은 가드의 산출값 참조·직접 주입 거부, 자기 지급 표 산출값의 컴파일/재로딩/실행, 혼합 분류 거부와 일반 혼합 조건의 명시적 판단 처리 회귀 14개다. 앞선 618개에는 수치 입력의 정체성, 지급 대상별 AI 해석, stage 2 산출 키 소유권과 직접 실행 로더 검증의 음성/양성 대조 20개가 포함된다. 이전 기록은 527→556→573→598개이며, 598개 단계에서 대상별 수치 연결·선택 기준·연결 v3 회귀 25개를 추가했다. 이전 컴파일러가 엔진 산출값 선택·다른 대상 한도·다른 지급 표에서만 검사한 기준을 받아들이는 것을 재현한 뒤 새 컴파일러가 각각 거부하는 결과를 대조했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다. 632개 단계의 가드/분류 회귀 14개와 이번 연동 회귀 14개는 이 후속 변경에서 로컬 검증했다. CI 상태는 후속 PR에서 별도로 기록한다.
+PR #35 병합 기준의 2026-11-17 로컬 검증: **646개 통과**. main 403개(계약/로더/상태 변환 252 + 검사 82 + 작성표/변경 비교 69) + 후속 실행 회귀 243개다. 이번 사규 기반 학자금 연동 예제 회귀 14개를 추가했다. 직전 보완은 가드의 산출값 참조·직접 주입 거부, 자기 지급 표 산출값의 컴파일/재로딩/실행, 혼합 분류 거부와 일반 혼합 조건의 명시적 판단 처리 회귀 14개다. 앞선 618개에는 수치 입력의 정체성, 지급 대상별 AI 해석, stage 2 산출 키 소유권과 직접 실행 로더 검증의 음성/양성 대조 20개가 포함된다. 이전 기록은 527→556→573→598개이며, 598개 단계에서 대상별 수치 연결·선택 기준·연결 v3 회귀 25개를 추가했다. 이전 컴파일러가 엔진 산출값 선택·다른 대상 한도·다른 지급 표에서만 검사한 기준을 받아들이는 것을 재현한 뒤 새 컴파일러가 각각 거부하는 결과를 대조했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다. 632개 단계의 가드/분류 회귀 14개와 이번 연동 회귀 14개는 이 후속 변경에서 로컬 검증했다. CI 상태는 후속 PR에서 별도로 기록한다.
 
 실제 `tuition_v1.yaml`은 여전히 비활성이다. 규정 버전/조항 ID, 5개 보류 조건, 입력 키/대상 값, 대학 평균액·기간, 나이 계산, 입학금 집계, 중단/예외 우선순위, 실납입/차감 정의가 남았다. 실제 실행 연결은 이 확인 후 별도 검토한다. PR #32·#33·#34의 기능은 병합됐으며 실제 정책·입력 계약은 #28, 연동·공동 검증은 #31, 워커·저장·승인 트랜잭션은 BE #7에서 추적한다. 새 연동 예제의 CI·사람 리뷰는 후속 PR에서 별도로 확인한다.

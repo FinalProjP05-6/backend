@@ -57,6 +57,10 @@ def test_rule_error_catalog_uses_be_category_names_and_explicit_retry_policy(cod
     assert category(code) == info.category
     assert retryable(code) == info.retryable
     assert info.retryable == (info.category == "transient")
+    # BE가 이미 등록한 코드는 P3 분류와 같아야 한다. 미등록 상태 자체는 요구하지 않는다.
+    if code in be_errors.INPUT | be_errors.CONFIG | be_errors.INTERNAL:
+        assert be_errors.category(code) == info.category
+        assert be_errors.retryable(code) == info.retryable
 
 
 @pytest.mark.parametrize("code", sorted(
@@ -68,11 +72,27 @@ def test_existing_be_error_codes_keep_their_current_behavior(code):
     assert retryable(code) == be_errors.retryable(code)
 
 
-def test_new_policy_code_does_not_inherit_be_unknown_code_retry_default():
-    # BE 공통 파일을 수정하지 않았으므로 신규 코드의 기본 분류는 여전히 transient다.
-    assert be_errors.retryable("POLICY_PARSE_FAILED") is True
-    assert retryable("POLICY_PARSE_FAILED") is False
-    assert to_be_failure(PolicyParseError()).queue_kwargs()["retryable"] is False
+@pytest.mark.parametrize("registered", [False, True])
+@pytest.mark.parametrize("code", ERROR_CATALOG)
+def test_policy_conversion_is_safe_before_and_after_be_registration(monkeypatch, registered, code):
+    # 양쪽 상태를 독립적으로 구성하여 BE 공통 등록 여부와 관계없이 안전한 변환을 검증한다.
+    for name, expected_category in (("INPUT", "input"), ("CONFIG", "config"), ("INTERNAL", "internal")):
+        codes = set(getattr(be_errors, name)) - set(ERROR_CATALOG)
+        if registered:
+            codes.update(c for c, info in ERROR_CATALOG.items() if info.category == expected_category)
+        monkeypatch.setattr(be_errors, name, frozenset(codes))
+    info = ERROR_CATALOG[code]
+    assert category(code) == info.category
+    assert retryable(code) == info.retryable
+    if registered:
+        assert be_errors.category(code) == info.category
+        assert be_errors.retryable(code) == info.retryable
+    else:
+        assert be_errors.category(code) == "transient"
+    failure = to_be_failure(PolicyParseError("비공개 원문"))
+    assert failure.queue_kwargs() == {
+        "error": "POLICY_PARSE_FAILED", "code": "POLICY_PARSE_FAILED", "retryable": False,
+    }
 
 
 def test_api_projection_matches_the_actual_processing_error_model():

@@ -123,7 +123,7 @@ else:
 
 응답의 message는 코드별 고정 문구다. 예외 원문·체인에 있는 경로, YAML 원문, 외부 공급자 응답은 직렬화하지 않는다. 이 형식에는 `amount`, `POLICY_VIOLATION` 같은 업무 판정 필드를 넣지 않는다. 정상적인 fail/review 결과는 실행 예외가 아니며 오류 변환 함수에 전달하면 TypeError가 발생한다.
 
-`be_adapter.py`만 `app.error_codes`를 import한다. 신규 Rule Engine 코드는 자체 기준으로 먼저 분류하고, 기존 BE 코드는 공통 `category()`·`retryable()`에 그대로 위임한다. **현재 BE 원본 분류기는 신규 POLICY_* 코드를 모르므로 기본적으로 transient로 본다.** 따라서 review-worker가 연결할 때는 이 어댑터가 반환하는 retryable을 명시적으로 넘겨야 한다. 기존 BE 공통 파일에 새 코드를 전역 등록한 상태는 아니다.
+`be_adapter.py`만 `app.error_codes`를 import한다. 신규 Rule Engine 코드는 자체 기준으로 먼저 분류하고, 기존 BE 코드는 공통 `category()`·`retryable()`에 그대로 위임한다. BE 공통 등록 전에는 모르는 코드가 transient로 분류될 수 있으므로 어댑터의 명시적 retryable을 전달한다. PR #36 후속 합의에 따라 P3 공개 계약 변경 병합 후 BE가 설정/일시/내부 오류로 나누어 등록한다. 등록 후에도 안전한 예외 변환을 위해 어댑터는 유지하며 테스트는 미등록 상태를 요구하지 않고 등록 전·후와 분류 일치를 검증한다. [BE 공통 등록 기준](execution.md#be-공통-오류-등록-기준--pr-36-후속-합의)을 따른다. P3에서 BE 공통 파일을 변경한 것은 아니다.
 
 아래 API는 실제로 구현되었으며 코드·인자 생성만 수행한다.
 
