@@ -58,5 +58,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # api image only, not pushed. extract-worker needs a document-ai clone (private repo).
+      # api and review-worker images, not pushed. extract-worker needs a document-ai clone (private repo).
       - run: docker build --target api -t backend-api:ci .
+      # Also compiles the integration example policy (--require-executable fails the build).
+      - run: docker build --target review-worker -t backend-review-worker:ci .
+      - name: review-worker loads its compiled policy and fixture (no DB, no key)
+        run: |
+          docker run --rm \
+            -e DATABASE_URL=postgresql+psycopg://ci@localhost/ci \
+            -e REVIEW_POLICY_PATH=/srv/review-policies/examples/tuition_integration.json \
+            -e REVIEW_FIXTURE_PATH=/srv/app/worker/review_fixtures/tuition_integration_demo.json \
+            backend-review-worker:ci python -c "from app.config import settings; from app.worker.review import load_setup; s = load_setup(settings.review_policy_path, settings.review_fixture_path); print(s.policy.ref.model_dump(), s.fixture.fixture_id)"
