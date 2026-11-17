@@ -43,7 +43,9 @@ from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
-from app.worker.review_inputs import Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys
+from app.worker.review_inputs import (
+    INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
+)
 
 log = logging.getLogger("review-worker")
 
@@ -120,6 +122,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
         "application_sha256": application_sha256(application),
+        "input_rules": INPUT_RULES_VERSION,
         "decision_client_version": client.version,
     })
 
