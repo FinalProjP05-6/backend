@@ -179,4 +179,42 @@ class PolicyDefinition(PolicyModel):
             or any(condition.configuration_status != "confirmed" for condition in self.conditions)
         ):
             raise ValueError("초안 또는 미확정 조건이 있는 정책은 실행을 활성화할 수 없습니다.")
+        if self.schema_version == "rule-policy-v3-draft" and self.execution_enabled:
+            self._validate_case_inputs(plans)
         return self
+
+    def _validate_case_inputs(self, plans):
+        """컴파일러를 거치지 않은 활성 v3도 동일한 실행 가능 범위로 제한한다."""
+        derived = {
+            key for _, plan in plans
+            for key in (plan.eligible_fact, plan.candidate_fact)
+        }
+        case_map = {case.id: case for case in self.calculation_cases}
+        for case_id, plan in plans:
+            case = case_map.get(case_id)
+            for condition in self.conditions:
+                if case_id and condition.benefit_ids and case_id not in condition.benefit_ids:
+                    continue
+                if (
+                    condition.method != "code" and condition.decision is None
+                    and not (condition.method == "jev" and condition.id == plan.classification_condition_id)
+                ):
+                    raise ValueError("AI 조건은 적용 지급 표마다 해석할 수 있어야 합니다.")
+                for block in condition.checks:
+                    # 확정된 다른 지급 표에만 적용되는 블록은 입력을 읽지 않는다.
+                    if case and any(
+                        g.field == case.selector_field
+                        and type(g.equals) is type(case.selector_value)
+                        and g.equals != case.selector_value
+                        for g in block.when
+                    ):
+                        continue
+                    fields = block.model_dump()
+                    read = set(fields.get("fields", []))
+                    read.update(fields[key] for key in ("field", "left", "right", "flag_field") if key in fields)
+                    read.update(g.field for g in block.when)
+                    calculated = read & derived
+                    if calculated and condition.stage != 2:
+                        raise ValueError("계산 전 검사는 산출값을 읽을 수 없습니다.")
+                    if not calculated <= {plan.eligible_fact, plan.candidate_fact}:
+                        raise ValueError("계산 후 검사는 적용 지급 표의 산출값만 읽어야 합니다.")

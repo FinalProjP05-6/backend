@@ -235,6 +235,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         for row in bindings.calculations
         for key in (row.eligible_fact, row.candidate_fact)
     }
+    calculation_by_benefit = {row.benefit_id: row for row in bindings.calculations}
     # 같은 기준을 다른 지급 표에서 읽은 것만으로 연결 완료 처리하지 않는다.
     used_refs: dict[str, set[str]] = {}
 
@@ -304,6 +305,59 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         used_refs.setdefault(path, set()).update(applicable_consumers(path, consumers))
         return result
 
+    def validate_block_inputs(raw, condition):
+        """단위뿐 아니라 선언된 입력의 정체성과 산출값의 소유 대상을 확인한다."""
+        unit_by_field = {
+            "amount_krw": "KRW",
+            "years": "years",
+            "age_min": "age",
+            "age_max": "age",
+            "payments_per_year": "count_per_year",
+            "max_terms": "count",
+            "maximum": "count",
+            "minimum_days": "days",
+        }
+        for source_field in ("maximum_ref", "threshold_ref"):
+            if source_field not in raw:
+                continue
+            path = raw[source_field]
+            binding = inputs.get(raw.get("field"))
+            if (
+                binding is None
+                or binding.data_type != "integer"
+                or binding.unit != unit_by_field.get(path.split(".")[-1])
+            ):
+                raise PolicyValidationError(
+                    "수치 검사 입력과 정책 기준의 단위가 다릅니다."
+                )
+            parent_path = path.rsplit(".", 1)[0]
+            if parent_path.split(".")[-1] in {"count_limit", "duration_limit"}:
+                declared = _reference(data, parent_path)
+                if raw.get("field") != declared["input_id"]:
+                    raise PolicyValidationError(
+                        "수치 기준에 선언된 입력과 검사 입력이 다릅니다."
+                    )
+        aliases = [*raw.get("fields", [])] + [
+            raw[key] for key in ("field", "left", "right", "flag_field") if key in raw
+        ]
+        derived = {fact(alias) for alias in aliases} & engine_fact_keys
+        if not derived:
+            return
+        if condition.stage != 2:
+            raise PolicyValidationError(
+                "계산 산출값은 stage 2에서만 참조할 수 있습니다."
+            )
+        consumers = condition_scopes[condition.id]
+        for key, path in raw.items():
+            if key.endswith("_ref"):
+                consumers = applicable_consumers(path, consumers)
+        for benefit_id in consumers:
+            plan = calculation_by_benefit[benefit_id]
+            if not derived <= {plan.eligible_fact, plan.candidate_fact}:
+                raise PolicyValidationError(
+                    "계산 후 검사가 다른 지급 표의 산출값을 참조합니다."
+                )
+
     conditions = []
     requirements = {
         "required": {"fields"},
@@ -321,6 +375,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 raise PolicyValidationError(
                     "검사 종류와 입력·기준 참조 필드가 일치하지 않습니다."
                 )
+            validate_block_inputs(raw, row)
             output = {"kind": block.kind}
             for field in requirements[block.kind]:
                 value = raw[field]
@@ -334,29 +389,6 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                     output[field] = value
                 else:
                     output[field] = fact(value)
-            unit_by_field = {
-                "amount_krw": "KRW",
-                "years": "years",
-                "age_min": "age",
-                "age_max": "age",
-                "payments_per_year": "count_per_year",
-                "max_terms": "count",
-                "maximum": "count",
-                "minimum_days": "days",
-            }
-            for source_field in ("maximum_ref", "threshold_ref"):
-                if source_field in raw:
-                    expected_unit = unit_by_field.get(raw[source_field].split(".")[-1])
-                    binding = inputs.get(raw.get("field"))
-                    if (
-                        expected_unit is None
-                        or binding is None
-                        or binding.data_type != "integer"
-                        or binding.unit != expected_unit
-                    ):
-                        raise PolicyValidationError(
-                            "수치 검사 입력과 정책 기준의 단위가 다릅니다."
-                        )
             if block.kind == "allowed_values":
                 expected = {"string": str, "integer": int, "boolean": bool}[
                     inputs[raw["field"]].data_type
@@ -453,17 +485,18 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 decision=row.decision.model_dump(mode="json") if row.decision else None,
             )
         )
-    classification_ids = {
-        row.classification_condition_id for row in bindings.calculations
-    }
     if any(
         row.method != "code"
-        and row.id not in classification_ids
         and row.decision is None
+        and any(
+            row.method != "jev"
+            or calculation_by_benefit[benefit_id].classification_condition_id != row.id
+            for benefit_id in condition_scopes[row.id]
+        )
         for row in bindings.conditions
     ):
         raise PolicyNotExecutableError(
-            "AI·혼합 조건에는 명시적인 대상 범위와 판단값 해석이 필요합니다."
+            "AI·혼합 조건은 적용 지급 표마다 분류 조건 또는 명시적 판단값 해석이 필요합니다."
         )
 
     def compile_approval(limit, selectors, consumers):
@@ -577,26 +610,6 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             ):
                 raise PolicyValidationError(
                     "엔진 산출 입력은 원 단위 정수로 선언해야 합니다."
-                )
-            if any(
-                key in [fact(alias) for alias in (block.fields or [])]
-                or key
-                in [
-                    fact(alias)
-                    for alias in (
-                        block.field,
-                        block.left,
-                        block.right,
-                        block.flag_field,
-                    )
-                    if alias is not None
-                ]
-                for condition in bindings.conditions
-                if condition.stage != 2
-                for block in condition.checks
-            ):
-                raise PolicyValidationError(
-                    "계산 산출값은 stage 2에서만 참조할 수 있습니다."
                 )
         approval_cases = []
         for row in binding.approval_limit_cases:
