@@ -1,6 +1,7 @@
 """Upload storage on S3 (moto, no AWS account, no key) and the start-up checks of STORAGE_BACKEND.
 The local disk path keeps its own tests (test_upload.py, test_worker.py)."""
 
+import base64
 import io
 import logging
 import tempfile
@@ -9,6 +10,7 @@ import boto3
 import pytest
 from botocore import exceptions as bce
 from botocore.exceptions import ClientError
+from botocore.httpchecksum import Crc32Checksum, StreamingChecksumBody
 from botocore.response import StreamingBody
 from botocore.retries.standard import ExponentialBackoff
 from botocore.stub import Stubber
@@ -55,7 +57,7 @@ def s3(monkeypatch, tmp_path):
     # developer's own ~/.aws profile out of the tests.
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    for name in ("AWS_SESSION_TOKEN", "AWS_PROFILE"):
+    for name in ("AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_MAX_ATTEMPTS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "no-credentials"))
     monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "no-config"))
@@ -155,9 +157,9 @@ def _raise_on_send(store, op, error) -> list[int]:
     return attempts
 
 
-def _stub_body(store, raw, length) -> None:
+def _stub_body(store, body, length) -> None:
     stub = Stubber(store._s3)
-    stub.add_response("get_object", {"Body": StreamingBody(raw, length), "ContentLength": length})
+    stub.add_response("get_object", {"Body": body, "ContentLength": length})
     stub.activate()
 
 
@@ -183,10 +185,13 @@ CONNECTION_ERRORS = [
     bce.ReadTimeoutError(endpoint_url="https://s3.example"),
     bce.ConnectionClosedError(endpoint_url="https://s3.example"),
 ]
-STREAM_FAILURES = {
-    "ResponseStreamingError": lambda: (BrokenStream(ProtocolError("connection broken")), 1000),
-    "ReadTimeoutError": lambda: (BrokenStream(URLLib3ReadTimeoutError(None, None, "read timed out")), 1000),
-    "IncompleteReadError": lambda: (io.BytesIO(b"%PDF-1.4 short"), 1000),  # shorter than Content-Length
+_BAD_CRC32 = base64.b64encode(b"\0\0\0\0").decode()
+STREAM_FAILURES = {  # (body, Content-Length): what botocore hands back for a broken download
+    "ResponseStreamingError": lambda: (StreamingBody(BrokenStream(ProtocolError("connection broken")), 1000), 1000),
+    "ReadTimeoutError": lambda: (StreamingBody(BrokenStream(URLLib3ReadTimeoutError(None, None, "read timed out")), 1000), 1000),
+    "IncompleteReadError": lambda: (StreamingBody(io.BytesIO(b"%PDF-1.4 short"), 1000), 1000),  # shorter than Content-Length
+    # Full length, but the bytes do not match the checksum S3 sent (damaged in transit).
+    "FlexibleChecksumError": lambda: (StreamingChecksumBody(io.BytesIO(make_pdf()), len(make_pdf()), Crc32Checksum(), _BAD_CRC32), len(make_pdf())),
 }
 
 
@@ -222,6 +227,55 @@ def test_put_connection_error_is_retried_by_botocore_then_503(client, store, s3,
     assert (r.status_code, r.json()["detail"]["code"]) == (503, "STORAGE_UNAVAILABLE")
     assert len(attempts) == 3  # botocore standard mode
     assert _no_document_saved() and _objects(s3) == [] and list(temp_dir.iterdir()) == []
+
+
+class RecordingDelete:
+    """Wraps a store; records delete() calls and whether the object was there at that moment."""
+
+    def __init__(self, store, s3):
+        self._store, self._s3, self.calls = store, s3, []
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+    def delete(self, key):
+        self.calls.append((key, self._store.object_key(key) in _objects(self._s3)))
+        self._store.delete(key)
+
+
+def test_put_whose_response_is_lost_deletes_the_stored_object(client, store, s3, temp_dir):
+    # moto stores the object, then the call fails (raised in after-call, once the response is in): S3
+    # has the object but the api only sees a connection error.
+    def lose_response(**_):
+        raise bce.ConnectionClosedError(endpoint_url="https://s3.example")
+    store._s3.meta.events.register("after-call.s3.PutObject", lose_response)
+    recording = RecordingDelete(store, s3)
+    app.dependency_overrides[storage.get_storage] = lambda: recording
+    r = _post(client, make_pdf())
+    assert (r.status_code, r.json()["detail"]["code"]) == (503, "STORAGE_UNAVAILABLE")
+    assert [stored for _, stored in recording.calls] == [True]  # it was there, and was removed
+    assert _objects(s3) == [] and _no_document_saved() and list(temp_dir.iterdir()) == []
+
+
+def test_failed_cleanup_is_ignored_and_logs_only_the_key(client, store, s3, temp_dir, caplog):
+    _raise_on_send(store, "PutObject", bce.EndpointConnectionError(endpoint_url="https://s3.example"))
+    _raise_on_send(store, "DeleteObject", bce.EndpointConnectionError(endpoint_url="https://s3.example"))
+    with caplog.at_level(logging.WARNING):
+        r = _post(client, make_pdf(), name="홍길동_납입증명서.pdf")
+    assert (r.status_code, r.json()["detail"]["code"]) == (503, "STORAGE_UNAVAILABLE")  # the put error, not the delete's
+    line = next(rec.getMessage() for rec in caplog.records if rec.name == "upload")
+    assert line.startswith("upload cleanup failed") and line.rsplit("key=", 1)[1].count("/") == 1
+    assert "홍길동" not in caplog.text and "납입증명서" not in caplog.text
+    assert _no_document_saved() and list(temp_dir.iterdir()) == []
+
+
+def test_aws_max_attempts_in_the_environment_does_not_change_the_attempts(client, s3, monkeypatch):
+    monkeypatch.setenv("AWS_MAX_ATTEMPTS", "1")
+    pinned = storage.S3Storage(bucket=BUCKET, prefix="uploads/", region=REGION)
+    attempts = _raise_on_send(pinned, "PutObject", bce.EndpointConnectionError(endpoint_url="https://s3.example"))
+    app.dependency_overrides[storage.get_storage] = lambda: pinned
+    assert _post(client, make_pdf()).status_code == 503
+    assert len(attempts) == 3
 
 
 def test_put_without_credentials_is_config_error(client, store, s3, temp_dir, monkeypatch, caplog):

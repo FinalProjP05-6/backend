@@ -164,8 +164,11 @@ def classify_s3_error(e: Exception) -> StorageError:
         return StorageConfigError(f"s3 request refused ({code or status})")
     # ConnectionError: endpoint, connect timeout, proxy, TLS. HTTPClientError: read timeout, connection
     # closed, and ResponseStreamingError while reading the body. IncompleteReadError: body shorter
-    # than Content-Length.
-    if isinstance(e, (bce.ConnectionError, bce.HTTPClientError, bce.IncompleteReadError)):
+    # than Content-Length. FlexibleChecksumError: the bytes received do not match the checksum S3 sent
+    # for them, i.e. damaged in transit (a changed stored object has a matching new checksum and is
+    # caught later as INPUT_SHA256_MISMATCH).
+    if isinstance(e, (bce.ConnectionError, bce.HTTPClientError, bce.IncompleteReadError,
+                      bce.FlexibleChecksumError)):
         return StorageUnavailable(f"s3 not reachable ({type(e).__name__})")
     if isinstance(e, bce.NoCredentialsError):
         return StorageConfigError("no AWS credentials (IRSA ServiceAccount missing?)")
@@ -184,10 +187,11 @@ class S3Storage:
             import boto3
             from botocore.config import Config
 
-            # Default credential chain only (IRSA on the cluster). botocore's standard retry mode (3
-            # attempts) retries transient errors itself; what still fails goes to the job queue's retry.
+            # Default credential chain only (IRSA on the cluster). botocore's standard retry mode
+            # retries transient errors itself; what still fails goes to the job queue's retry. The 3
+            # attempts are fixed here so an AWS_MAX_ATTEMPTS in the environment does not change them.
             client = boto3.client("s3", region_name=region, config=Config(
-                retries={"mode": "standard"}, connect_timeout=5, read_timeout=30))
+                retries={"mode": "standard", "total_max_attempts": 3}, connect_timeout=5, read_timeout=30))
         self._s3 = client
 
     def object_key(self, key: str) -> str:

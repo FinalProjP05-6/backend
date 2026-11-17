@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -12,6 +14,7 @@ from app.jobs.base import JobQueue
 from app.models import Claim, Document
 
 router = APIRouter(prefix="/claims/{claim_id}/documents", tags=["documents"])
+log = logging.getLogger("upload")
 
 
 class DocumentAccepted(BaseModel):
@@ -19,6 +22,15 @@ class DocumentAccepted(BaseModel):
     job_id: int
     sha256: str
     size_bytes: int
+
+
+def _discard(store: storage.Storage, key: str) -> None:
+    """Best-effort removal of an object no Document points to. A failure is only logged (key only):
+    the error the caller sees is the original one."""
+    try:
+        store.delete(key)
+    except storage.StorageError:
+        log.warning("upload cleanup failed, object may be left key=%s", key)
 
 
 def _storage_failed(e: storage.StorageError) -> HTTPException:
@@ -44,7 +56,8 @@ def upload_document(
     session.rollback()
 
     # Temporary file -> size limit and sha256 -> content check -> storage -> DB. The temporary file
-    # is removed whatever happens; the stored object only if the DB step fails.
+    # is removed whatever happens; the stored object if the put or the DB step fails (S3 can store
+    # the object and then lose the response, so a failed put may still have left it).
     try:
         received = storage.receive_upload(file.file, max_bytes=settings.max_upload_bytes)
     except storage.FileTooLarge:
@@ -61,6 +74,7 @@ def upload_document(
         try:
             store.put(received.path, key)
         except storage.StorageError as e:
+            _discard(store, key)
             raise _storage_failed(e) from None
     finally:
         received.path.unlink(missing_ok=True)
@@ -80,10 +94,7 @@ def upload_document(
         session.commit()
     except BaseException:
         session.rollback()
-        try:
-            store.delete(key)
-        except storage.StorageError:
-            pass  # logged by the storage (key only); the DB error below is what the caller sees
+        _discard(store, key)
         raise
 
     return DocumentAccepted(document_id=doc.id, job_id=job_id, sha256=received.sha256, size_bytes=received.size)
