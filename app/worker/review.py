@@ -29,6 +29,7 @@ from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
 from app.application import application_sha256
+from app.logging_config import configure_logging
 from app.models import Claim, Document, ExtractionResult, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
@@ -366,7 +367,7 @@ def _emit(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient, outcome: 
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:

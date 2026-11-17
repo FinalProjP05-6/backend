@@ -20,6 +20,7 @@ from app.db import SessionLocal
 from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue, NewJob
+from app.logging_config import configure_logging
 from app.models import Document, ExtractionResult
 from app.storage import Storage, StorageError, StorageObjectMissing, StorageUnavailable, get_storage
 from app.worker import job_log
@@ -326,7 +327,7 @@ def make_extractor() -> Extractor:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     # Storage settings first (s3 without a bucket, local inside Kubernetes): exit before any claim.
     try:
         store = get_storage()
