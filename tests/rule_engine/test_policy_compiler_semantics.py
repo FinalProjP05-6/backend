@@ -1,5 +1,7 @@
 """같은 단위의 다른 입력·분류 해석·계산 후 산출값 소유권을 대조한다."""
 
+import json
+
 import pytest
 
 from app.rule_engine.calculator import calculate
@@ -7,7 +9,7 @@ from app.rule_engine.engine import check
 from app.rule_engine.errors import PolicyNotExecutableError, PolicyValidationError
 from app.rule_engine.execution_schemas import ConditionDecision
 from app.rule_engine.policy_compiler import compile_authoring_bytes
-from app.rule_engine.policy_loader import PolicyResolver
+from app.rule_engine.policy_loader import PolicyResolver, load_policy_bytes
 from tests.rule_engine.execution_fixtures import (
     authoring_and_bindings,
     calculation,
@@ -254,9 +256,6 @@ def test_case_guard_limits_the_derived_ownership_check_to_executed_blocks(alias)
 
 @pytest.mark.parametrize("mutation", ["classification", "derived"])
 def test_runtime_v3_loader_also_rejects_uninterpreted_or_foreign_case_inputs(mutation):
-    import json
-    from app.rule_engine.policy_loader import load_policy_bytes
-
     if mutation == "classification":
         author, bindings = classification_policy(["fixed_demo"])
         compiled = compile_authoring_bytes(encode(author, bindings), bindings)
@@ -271,3 +270,162 @@ def test_runtime_v3_loader_also_rejects_uninterpreted_or_foreign_case_inputs(mut
         ]["fields"] = ["engine.other_eligible"]
     with pytest.raises(PolicyValidationError):
         load_policy_bytes(json.dumps(runtime).encode())
+
+
+@pytest.mark.parametrize("stage", [1, 2])
+@pytest.mark.parametrize("alias", ["eligible", "other_eligible"])
+def test_generated_when_rejects_derived_selectors_before_block_validation(stage, alias):
+    author, bindings = separate_outputs()
+    author["inputs"].append(
+        dict(
+            id="observed",
+            label="가상 외부 금액",
+            fact_key="observed",
+            data_type="integer",
+            unit="KRW",
+        )
+    )
+    source, connection = condition(
+        "guarded",
+        targets=[],
+        checks=[
+            dict(
+                kind="limit",
+                field="observed",
+                maximum_ref="conditions.guarded.limits.cap.amount_krw",
+            )
+        ],
+    )
+    source["limits"] = [
+        dict(
+            id="cap",
+            selector=dict(input_id=alias, equals=200),
+            label="가상 가드 기준",
+            amount_krw=200,
+            basis="가상 자료",
+            period="일회",
+            reference_year=2026,
+            status="원문확인",
+        )
+    ]
+    connection["stage"] = stage
+    author["conditions"].append(source)
+    bindings["conditions"].append(connection)
+    # when은 원본 selector에서 생성되므로 별칭 검사 전에 순환 연결로 거부한다.
+    with pytest.raises(PolicyValidationError, match="대상 선택 기준은 엔진 산출값"):
+        compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+def test_binding_cannot_inject_an_explicit_when_guard():
+    author, bindings = separate_outputs()
+    bindings["conditions"][1]["checks"][0]["when"] = [
+        dict(field="other_eligible", equals=100)
+    ]
+    with pytest.raises(PolicyValidationError, match="실행 연결의 필드·타입·참조"):
+        compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+def test_own_output_guarded_by_benefit_compiles_reloads_and_runs_both_cases():
+    author, bindings = separate_outputs()
+    source, connection = condition(
+        "guarded",
+        targets=[],
+        checks=[
+            dict(
+                kind="limit",
+                field="eligible",
+                maximum_ref="benefits.fixed_demo.amount_krw",
+            )
+        ],
+    )
+    connection["stage"] = 2
+    author["conditions"].append(source)
+    bindings["conditions"].append(connection)
+    compiled = compile_authoring_bytes(encode(author, bindings), bindings)
+    runtime = compiled.definition.model_dump(mode="json")
+    block = next(c for c in runtime["conditions"] if c["id"] == "guarded")["checks"][-1]
+    assert block["when"] == [dict(field="kind", equals="fixed")]
+    reloaded = load_policy_bytes(json.dumps(runtime).encode())
+    assert reloaded.definition == compiled.definition
+    assert execute(reloaded).amount == 200
+    assert execute(reloaded, kind="other", amount=100).amount == 100
+
+
+@pytest.mark.parametrize("with_decision", [False, True])
+def test_mixed_classification_is_not_an_executable_classification_method(with_decision):
+    author, bindings = classification_policy(["fixed_demo"])
+    connection = bindings["conditions"][-1]
+    connection["method"] = "code+jev"
+    if with_decision:
+        connection["decision"] = dict(
+            scope="all_documents", pass_values=["clear"], fail_values=["other"]
+        )
+    error = PolicyValidationError if with_decision else PolicyNotExecutableError
+    with pytest.raises(error):
+        compile_authoring_bytes(encode(author, bindings), bindings)
+
+
+@pytest.mark.parametrize("with_decision", [False, True])
+def test_direct_loader_also_rejects_mixed_classification_even_with_decision(
+    with_decision,
+):
+    author, bindings = classification_policy(["fixed_demo"])
+    compiled = compile_authoring_bytes(encode(author, bindings), bindings)
+    runtime = compiled.definition.model_dump(mode="json")
+    classification = next(c for c in runtime["conditions"] if c["id"] == "items")
+    classification["method"] = "code+jev"
+    if with_decision:
+        classification["decision"] = dict(
+            scope="all_documents", pass_values=["clear"], fail_values=["other"]
+        )
+    with pytest.raises(PolicyValidationError):
+        load_policy_bytes(json.dumps(runtime).encode())
+
+
+@pytest.mark.parametrize(
+    "with_decision,judgment,status",
+    [
+        (False, None, None),
+        (True, None, "undetermined"),
+        (True, "clear", "calculated"),
+        (True, "other", "policy_violation"),
+    ],
+)
+def test_mixed_non_classification_requires_and_executes_explicit_decision(
+    with_decision, judgment, status
+):
+    author, bindings = classification_policy(["fixed_demo"])
+    source, connection = condition(
+        "school",
+        targets=["fixed_demo"],
+        checks=[dict(kind="required", fields=["role"])],
+    )
+    connection.update(stage=1, method="code+jev")
+    if with_decision:
+        connection["decision"] = dict(
+            scope="all_documents", pass_values=["clear"], fail_values=["other"]
+        )
+    author["conditions"].append(source)
+    bindings["conditions"].append(connection)
+    if not with_decision:
+        with pytest.raises(PolicyNotExecutableError, match="적용 지급 표"):
+            compile_authoring_bytes(encode(author, bindings), bindings)
+        return
+    loaded = compile_authoring_bytes(encode(author, bindings), bindings)
+    request, resolver = classified_request(loaded)
+    if judgment is not None:
+        request.decisions = [
+            ConditionDecision(
+                request_id="school-document",
+                submission_id=request.submission_id,
+                policy=loaded.ref,
+                condition_id="school",
+                target_kind="document",
+                document_id="d",
+                extraction_run_id="r",
+                execution_status="completed",
+                condition_status="classified",
+                value=judgment,
+            )
+        ]
+    assert calculate(request, resolver=resolver).status == status
