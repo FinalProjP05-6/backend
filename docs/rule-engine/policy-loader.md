@@ -45,7 +45,7 @@
 
 `maximum: null`은 미확정이다. 해당 조건을 `configuration_status: confirmed`로 표시하면 검증에 실패한다. 실행을 활성화하려면 정책의 `approval_status`와 모든 조건의 `configuration_status`가 `confirmed`여야 한다. 이 표시는 정책 작성자가 전달한 메타데이터이며 실제 담당자의 승인 이력·권한을 검증하는 기능은 Backend 책임이다. 출처 코드가 있다고 현업 원본 확인이나 운영 승인이 완료된 것으로 간주하지 않는다.
 
-`policies/drafts/tuition_v1.yaml`은 기존 참조 스냅샷이므로 이 로더가 실행 정책으로 받지 않는다. 형식을 조용히 변환하거나 미확정 한도를 채워 넣지 않는다. 이번 테스트의 `tests/rule_engine/fixtures/synthetic_policy.yaml`만 가상 지원 종류·조항·조건을 사용하며 운영 정책으로 배포하지 않는다.
+기존 참조 스냅샷은 `policies/references/tuition_rag_v0_2.yaml`에 보존했다. 현재 `policies/drafts/tuition_v1.yaml`은 [현업 사규 작성용 정책표](tuition-source-policy.md)다. 두 형식 모두 이 실행 로더가 받지 않는다. 형식을 조용히 변환하거나 미확정 한도를 채워 넣지 않는다. `tests/rule_engine/fixtures/synthetic_policy.yaml`은 가상 지원 종류·조항·조건을 사용하며 운영 정책으로 배포하지 않는다.
 
 ## 호출 예시
 

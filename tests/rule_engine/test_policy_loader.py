@@ -128,10 +128,16 @@ def test_optional_naming_registry_rejects_unknown_condition_ids():
         validate_policy(DATA, allowed_condition_ids=ids - {"item_class"})
 
 
-def test_reference_only_tuition_snapshot_is_not_an_executable_policy():
+def test_tuition_authoring_document_is_not_an_executable_policy():
     draft = Path(__file__).resolve().parents[2] / "policies/drafts/tuition_v1.yaml"
     with pytest.raises(PolicyValidationError):
         load_policy_file(draft)
+
+
+def test_archived_rag_snapshot_is_still_not_an_executable_policy():
+    reference = Path(__file__).resolve().parents[2] / "policies/references/tuition_rag_v0_2.yaml"
+    with pytest.raises(PolicyValidationError):
+        load_policy_file(reference)
 
 
 def test_validated_definition_cannot_be_mutated_or_changed_through_original_data():
