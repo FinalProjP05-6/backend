@@ -6,3 +6,4 @@ data
 CLAUDE.local.md
 __pycache__
 .pytest_cache
+.document-ai
