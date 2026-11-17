@@ -105,3 +105,54 @@ class ExtractionResult(Base):
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
     timing: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReviewResult(Base):
+    """One review-worker output per succeeded review job: what went into the Rule Engine (with the
+    source of every value), check(), each Decision AI request and its original response, and
+    calculate(). Rows are never updated; the API shows the row of the latest review job.
+
+    The JSON keeps the Rule Engine / Decision AI contract shapes as returned (rule-check-*,
+    rule-calculate-*, decision-common-*). BE does not reshape or recompute them."""
+
+    __tablename__ = "review_results"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_review_results_job_id"),
+        Index("ix_review_results_reuse", "reuse_key", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
+    # The extraction result that was reviewed, and its extract run.
+    extraction_result_id: Mapped[int] = mapped_column(ForeignKey("extraction_results.id"))
+    extraction_run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # The review job's input_sha256 (hash of the reviewed {extraction, review}).
+    input_sha256: Mapped[str] = mapped_column(String(64))
+    # Hash of everything else the result depends on: input_sha256, policy, fixture, Decision client.
+    # A later job with the same key copies this row instead of calling Decision AI again.
+    reuse_key: Mapped[str] = mapped_column(String(64))
+    reused_from_id: Mapped[int | None] = mapped_column(ForeignKey("review_results.id"))
+    # PolicyRef used for this result: {program_code, policy_version, policy_sha256}.
+    policy_ref: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # "mock" or the decision-ai commit.
+    decision_client_version: Mapped[str] = mapped_column(String(64))
+    # calculate() status: calculated / undetermined / policy_violation.
+    status: Mapped[str] = mapped_column(String(32))
+    # Inputs given to the Rule Engine with their source (document / fixture / none).
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    check_request: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    check_result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Requests as sent (the document bundle replaced by a reference to extraction_result_id),
+    # and the original responses, unchanged.
+    decision_requests: Mapped[list[Any]] = mapped_column(JSONB)
+    decision_responses: Mapped[list[Any]] = mapped_column(JSONB)
+    calculation_request: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    calculation_result: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Decision AI failures kept as "not run" in the result (not retried), e.g.
+    # [{"item_id": ..., "code": ...}]. null when every call succeeded or none was needed.
+    error: Mapped[list[Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Worker-side processing time, Rule Engine (inputs + check + calculate) and Decision AI apart.
+    rule_ms: Mapped[int] = mapped_column(Integer)
+    decision_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
