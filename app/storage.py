@@ -1,9 +1,32 @@
-import hashlib
-import uuid
-from pathlib import Path
-from typing import BinaryIO
+"""Where uploaded files live: local disk or S3, chosen by STORAGE_BACKEND (never by guessing).
 
+Business code (app/api/documents.py, app/worker/extract.py) uses only the Storage interface and the
+helpers here; no boto3 call or path joining appears there. Keys are relative, `<claim_id>/<uuid>`, and
+are what Document.storage_path stores. S3Storage puts S3_PREFIX in front; LocalStorage resolves them
+under UPLOAD_DIR.
+
+Credentials: S3Storage uses boto3's default credential chain. On the cluster that is IRSA (the
+ServiceAccount injects them); no access key is read from settings, code or examples.
+Logs carry the object key and size only: no file name, URL or credential.
+"""
+
+import hashlib
+import logging
+import os
+import shutil
+import tempfile
+import uuid
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path, PurePosixPath
+from typing import BinaryIO, Protocol
+
+from app import error_codes
 from app.config import settings
+
+log = logging.getLogger("storage")
 
 CHUNK = 1024 * 1024
 
@@ -12,26 +35,218 @@ class FileTooLarge(Exception):
     pass
 
 
-def save_upload(src: BinaryIO, claim_id: int) -> tuple[str, int, str]:
-    """Stream to disk. Returns (relative path, size, sha256)."""
-    rel = Path(str(claim_id)) / uuid.uuid4().hex
-    dest = settings.upload_dir / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
+class StorageError(Exception):
+    """A storage operation failed. `code` is an app.error_codes code; the message is ours, never a
+    provider message (it can contain the bucket, key or request details)."""
+
+    code = error_codes.STORAGE_CONFIG_ERROR
+
+
+class StorageObjectMissing(StorageError):
+    code = error_codes.INPUT_FILE_MISSING
+
+
+class StorageUnavailable(StorageError):
+    """Connection, timeout, 5xx or throttling: worth retrying later."""
+
+    code = error_codes.STORAGE_UNAVAILABLE
+
+
+class StorageConfigError(StorageError):
+    """Wrong settings or no access (no bucket, denied, no credentials). Retrying does not help."""
+
+    code = error_codes.STORAGE_CONFIG_ERROR
+
+
+class Storage(Protocol):
+    name: str
+
+    def put(self, src: Path, key: str) -> None:
+        """Store the file at `src` under `key`. `src` may be moved or left; the caller deletes it."""
+        ...
+
+    def local_copy(self, key: str) -> AbstractContextManager[Path]:
+        """A local path with the object's bytes for the duration of the block. Raises
+        StorageObjectMissing if there is no such object. Any temporary file is removed afterwards."""
+        ...
+
+    def delete(self, key: str) -> None:
+        """Remove the object; no error if it is already gone."""
+        ...
+
+
+def _check_key(key: str) -> PurePosixPath:
+    p = PurePosixPath(key)
+    if not key or p.is_absolute() or any(part in ("", ".", "..") for part in key.split("/")):
+        raise StorageConfigError("invalid storage key")
+    return p
+
+
+def new_key(claim_id: int) -> str:
+    return f"{claim_id}/{uuid.uuid4().hex}"
+
+
+@dataclass(frozen=True)
+class ReceivedFile:
+    path: Path
+    size: int
+    sha256: str
+
+
+def receive_upload(src: BinaryIO, *, max_bytes: int) -> ReceivedFile:
+    """Stream the request body into a temporary file, with the size limit and sha256.
+    The caller deletes `path` (also on success). Raises FileTooLarge; nothing is left behind then."""
+    fd, name = tempfile.mkstemp(prefix="upload-")
+    path = Path(name)
     digest = hashlib.sha256()
     size = 0
     try:
-        with dest.open("wb") as out:
+        with os.fdopen(fd, "wb") as out:
             while chunk := src.read(CHUNK):
                 size += len(chunk)
-                if size > settings.max_upload_bytes:
+                if size > max_bytes:
                     raise FileTooLarge
                 digest.update(chunk)
                 out.write(chunk)
     except BaseException:
-        dest.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
         raise
-    return str(rel), size, digest.hexdigest()
+    return ReceivedFile(path, size, digest.hexdigest())
 
 
-def delete(rel: str) -> None:
-    (settings.upload_dir / rel).unlink(missing_ok=True)
+class LocalStorage:
+    """Files under UPLOAD_DIR (read at call time, so tests can point it elsewhere). Local and CI default."""
+
+    name = "local"
+
+    def _path(self, key: str) -> Path:
+        return settings.upload_dir / _check_key(key)
+
+    def put(self, src: Path, key: str) -> None:
+        dest = self._path(key)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(src, dest)
+
+    @contextmanager
+    def local_copy(self, key: str) -> Iterator[Path]:
+        path = self._path(key)
+        if not path.is_file():
+            raise StorageObjectMissing("object not found")
+        yield path  # the stored file itself: nothing to clean up
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
+
+
+# S3 error codes (botocore ClientError Error.Code) that mean "try again later".
+_S3_TRANSIENT_CODES = frozenset({
+    "Throttling", "ThrottlingException", "SlowDown", "RequestLimitExceeded", "RequestThrottled",
+    "TooManyRequestsException", "ProvisionedThroughputExceededException", "RequestTimeout",
+    "RequestTimeTooSkewed", "InternalError", "ServiceUnavailable",
+})
+_S3_MISSING_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
+
+
+def classify_s3_error(e: Exception) -> StorageError:
+    """botocore exception -> StorageError. Only the class is kept, not the provider's message."""
+    from botocore import exceptions as bce
+
+    if isinstance(e, bce.ClientError):
+        code = str(e.response.get("Error", {}).get("Code", ""))
+        status = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
+        if code in _S3_MISSING_CODES:
+            return StorageObjectMissing("object not found")
+        if code in _S3_TRANSIENT_CODES or status >= 500 or status == 429:
+            return StorageUnavailable(f"s3 temporarily unavailable ({code or status})")
+        return StorageConfigError(f"s3 request refused ({code or status})")
+    if isinstance(e, (bce.EndpointConnectionError, bce.ConnectTimeoutError, bce.ReadTimeoutError,
+                      bce.ConnectionClosedError, bce.ConnectionError)):
+        return StorageUnavailable(f"s3 not reachable ({type(e).__name__})")
+    if isinstance(e, bce.NoCredentialsError):
+        return StorageConfigError("no AWS credentials (IRSA ServiceAccount missing?)")
+    return StorageConfigError(f"s3 error ({type(e).__name__})")
+
+
+class S3Storage:
+    name = "s3"
+
+    def __init__(self, *, bucket: str, prefix: str = "", region: str | None = None, client=None) -> None:
+        if not bucket:
+            raise StorageConfigError("S3_BUCKET is not set")
+        self.bucket = bucket
+        self.prefix = prefix.strip("/") + "/" if prefix.strip("/") else ""
+        if client is None:
+            import boto3
+            from botocore.config import Config
+
+            # Default credential chain only (IRSA on the cluster). botocore retries transient errors a
+            # few times itself; what still fails goes to the job queue's retry.
+            client = boto3.client("s3", region_name=region, config=Config(
+                retries={"mode": "standard", "max_attempts": 3}, connect_timeout=5, read_timeout=30))
+        self._s3 = client
+
+    def object_key(self, key: str) -> str:
+        return self.prefix + str(_check_key(key))
+
+    def put(self, src: Path, key: str) -> None:
+        obj = self.object_key(key)
+        try:
+            self._s3.upload_file(str(src), self.bucket, obj)
+        except Exception as e:
+            raise _classified(e, "put", obj) from None
+        log.info("storage put backend=s3 key=%s size=%d", obj, src.stat().st_size)
+
+    @contextmanager
+    def local_copy(self, key: str) -> Iterator[Path]:
+        obj = self.object_key(key)
+        fd, name = tempfile.mkstemp(prefix="input-")
+        os.close(fd)
+        path = Path(name)
+        try:
+            try:
+                self._s3.download_file(self.bucket, obj, name)
+            except Exception as e:
+                raise _classified(e, "get", obj) from None
+            yield path
+        finally:
+            path.unlink(missing_ok=True)
+
+    def delete(self, key: str) -> None:
+        obj = self.object_key(key)
+        try:
+            self._s3.delete_object(Bucket=self.bucket, Key=obj)
+        except Exception as e:
+            raise _classified(e, "delete", obj) from None
+
+
+def _classified(e: Exception, op: str, obj: str) -> StorageError:
+    if isinstance(e, StorageError):
+        return e
+    err = classify_s3_error(e)
+    log.warning("storage %s failed backend=s3 key=%s code=%s type=%s", op, obj, err.code, type(e).__name__)
+    return err
+
+
+def check_settings() -> None:
+    """Refuse a wrong combination at start (api startup, extract-worker before its first claim)."""
+    if settings.storage_backend == "s3" and not settings.s3_bucket:
+        raise StorageConfigError("STORAGE_BACKEND=s3 needs S3_BUCKET")
+    if (settings.storage_backend == "local" and os.environ.get("KUBERNETES_SERVICE_HOST")
+            and not settings.allow_local_storage_in_cluster):
+        # Pod disks are not shared between Pods and vanish on restart: uploads would be lost silently.
+        raise StorageConfigError(
+            "STORAGE_BACKEND=local inside Kubernetes; set STORAGE_BACKEND=s3 (or "
+            "ALLOW_LOCAL_STORAGE_IN_CLUSTER=true to allow it on purpose)")
+
+
+@lru_cache(maxsize=1)
+def _build(backend: str, bucket: str | None, prefix: str, region: str | None) -> Storage:
+    if backend == "s3":
+        return S3Storage(bucket=bucket or "", prefix=prefix, region=region)
+    return LocalStorage()
+
+
+def get_storage() -> Storage:
+    """The configured storage (FastAPI dependency and worker default). Validates the settings first."""
+    check_settings()
+    return _build(settings.storage_backend, settings.s3_bucket, settings.s3_prefix, settings.aws_region)

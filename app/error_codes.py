@@ -30,7 +30,12 @@ CONFIG = frozenset({
     "OCR_DEPENDENCY_MISSING", "PDF_DEPENDENCY_MISSING", "PREPROCESS_DEPENDENCY_MISSING",
     "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT",
     POLICY_NOT_CONFIGURED, REVIEW_FIXTURE_INVALID, DECISION_CLIENT_UNAVAILABLE,
+    # Upload storage (app/storage.py): wrong settings or no access (no bucket, denied, no credentials).
+    "STORAGE_CONFIG_ERROR",
 })
+STORAGE_CONFIG_ERROR = "STORAGE_CONFIG_ERROR"
+# Upload storage temporarily unreachable (S3 connection, timeout, 5xx, throttling). Transient: retried.
+STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
 
 # BE-side failures that retrying will not fix.
 DOCUMENT_NOT_FOUND = "DOCUMENT_NOT_FOUND"

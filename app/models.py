@@ -34,7 +34,8 @@ class Document(Base):
     content_type: Mapped[str] = mapped_column(String(128))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
-    # Relative to settings.upload_dir so the storage root can move (S3 later).
+    # Storage key `<claim_id>/<uuid>` (app/storage.py): under UPLOAD_DIR for local, after S3_PREFIX
+    # for S3. The same value works for both backends.
     storage_path: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

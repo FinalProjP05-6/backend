@@ -1,8 +1,21 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app import storage
 from app.api import claims, documents
 
-app = FastAPI(title="backend")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # A wrong storage setting (s3 without a bucket, local inside Kubernetes) stops the api before it
+    # accepts any request, instead of failing uploads one by one.
+    storage.get_storage()
+    yield
+
+
+app = FastAPI(title="backend", lifespan=lifespan)
 app.include_router(claims.router)
 app.include_router(documents.router)
 
