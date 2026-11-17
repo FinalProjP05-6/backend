@@ -126,15 +126,37 @@ def test_limit_behavior_comes_from_policy(exceed, requested, status, amount):
     assert result.eligible_amount == 120
 
 
-def test_known_zero_empty_complete_items_and_excluded_rows_are_distinct_from_unknown():
+def test_known_zero_paid_amount_with_rows_is_distinct_from_unknown():
     loaded, resolver = load()
     request = calculation(loaded, resolver)
-    request.items = []
+    for item in request.items:
+        item.amount.value = 0
     request.paid_amount.value = 0
     request.requested_amount.value = 0
     assert calculate(request, resolver=resolver).amount == 0
     request.items_complete = "unknown"
     assert calculate(request, resolver=resolver).amount is None
+
+
+@pytest.mark.parametrize("items_complete", ["complete", "unknown"])
+@pytest.mark.parametrize("paid", [0, 140])
+def test_no_item_rows_never_pass_classification_or_amount(items_complete, paid):
+    """행이 0개면 all([])로 분류 완료가 되지 않고, 0원 실납입액과도 맞춰지지 않는다."""
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    request.items = []
+    request.items_complete = items_complete
+    request.paid_amount.value = paid
+    request.requested_amount.value = 0
+    result = calculate(request, resolver=resolver)
+    rows = {row.condition_id: row for row in result.condition_results}
+    assert result.status == "undetermined" and result.result_code == "REVIEW_REQUIRED"
+    assert result.amount is None and result.eligible_amount is None
+    assert rows["item_class"].status == "review"
+    assert rows["item_class"].reason == "분류할 항목이 없습니다."
+    assert rows["amount_match"].status == "review"
+    assert result.reasons[0] == "항목 행이 없어 금액을 확정할 수 없습니다."
+    assert "item_class" not in result.pending_condition_ids
 
 
 @pytest.mark.parametrize("source", ["code", "ai", "mixed_code", "stage2"])
