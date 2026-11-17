@@ -148,10 +148,10 @@ def test_record_building_error_also_fails_the_job_at_once(upload, monkeypatch, c
     # Any exception while building the record/summary/hash is the same input every attempt.
     import app.worker.extract as extract
 
-    def broken(obj):
+    def broken(extraction, review):
         raise KeyError(f"missing {SECRET}")
 
-    monkeypatch.setattr(extract, "_sha256", broken)
+    monkeypatch.setattr(extract, "bundle_sha256", broken)
     up = upload()
     with caplog.at_level(logging.DEBUG):
         assert run_once(PostgresJobQueue(), Mutating(lambda r: None)) is True
