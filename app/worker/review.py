@@ -119,10 +119,12 @@ def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session
     """Short read-only session: the extraction result this job was queued for, and a reusable result."""
     with session_factory() as session:
         candidates = session.scalars(
-            select(ExtractionResult).where(ExtractionResult.document_id == job.document_id)
+            select(ExtractionResult)
+            .where(ExtractionResult.document_id == job.document_id,
+                   ExtractionResult.bundle_sha256 == job.input_sha256)
             .order_by(ExtractionResult.id.desc())
         )
-        # The hash proves this is the JSON that was queued, unchanged since.
+        # Recomputed, not only the stored column: proves the JSON is still what was queued.
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
         if row is None:
             raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)

@@ -296,18 +296,21 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
         )
     } if jobs else {}
 
-    # Latest review job per document, only if queued after that extract job: a review of an older
-    # extraction must not show while a re-run is pending.
-    review_jobs = {
-        j.document_id: j
+    # The review job of the latest extraction result: same bundle hash (the review job's input_sha256).
+    # Job ids are not compared: an older extract that finishes after a newer one was queued gets a
+    # review job with a larger id. No result for the latest extract job (still queued or running, or
+    # failed) means no review is shown: the stage stays pending (not_available if it failed).
+    wanted = {d_id: results[j.id].bundle_sha256 for d_id, j in jobs.items() if j.id in results}
+    review_jobs: dict[int, Job] = {}
+    if wanted:
         for j in session.scalars(
             select(Job)
-            .where(Job.document_id.in_(doc_ids), Job.kind == kinds.REVIEW)
-            .ext(distinct_on(Job.document_id))
-            .order_by(Job.document_id, Job.id.desc())
-        )
-        if j.document_id in jobs and j.id > jobs[j.document_id].id
-    } if jobs else {}
+            .where(Job.document_id.in_(wanted), Job.kind == kinds.REVIEW,
+                   Job.input_sha256.in_(set(wanted.values())))
+            .order_by(Job.id.desc())
+        ):
+            if j.input_sha256 == wanted[j.document_id]:
+                review_jobs.setdefault(j.document_id, j)
     reviews = {
         r.job_id: r
         for r in session.scalars(

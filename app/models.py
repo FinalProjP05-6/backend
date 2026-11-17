@@ -86,6 +86,8 @@ class ExtractionResult(Base):
     __table_args__ = (
         Index("ix_extraction_results_reuse", "input_sha256", "document_ai_version", "id"),
         UniqueConstraint("job_id", name="uq_extraction_results_job_id"),
+        # Serves review-worker's lookup and GET /claims/{id}'s review matching (migration 0007).
+        Index("ix_extraction_results_bundle", "document_id", "bundle_sha256"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -104,6 +106,9 @@ class ExtractionResult(Base):
     extraction: Mapped[dict[str, Any]] = mapped_column(JSONB)
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
     timing: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # app.worker.bundle.bundle_sha256(extraction, review). The review job queued for this row has the
+    # same value as input_sha256; that is how a review is tied to this extraction (not by job ids).
+    bundle_sha256: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -127,7 +132,7 @@ class ReviewResult(Base):
     # The extraction result that was reviewed, and its extract run.
     extraction_result_id: Mapped[int] = mapped_column(ForeignKey("extraction_results.id"))
     extraction_run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    # The review job's input_sha256 (hash of the reviewed {extraction, review}).
+    # The review job's input_sha256 = extraction_results.bundle_sha256 of the reviewed row.
     input_sha256: Mapped[str] = mapped_column(String(64))
     # Hash of everything else the result depends on: input_sha256, policy, fixture, Decision client.
     # A later job with the same key copies this row instead of calling Decision AI again.

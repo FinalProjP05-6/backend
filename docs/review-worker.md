@@ -10,7 +10,7 @@
 
 ```
 claim(kind=review)                                  ← 짧은 트랜잭션 (큐 인터페이스)
-읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행 + 재사용할 이전 결과  ← 짧은 세션
+읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행(다시 계산해 확인) + 재사용할 이전 결과  ← 짧은 세션
 ── 트랜잭션 밖 ─────────────────────────────────────
 입력 조립(값마다 출처) → check()
   → 선택 정책의 classification_condition_id(item_class)가 미실행이면, 상세 행마다 Decision AI
@@ -72,7 +72,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 - 결과에는 적용한 `PolicyRef`(`program_code`, `policy_version`, `policy_sha256`)를 고정 저장합니다. 이미지 안에서 컴파일한 sha256(`03b0fd6c…`)은 로컬 컴파일 결과와 같습니다.
 - 지원 종류로 분기하지 않습니다. 설정한 정책 하나를 모든 review 작업에 씁니다.
 
-## 저장 (`review_results`, migration 0006)
+## 저장 (`review_results` migration 0006, `extraction_results.bundle_sha256` migration 0007)
 
 작업 1건당 1행이고, 행을 수정하지 않습니다. 저장하는 것은 다음과 같습니다.
 - 연결 ID: `job_id`(unique), `document_id`, `extraction_result_id`, `extraction_run_id`
@@ -83,6 +83,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 - 시간: `rule_ms`, `decision_ms`
 
 - **한 번만 반영**: `complete()`가 `lease_token`을 확인하고, 결과 행을 같은 트랜잭션에서 넣습니다. 리스를 잃으면 아무것도 저장하지 않습니다. `job_id` unique 제약이 한 번 더 막습니다.
+- **추출 결과와의 연결**: `extraction_results.bundle_sha256`(0007, 기존 행은 저장된 JSON으로 채움)과 review 작업·결과의 `input_sha256`이 같은 값입니다. 해시는 `-0.0`을 `0.0`으로 바꾼 뒤 계산합니다. JSONB(numeric)는 음의 0을 보존하지 않아서, 그대로 두면 저장 후 다시 계산한 해시가 달라지기 때문입니다.
 - **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`).
 - `decision_requests`에는 문서 묶음 대신 `{extraction_result_id, document_id, extraction_run_id}`를 저장합니다. 묶음 자체가 `extraction_results` 행이기 때문입니다.
 
@@ -104,6 +105,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
   - 진행 중: `{status: pending|running|failed, job_id, attempt_count, max_attempts, updated_at, error}`
   - 완료: `{status: completed, calculation_status, result_code, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
   - 금액이 보류되면 `amount: null`이고, 사유는 `reasons`와 `pending_condition_ids`에 나옵니다.
+- 문서의 `policy_check`는 **최신 추출 작업의 결과와 bundle 해시가 같은 review 작업**만 보여 줍니다. 작업 ID 순서로 판단하지 않습니다. 오래된 추출이 늦게 끝나면 그 review 작업 ID가 더 클 수 있기 때문입니다. 최신 추출이 대기 중이거나 실행 중이면 이전 결과를 숨기고 `pending`으로 두고, 최신 추출이 실패하면 `not_available`로 둡니다.
 - 최상위 `policy_check.status`는 문서들의 상태를 모은 값입니다. 우선순위는 `failed` > `running` > `pending` > `completed`이고, 검사가 돌지 않는 문서는 빼고 셉니다. 모든 문서가 그런 경우에만 `not_available`입니다.
 - **화면 상태 변경**(`app/claim_status.py`): followup이 `ready_for_policy_check`인 문서는 규정 검사가 끝날 때까지 `processing`이었다가, 끝나면 `hr_review`로 바뀝니다. 검사가 실패하면 `system_failed`입니다. `hr_review`·`reupload_candidate` followup은 기다리지 않고 바로 보입니다.
 - 예시: `docs/api-examples/claim-policy-check-completed.json`(실제 응답을 저장한 파일).
@@ -129,7 +131,7 @@ uv run python scripts/capture_api_examples.py --policy-check data/synthetic_paym
 ## Rule Engine 쪽에 보고할 것 (코드는 수정하지 않음)
 
 1. 선택 정책의 `classification_condition_id`를 얻으려면 `app.rule_engine.runtime.select_plan`을 불러야 합니다. `execution.md`의 공개 함수 목록에는 이 함수가 없습니다. 공개 진입점으로 둘지 확인이 필요합니다.
-2. `referenced_fact_keys()`에는 지급 대상 선택 키(`integration.benefit_type`)가 들어 있지 않습니다. 그래서 BE가 `calculation_cases[].selector_field`를 더해 입력 키 목록을 만듭니다(`policy_input_keys`). 공개 함수로 제공되면 BE 쪽 코드를 지울 수 있습니다.
+2. `referenced_fact_keys()`에는 지급 대상 선택 키(`integration.benefit_type`)와 승인 한도 선택 키(`approval_limit_cases[].selector_field`)가 들어 있지 않습니다. 그래서 BE가 이 키들을 더해 입력 키 목록을 만듭니다(`policy_input_keys`). P3가 외부 입력 조회 함수를 제공하면 그 함수로 바꿀 예정입니다.
 3. `tests/rule_engine/test_policy_errors.py`는 "BE `app/error_codes.py`에 `POLICY_*`가 등록되지 않았다"는 사실을 고정합니다. 그래서 Rule Engine 코드는 등록하지 않았고, 워커는 `be_adapter.to_be_failure()`로 재시도 여부를 정합니다. BE에 등록할지는 이 테스트와 함께 정해야 합니다.
 
 ## 남은 일

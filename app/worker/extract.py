@@ -164,6 +164,7 @@ def _sqlstate(e: SQLAlchemyError) -> str | None:
 def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: ExtractionResult | None
                   ) -> tuple[ExtractionResult, dict[str, Any], NewJob]:
     """Build everything complete() saves. Pure computation on the result: may raise on odd content."""
+    bundle = bundle_sha256(data["extraction"], data["review"])
     record = ExtractionResult(
         document_id=job.document_id,
         job_id=job.id,
@@ -177,13 +178,14 @@ def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: Ex
         extraction=data["extraction"],
         review=data["review"],
         timing=data["timing"],
+        bundle_sha256=bundle,
     )
     summary = {
         "followup_action": data["review"]["followup"]["action"],
         "reused_from_id": record.reused_from_id,
     }
     review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
-                        input_sha256=bundle_sha256(data["extraction"], data["review"]))
+                        input_sha256=bundle)
     return record, summary, review_job
 
 

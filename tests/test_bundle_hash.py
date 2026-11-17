@@ -40,7 +40,8 @@ def test_hash_is_the_same_after_a_postgres_round_trip(upload):
     with SessionLocal() as s, s.begin():
         row = ExtractionResult(document_id=up["document_id"], job_id=up["job_id"], extraction_run_id=uuid.uuid4(),
                                input_sha256=up["sha256"], extraction_schema_version="x", review_schema_version="x",
-                               document_ai_version="x", extraction=data["extraction"], review=data["review"], timing={})
+                               document_ai_version="x", extraction=data["extraction"], review=data["review"], timing={},
+                               bundle_sha256=before)
         s.add(row)
     with SessionLocal() as s:
         stored = s.get(ExtractionResult, row.id)

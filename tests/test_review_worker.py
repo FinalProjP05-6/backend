@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from app.db import SessionLocal, engine
 from app.jobs import kinds
 from app.jobs.postgres import PostgresJobQueue
-from app.models import Job, ReviewResult
+from app.models import ExtractionResult, Job, ReviewResult
 from app.rule_engine.policy_review import main as policy_review
 from app.worker import extract, job_log, review
 from app.worker.decision import MockDecisionClient
@@ -414,3 +414,82 @@ def test_input_keys_include_approval_limit_selectors():
     keys = policy_input_keys(loaded.definition)
     assert {"benefit", "school"} <= set(keys)
     assert not any(k.startswith("engine.") for k in keys)
+
+
+# --- re-extraction races: GET shows only the review of the latest extraction result -----------------
+
+class Versioned(TableExtractor):
+    """A different extractor version (so the earlier result is not reused) with its own content."""
+
+    def __init__(self, version, amount, during=None):
+        super().__init__([("수업료(2026학년도 2학기)", amount)])
+        self.version, self._during = version, during
+
+    def extract(self, path, **ids):
+        if self._during:
+            self._during()
+        result = super().extract(path, **ids)
+        result["review"]["fields"]["paid_amount"]["normalized_value"] = sum(
+            r["cells"]["paid_amount"]["normalized_value"] for r in result["extraction"]["tables"])
+        return result
+
+
+def _requeue_extract(up):
+    with SessionLocal() as s, s.begin():
+        PostgresJobQueue().enqueue(s, kind=kinds.EXTRACT, document_id=up["document_id"], input_sha256=up["sha256"])
+
+
+def _pc(client, up):
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    return body, body["documents"][0]["policy_check"]
+
+
+def test_review_of_extract_a_is_hidden_while_newer_extract_b_waits(client, upload, setup):
+    up = upload()
+    # B is queued while A is still running; A finishes afterwards, so its review job id > B's id.
+    assert extract.run_once(PostgresJobQueue(), Versioned("mock-a", 2_000_000, during=lambda: _requeue_extract(up)))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())  # review of A completes
+    body, pc = _pc(client, up)
+    assert pc == {"status": "pending"} and body["policy_check"] == {"status": "pending"}
+    assert body["screen_status"] == "processing"
+
+    assert extract.run_once(PostgresJobQueue(), Versioned("mock-b", 3_000_000))  # B done, its review queued
+    body, pc = _pc(client, up)
+    assert pc["status"] == "pending" and "amount" not in pc  # A's result still hidden
+
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    body, pc = _pc(client, up)
+    assert (pc["status"], pc["calculation_status"], pc["amount"]) == ("completed", "calculated", 3_000_000)
+    with SessionLocal() as s:
+        latest = s.scalars(select(ExtractionResult).order_by(ExtractionResult.id.desc())).first()
+        assert s.get(ReviewResult, pc["result_id"]).input_sha256 == latest.bundle_sha256
+
+
+def test_older_extract_finishing_last_does_not_replace_the_latest_review(client, upload, setup):
+    up = upload()
+
+    def run_b_first():  # while A runs: B is queued and finishes before A
+        _requeue_extract(up)
+        assert extract.run_once(PostgresJobQueue(), Versioned("mock-b", 3_000_000))
+
+    assert extract.run_once(PostgresJobQueue(), Versioned("mock-a", 2_000_000, during=run_b_first))
+    assert _review_job(up["document_id"]) is not None  # the newest review job is A's
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())  # review of B (queued first)
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())  # review of A
+    assert len(_rows()) == 2
+    _, pc = _pc(client, up)
+    # Latest extract job is B: its review is shown, not A's although A's review job id is larger.
+    assert (pc["status"], pc["amount"]) == ("completed", 3_000_000)
+
+
+def test_failed_latest_extract_hides_the_earlier_review(client, upload, setup):
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    _requeue_extract(up)
+    from tests.test_worker import FailingExtractor
+
+    failing = FailingExtractor("UNSUPPORTED_FILE")
+    failing.version = "mock-fail"  # a different version, so the earlier result is not reused
+    assert extract.run_once(PostgresJobQueue(), failing)
+    body, pc = _pc(client, up)
+    assert pc == {"status": "not_available"} and body["screen_status"] == "system_failed"
