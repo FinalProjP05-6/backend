@@ -8,15 +8,36 @@ Revision ID: 0007
 Revises: 0006
 """
 
+import hashlib
+import json
+from typing import Any
+
 import sqlalchemy as sa
 from alembic import op
-
-from app.worker.bundle import bundle_sha256
 
 revision = "0007"
 down_revision = "0006"
 branch_labels = None
 depends_on = None
+
+
+# Frozen copy of app/worker/bundle.py (as of this revision), so this migration keeps producing the
+# same values even if the app's hash function changes later. tests/test_bundle_hash.py checks that
+# it still matches the app's bundle_sha256.
+def _without_negative_zero(obj: Any) -> Any:
+    if isinstance(obj, float) and obj == 0.0:
+        return 0.0
+    if isinstance(obj, dict):
+        return {k: _without_negative_zero(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_without_negative_zero(v) for v in obj]
+    return obj
+
+
+def bundle_sha256(extraction: dict[str, Any], review: dict[str, Any]) -> str:
+    canonical = json.dumps(_without_negative_zero({"extraction": extraction, "review": review}),
+                           sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def upgrade() -> None:

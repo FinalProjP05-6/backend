@@ -68,3 +68,24 @@ def test_review_job_finds_a_result_that_contained_negative_zero(upload, policy_p
 @pytest.mark.parametrize("value", [[-0.0], {"a": (-0.0,)}])
 def test_nested_containers_are_normalized(value):
     assert canonical_sha256(value) == canonical_sha256(json.loads(json.dumps(value).replace("-0.0", "0.0")))
+
+
+def test_migration_0007_frozen_hash_matches_the_app():
+    # 0007 carries its own copy of the hash (it must not import app code). If the app's function
+    # changes, this fails: the new behaviour then needs a new revision, not an edit of 0007.
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "migrations/versions/0007_extraction_results_bundle_sha256.py"
+    spec = importlib.util.spec_from_file_location("migration_0007", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert "app.worker" not in path.read_text(encoding="utf-8")
+
+    result = MockExtractor(sleep=lambda _: None).extract(Path(__file__), document_id="d", extraction_run_id="r")
+    samples = [
+        (result["extraction"], result["review"]),
+        (_with_negative_zero(result)["extraction"], _with_negative_zero(result)["review"]),
+        ({"bbox": [-0.0, 1.5, (0.0, -0.0)], "n": 0, "t": True, "x": None}, {"한글": "가상", "z": [1, 2.25]}),
+    ]
+    for extraction, review in samples:
+        assert migration.bundle_sha256(extraction, review) == bundle_sha256(extraction, review)
