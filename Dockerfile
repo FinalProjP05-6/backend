@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
-# Two images from one file (compose picks them with `target`):
+# Three images from one file (compose picks them with `target`):
 #   api            : default dependencies only. No document-ai, no Paddle, no GitHub access needed.
 #   extract-worker : + `extract` group (document-ai, Paddle) and the OCR models. linux/amd64 only,
 #                    because paddlepaddle 3.3.1 has no linux aarch64 wheel.
+#   review-worker  : default dependencies + the compiled Rule Engine policy. Pure Python, no
+#                    architecture-specific code; the build platform is chosen by the caller (CI).
 
 FROM python:3.11-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /bin/uv
@@ -45,6 +47,23 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 CMD ["python", "-m", "app.worker.extract"]
+
+
+FROM base AS review-worker
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
+COPY app ./app
+COPY policies ./policies
+# The integration example policy (TUITION-INTEGRATION-v1-draft), compiled at build time with the
+# same command as docs/rule-engine/execution.md. --require-executable: a policy that cannot run fails
+# the build. It is an integration example, not the company policy, so it goes to examples/ and not
+# to an operational runtime directory. The worker reads it only via REVIEW_POLICY_PATH (compose).
+# DATABASE_URL is a placeholder: app.config needs one at import, nothing connects during the build.
+RUN mkdir -p /srv/review-policies/examples \
+    && DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/tuition_integration_authoring.yaml \
+        --bindings policies/examples/tuition_integration_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable
+CMD ["python", "-m", "app.worker.review"]
 
 
 # Last stage = default target, so a plain `docker build .` gives the api image.

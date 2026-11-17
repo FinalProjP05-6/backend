@@ -1,0 +1,162 @@
+"""Call site for Decision AI. review-worker depends on this interface, not on the library, so the
+in-process import can later be swapped for an HTTP client (like Extractor for document-ai).
+
+Requests and responses are plain JSON dicts in decision-ai's common contract
+(decision-common-request-v1-draft / decision-common-result-v1-draft, decision-ai main b60b99d,
+docs/common-decision-contract.md). The worker never reshapes a response: it stores it as returned and
+hands it to the Rule Engine adapter, which checks it against the request.
+"""
+
+import json
+from importlib import metadata
+from typing import Any, Protocol
+
+RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
+
+# Copied from decision_ai/retry.py RETRYABLE_ERROR_CODES (b60b99d) for the mock only, so tests can
+# exercise the retry path without installing decision-ai. DecisionAiClient uses the library's own.
+_MOCK_RETRYABLE = frozenset({"timeout", "connection_error", "rate_limit", "service_unavailable"})
+
+
+class DecisionClient(Protocol):
+    # Identifies what produced the responses ("mock", or the decision-ai commit). Saved with every
+    # result; results are reused only for the same version.
+    version: str
+
+    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+        """One condition for one target. Returns the common result JSON; a Jev failure is a result
+        with execution_status=failed and error={code, retryable}, not an exception."""
+        ...
+
+    def is_retryable(self, result: dict[str, Any]) -> bool:
+        """True only for errors decision_ai.is_retryable_error() accepts."""
+        ...
+
+    def close(self) -> None: ...
+
+
+class DecisionClientError(Exception):
+    """The client could not be created (start-up problem, worker exits before claiming jobs)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _error_code(result: dict[str, Any]) -> str | None:
+    error = result.get("error")
+    return error.get("code") if isinstance(error, dict) else None
+
+
+# (fee name in the row's raw label, treatment). A fixed lookup that stands in for J5 in tests, CI
+# and local runs. It is not Decision AI's judgment and not the policy's support/exclude lists.
+_MOCK_LABELS: tuple[tuple[str, str], ...] = (
+    ("입학금", "support"), ("수업료", "support"), ("학교운영지원비", "support"), ("학생회비", "support"),
+    ("기숙사비", "exclude"), ("교과서대", "exclude"), ("급식비", "exclude"),
+)
+
+
+class MockDecisionClient:
+    """Fixed responses in the shape of decision-ai docs/examples/common_decision_examples.json
+    (j5_normal, and needs_review when the label is not in the lookup). No network, no key."""
+
+    version = "mock"
+
+    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+        target = request["target"]
+        row = _row(request, target)
+        raw_label = row.get("raw_label") if row else None
+        match = next(((name, t) for name, t in _MOCK_LABELS if isinstance(raw_label, str) and name in raw_label), None)
+        evidence = [
+            {"document_id": target["document_id"], "extraction_run_id": target["extraction_run_id"], "evidence_id": e}
+            for e in (row.get("evidence_refs", []) if row else [])
+        ]
+        return {
+            "schema_version": RESULT_SCHEMA_VERSION,
+            "request_id": request["request_id"],
+            "condition_id": request["condition_id"],
+            "target": target,
+            "execution_status": "completed",
+            "condition_status": "classified" if match else "needs_review",
+            "judgment": {"value": match[0] if match else None, "treatment": match[1] if match else None},
+            "model_result": {"kind": "choice", "choice": match[0] if match else "판단 불가",
+                             "confidence": None, "probabilities": {}, "model": "mock", "elapsed_seconds": 0.0},
+            "reasons": ["(mock) 고정 응답입니다. 실제 Jev 판단이 아닙니다."],
+            "document_evidence_refs": evidence,
+            "clauses": [],
+            "policy_version": request["policy_version"],
+            "criteria_version": None,
+            "prompt_version": None,
+            "rule_results": request["rule_results"],
+            "result_code": "REVIEW_REQUIRED",
+            "route": "hr_review",
+            "error": None,
+            "document_reviews": [],
+        }
+
+    def is_retryable(self, result: dict[str, Any]) -> bool:
+        return _error_code(result) in _MOCK_RETRYABLE
+
+    def close(self) -> None:
+        pass
+
+
+def _row(request: dict[str, Any], target: dict[str, Any]) -> dict[str, Any] | None:
+    for bundle in request.get("documents", []):
+        extraction = bundle.get("extraction", {})
+        if (extraction.get("document_id"), extraction.get("extraction_run_id")) != (
+            target["document_id"], target["extraction_run_id"]
+        ):
+            continue
+        return next((r for r in extraction.get("tables", []) if r.get("id") == target.get("item_id")), None)
+    return None
+
+
+_DISTRIBUTION = "skala-decision-ai"
+
+
+def _installed_version() -> str:
+    """decision-ai commit from the install record (like extract_document_ai.installed_commit)."""
+    dist = metadata.distribution(_DISTRIBUTION)
+    commit = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {}).get("commit_id")
+    return commit or dist.version
+
+
+class DecisionAiClient:
+    """decision_ai.decide with JevClient.from_env(), imported in-process. Only with
+    DECISION_CLIENT=jev; decision-ai is not a backend dependency yet, so this is code only.
+
+    J5 needs a question provider. ProvidedTuitionPolicyProvider accepts only its own policy version,
+    so with the integration example policy (TUITION-INTEGRATION-v1-draft) every item_class call
+    returns a failed result (not retryable) until the policy version and RAG source are agreed.
+    That keeps the amount undetermined; it is never worked around by renaming versions."""
+
+    def __init__(self) -> None:
+        try:
+            import decision_ai
+        except ImportError as e:
+            raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", "decision-ai is not installed") from e
+        try:
+            self._client = decision_ai.JevClient.from_env()  # reads TYPESAFE_API_KEY
+        except decision_ai.JevError as e:
+            # Only the class name: the message is the library's and is not needed to fix this.
+            raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", f"Jev client not created ({type(e).__name__})") from None
+        self._lib = decision_ai
+        self._provider = decision_ai.ProvidedTuitionPolicyProvider()
+        self.version = _installed_version()
+
+    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+        model = self._lib.CommonDecisionRequest.model_validate(request)
+        return self._lib.decide(model, provider=self._provider, client=self._client).model_dump(mode="json")
+
+    def is_retryable(self, result: dict[str, Any]) -> bool:
+        return self._lib.is_retryable_error(_error_code(result))
+
+    def close(self) -> None:
+        self._client.close()
+
+
+def make_decision_client(kind: str) -> DecisionClient:
+    if kind == "jev":
+        return DecisionAiClient()
+    return MockDecisionClient()

@@ -8,6 +8,9 @@
 | `claim-hr-review.json` | `hr_review` | HR 확인 필요 (판독 완료) | 실제 OCR, 텍스트 PDF |
 | `claim-reupload-candidate.json` | `reupload_candidate` | 파일 보완 요청 후보 | **목업 추출기** (11/11, 다시 저장 안 함). 실제 OCR에서는 이 화면이 나오지 않음 (아래). 목업 데이터는 `4d0e2cf`의 `docs/examples`와 같음 |
 | `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 3000×4000(12MP) PNG (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
+| `claim-policy-check-completed.json` | `hr_review` | HR 확인 필요 (규정 검사 완료) | 11/17. 실제 OCR(`4d0e2cf`) + review-worker(연동 예제 정책 `TUITION-INTEGRATION-v1-draft`, Decision 목업, 가상 fixture). 입력은 `scripts/make_synthetic_payment_table.py`의 가상 실납입액 표. `--policy-check`로 저장 ([docs/review-worker.md](../review-worker.md)) |
+
+- 위의 11/13 파일 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다. 지금 응답에는 이 키가 있습니다.
 
 - 11/13 `4f8af6f` → `4d0e2cf`로 다시 저장. 응답 구조(키)는 바뀌지 않았고 값만 바뀜:
   - `reading.document_ai_version`: `4d0e2cf…`
@@ -26,9 +29,10 @@
     screen_status,               // 문서별 화면 상태
     processing:   {status, job_id, attempt_count, max_attempts, updated_at, error},  // 시스템 처리 상태
     reading:      {status: "pending" | "not_available"} | {status: "completed", ...}, // 판독 결과
-    authenticity: {status}       // 진위 확인: pending / not_available / document-ai 값(not_checked)
+    authenticity: {status},      // 진위 확인: pending / not_available / document-ai 값(not_checked)
+    policy_check: {status, ...}  // 규정 검사(review-worker): pending / running / failed / completed / not_available
   }],
-  policy_check: {status},        // 규정 검사: 아직 없음 → pending (처리 실패 시 not_available)
+  policy_check: {status},        // 문서들의 규정 검사 상태를 모은 값 (docs/review-worker.md)
   hr_decision:  {status}         // HR 결정: 아직 없음 → pending
 }
 ```

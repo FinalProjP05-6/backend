@@ -39,6 +39,7 @@ git clone https://github.com/FinalProjP05-6/document-ai.git ../document-ai
 docker compose up
 ```
 
+- review-worker는 연동 검증용 예제 정책(`TUITION-INTEGRATION-v1-draft`, 실제 사규 검사 아님)과 Decision 목업으로 규정 검사 결과를 저장합니다. 키가 필요 없습니다. 자세한 내용은 [docs/review-worker.md](docs/review-worker.md)에 있습니다.
 - extract-worker는 실제 OCR(document-ai, Paddle)로 추출하며 linux/amd64 이미지입니다. Apple Silicon에서는 에뮬레이션으로 돌고, OCR 문서 1건에 약 6~12초 걸립니다. 자세한 내용과 측정값은 [docs/real-ocr.md](docs/real-ocr.md)에 있습니다.
 - document-ai clone이 없으면 빌드가 `additional privileges requested: pass "--allow=fs.read=.."`로 실패합니다. clone 위치가 다르면 `DOCUMENT_AI_DIR`로 지정합니다.
 - `.env` 없이도 실행됩니다. compose에 로컬 컨테이너 DB 전용 기본값이 있고, 바꾸려면 `.env.example`을 `.env`로 복사해 고칩니다.
@@ -47,7 +48,7 @@ docker compose up
 
 ### 로컬 실행 문제 해결
 
-- **브랜치를 바꾸거나 pull한 뒤에도 `docker compose up`만 하면 됩니다.** api와 extract-worker에 `pull_policy: build`가 있어 `up`할 때마다 이미지를 다시 빌드합니다. 예전 이미지를 직접 지울 필요가 없습니다.
+- **브랜치를 바꾸거나 pull한 뒤에도 `docker compose up`만 하면 됩니다.** api·extract-worker·review-worker에 `pull_policy: build`가 있어 `up`할 때마다 이미지를 다시 빌드합니다. 예전 이미지를 직접 지울 필요가 없습니다.
 - **`POSTGRES_PASSWORD`를 바꿨더니 DB 접속이 실패하는 경우:** Postgres 비밀번호는 DB 볼륨을 처음 만들 때만 적용됩니다. `docker compose down -v`로 볼륨을 지운 뒤 다시 `docker compose up` 합니다. 로컬 DB 데이터도 함께 지워집니다.
 
 ## 협업

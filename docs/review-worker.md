@@ -1,0 +1,143 @@
+# review-worker (1차 연결)
+
+관련 이슈: #7 (1차. HR 결정 API·인증·승인 한도 재확인은 이후 PR)
+
+저장된 추출 결과를 Rule Engine과 Decision AI에 넘기고, 그 결과를 저장해 `GET /claims/{id}`에서 보여 줍니다. 1차 목표는 **업로드 → 추출 → review 작업 → check → Decision(목업) → calculate → 저장 → 조회**가 한 번 끝까지 도는 것입니다.
+
+> 1차에서 쓰는 정책은 `policies/examples/tuition_integration_*.yaml`(`TUITION-INTEGRATION-v1-draft`)입니다. 사규 4.4.의 국내 일반 4년제 대학 실비 일부만 쓰는 **연동 검증용 예제**이고, 실제 사규 검사나 운영 정책이 아닙니다. 실제 `policies/drafts/tuition_v1.yaml`은 여전히 실행할 수 없습니다.
+
+## 처리 순서
+
+```
+claim(kind=review)                                  ← 짧은 트랜잭션 (큐 인터페이스)
+읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행(다시 계산해 확인) + 재사용할 이전 결과  ← 짧은 세션
+── 트랜잭션 밖 ─────────────────────────────────────
+입력 조립(값마다 출처) → check()
+  → 선택 정책의 classification_condition_id(item_class)가 미실행이면, 상세 행마다 Decision AI
+  → adapt_item_classification(..., condition_id=선택 정책의 classification_condition_id)
+  → calculate()
+────────────────────────────────────────────────
+complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
+```
+
+- 순서와 함수는 `docs/rule-engine/execution.md`의 "공개 함수와 BE 호출 순서"를 따릅니다. 금액·정책 판단은 BE에서 다시 구현하지 않습니다.
+- 큐 SQL은 쓰지 않습니다(`claim / complete / fail`만 사용).
+- 상세 행(`extraction.tables`의 `kind=detail`)이 없는 문서(예: 영수증 목업)에는 Decision 요청도 가짜 행도 만들지 않습니다. 이 경우 금액은 `undetermined`입니다.
+- `reject_and_request_reupload` 문서도 검사는 합니다. 판독되지 않은 값은 `unavailable`로 들어가서 금액이 보류됩니다. 화면은 그대로 `reupload_candidate`입니다.
+
+## 입력 출처 (1차)
+
+입력 연결 표(`execution.md` "사규 기반 학자금 연동 예제")의 행을 지금 BE에서 어디서 얻는지 정리했습니다. (a) 추출 결과에서 바로 나옴, (b) 신청 API·DB에 필드가 없어 추가가 필요함, (c) BE에 출처 자체가 없음.
+
+| 엔진 입력 | 분류 | 1차 출처 | 비고 |
+|---|---|---|---|
+| `facts["integration.benefit_type"]` | (b) | fixture | `claims`에 지원 구분 필드가 없음 |
+| `facts["integration.review_status"]` | (c) | fixture | 연동 전제 검토자. **기본값으로 넣지 않고** 결과에 `source: fixture`로 남김 |
+| `facts["hr.employee_status"]` | (c) | fixture | 인사 자료 없음 |
+| `facts["history.couple_duplicate"]` | (c) | fixture | 지원 이력 없음 |
+| `facts["hr.school_scope"]` | (c) | fixture | 기관 적격성 확인 출처 없음. OCR 학교명으로 만들지 않음 |
+| `facts["history.terms_including_current"]` | (c) | fixture | 이력 없음 |
+| `facts["document.school_name/student_name/academic_year/semester"]` | (a) | document | `review.fields.<id>` → `to_rule_value()` |
+| `items[].amount` | (a) | document | `extraction.tables[kind=detail].cells.paid_amount`. `tuition_payment_table` 양식에만 있음 |
+| `paid_amount` | (a) | document | `review.fields.paid_amount` |
+| `requested_amount` | (b) | fixture | 신청 API에 신청액 없음 |
+| `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
+| `items_complete` | (c) | fixture | 행 목록이 완전한지 확인하는 주체가 없음 |
+| `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |
+
+- `facts` 키는 점이 들어간 문자열 키입니다(`facts["document.semester"]`). 금액은 `CalculationRequestV2`의 전용 필드로 넘깁니다.
+- 엔진과 Decision에 넘기는 `DocumentRef`는 **저장된 JSON 안의 ID**(`extraction.document_id/extraction_run_id`)입니다. 재사용된 추출 결과는 처음 실행한 행의 ID를 그대로 갖고 있고, Decision AI는 대상·근거 ID가 이 묶음과 맞는지 검사하기 때문입니다. BE의 ID(`document_id`, `extraction_result_id`)는 `review_results` 컬럼에 따로 둡니다.
+- fixture가 없으면(`REVIEW_FIXTURE_PATH` 미설정) (b)·(c) 값은 모두 `state: unavailable`, `source: none`으로 들어가고 금액은 보류됩니다.
+
+### fixture로 채운 값 (`app/worker/review_fixtures/tuition_integration_demo.json`)
+
+| 키 | 값 |
+|---|---|
+| `integration.benefit_type` | `domestic_university` |
+| `integration.review_status` | `연동 전제 확인` |
+| `hr.employee_status` | `재직 정사원` |
+| `history.couple_duplicate` | `false` |
+| `hr.school_scope` | `적격 국내 일반 4년제 대학` |
+| `history.terms_including_current` | `3` |
+| `requested_amount` | `4,000,000` (가상 PDF의 수업료 실제 납입액과 같음. 정책이 `requested_mode: exact`) |
+| `deductible_amount` | `1,000,000` (가상 PDF의 학비감면. `deduction_mode: already_reflected`라 다시 빼지 않음) |
+| `items_complete` | `complete` |
+
+fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).`로 들어갑니다. 시작할 때 다음 경우는 거부합니다: 정책이 읽지 않는 키(오타), `document.*` 키(문서 값은 fixture로 덮어쓰지 않음), 음수·정수가 아닌 금액, `items_complete`가 `complete/unknown`이 아닌 값.
+
+## 정책 로딩
+
+- 이미지 빌드 중에 `policy_review ... --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable`로 컴파일합니다(`Dockerfile`의 `review-worker` 단계). 실행할 수 없는 정책이면 빌드가 실패합니다. 예제 정책이므로 운영 경로가 아니라 `examples/` 아래에 둡니다.
+- 경로는 `REVIEW_POLICY_PATH`로만 정합니다(compose에 명시). 기본값은 없습니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.
+- 결과에는 적용한 `PolicyRef`(`program_code`, `policy_version`, `policy_sha256`)를 고정 저장합니다. 이미지 안에서 컴파일한 sha256(`03b0fd6c…`)은 로컬 컴파일 결과와 같습니다.
+- 지원 종류로 분기하지 않습니다. 설정한 정책 하나를 모든 review 작업에 씁니다.
+
+## 저장 (`review_results` migration 0006, `extraction_results.bundle_sha256` migration 0007)
+
+작업 1건당 1행이고, 행을 수정하지 않습니다. 저장하는 것은 다음과 같습니다.
+- 연결 ID: `job_id`(unique), `document_id`, `extraction_result_id`, `extraction_run_id`
+- 해시: `input_sha256`, `reuse_key`
+- 고정값: `policy_ref`, `decision_client_version`
+- `status`: calculate 결과(`calculated` / `undetermined` / `policy_violation`)
+- JSON: `inputs`(값마다 `source`: `document` / `fixture` / `none`), `check_request`, `check_result`, `decision_requests`, `decision_responses`(원본 그대로), `calculation_request`, `calculation_result`, `error`
+- 시간: `rule_ms`, `decision_ms`
+
+- **한 번만 반영**: `complete()`가 `lease_token`을 확인하고, 결과 행을 같은 트랜잭션에서 넣습니다. 리스를 잃으면 아무것도 저장하지 않습니다. `job_id` unique 제약이 한 번 더 막습니다.
+- **추출 결과와의 연결**: `extraction_results.bundle_sha256`(0007, 기존 행은 저장된 JSON으로 채움)과 review 작업·결과의 `input_sha256`이 같은 값입니다. 해시는 `-0.0`을 `0.0`으로 바꾼 뒤 계산합니다. JSONB(numeric)는 음의 0을 보존하지 않아서, 그대로 두면 저장 후 다시 계산한 해시가 달라지기 때문입니다.
+- **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`).
+- `decision_requests`에는 문서 묶음 대신 `{extraction_result_id, document_id, extraction_run_id}`를 저장합니다. 묶음 자체가 `extraction_results` 행이기 때문입니다.
+
+## 오류와 재시도
+
+| 상황 | 처리 |
+|---|---|
+| Decision `failed` + `is_retryable_error()` 참(timeout, connection_error, rate_limit, service_unavailable) | 마지막 시도가 아니면 작업 전체를 `DECISION_UNAVAILABLE`로 재시도(백오프). 마지막 시도면 그 행을 미실행으로 저장 |
+| Decision `failed` + 재시도 불가, 요청 모델 검증 실패, 응답이 요청과 다름 | 재시도하지 않음. 그 행 분류를 `failed/error`로 두고 `error`에 `{item_id, code}`를 남김. 금액은 추정하지 않음(`undetermined`) |
+| 저장된 추출 결과가 job 해시와 맞지 않음 | `EXTRACTION_RESULT_NOT_FOUND`, 재시도 안 함 |
+| Rule Engine 입력 계약 오류(예: 음수 금액) | Rule Engine 오류 목록(`be_adapter.to_be_failure`)의 코드와 재시도 여부를 따름(`RULE_ENGINE_ERROR`, 재시도 안 함) |
+
+- 판독 불가·미기재·값 미확보·0원은 `to_rule_value()`의 상태를 그대로 씁니다(`not_found` → `unavailable`, 0원은 `available` 0). BE가 값을 바꾸지 않습니다.
+- 로그(`review_job` 한 줄)에는 ID·코드·횟수·시간만 남깁니다(`rule_ms`, `decision_ms` 따로). 필드 값·이름·금액·키는 남기지 않습니다.
+
+## 조회 (`GET /claims/{id}`) — FE 공유 필요
+
+- `documents[].policy_check`를 새로 추가했습니다.
+  - 진행 중: `{status: pending|running|failed, job_id, attempt_count, max_attempts, updated_at, error}`
+  - 완료: `{status: completed, calculation_status, result_code, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
+  - 금액이 보류되면 `amount: null`이고, 사유는 `reasons`와 `pending_condition_ids`에 나옵니다.
+- 문서의 `policy_check`는 **최신 추출 작업의 결과와 bundle 해시가 같은 review 작업**만 보여 줍니다. 작업 ID 순서로 판단하지 않습니다. 오래된 추출이 늦게 끝나면 그 review 작업 ID가 더 클 수 있기 때문입니다. 최신 추출이 대기 중이거나 실행 중이면 이전 결과를 숨기고 `pending`으로 두고, 최신 추출이 실패하면 `not_available`로 둡니다.
+- 최상위 `policy_check.status`는 문서들의 상태를 모은 값입니다. 우선순위는 `failed` > `running` > `pending` > `completed`이고, 검사가 돌지 않는 문서는 빼고 셉니다. 모든 문서가 그런 경우에만 `not_available`입니다.
+- **화면 상태 변경**(`app/claim_status.py`): followup이 `ready_for_policy_check`인 문서는 규정 검사가 끝날 때까지 `processing`이었다가, 끝나면 `hr_review`로 바뀝니다. 검사가 실패하면 `system_failed`입니다. `hr_review`·`reupload_candidate` followup은 기다리지 않고 바로 보입니다.
+- 예시: `docs/api-examples/claim-policy-check-completed.json`(실제 응답을 저장한 파일).
+
+## 키 분리
+
+- compose의 `review-worker`는 `.env`에 더해 `.env.review-worker`(gitignore·dockerignore 대상)를 읽습니다. Jev 키(`TYPESAFE_API_KEY`)와 `DECISION_CLIENT=jev`는 이 파일에만 둡니다. api·extract-worker·db에는 넘기지 않습니다. 예시는 `.env.review-worker.example`에 있습니다.
+- 1차는 목업(`DECISION_CLIENT` 기본값 `mock`)이라 키 없이 돕니다. CI도 목업을 씁니다.
+- `DecisionAiClient`(`DECISION_CLIENT=jev`)는 코드만 있습니다. decision-ai가 아직 backend 의존성이 아니라서, 지금 켜면 시작 단계에서 `DECISION_CLIENT_UNAVAILABLE`로 멈춥니다. 질문 공급자로는 `ProvidedTuitionPolicyProvider`를 쓰는데, 이 공급자는 자기 정책 버전만 받습니다. 그래서 연동 예제 정책(`TUITION-INTEGRATION-v1-draft`)에서는 J5가 재시도 불가 실패로 끝나고 금액이 보류됩니다. 버전 이름을 바꿔서 우회하지 않습니다.
+
+## 로컬 E2E 재현
+
+```bash
+docker compose up -d --build
+# 가상 실납입액 표 PDF (PyMuPDF는 extract-worker 이미지에만 있음)
+docker run --rm --platform linux/amd64 -v "$PWD/scripts:/scripts:ro" -v "$PWD/data:/out" \
+    backend-extract-worker python /scripts/make_synthetic_payment_table.py /out/synthetic_payment_table.pdf
+uv run python scripts/capture_api_examples.py --policy-check data/synthetic_payment_table.pdf
+```
+
+2026-11-17 결과: document-ai `4d0e2cf`가 `tuition_payment_table`로 읽음(상세 행 1개, 수업료 실제 납입액 4,000,000원) → 조건 8개 모두 pass → `calculated` 4,000,000원, `screen_status: hr_review`, `rule_ms` 3, `decision_ms` 0(목업). 기존 개발 DB에 쌓여 있던 review 작업 19건도 시작하자마자 처리됐습니다(모두 `undetermined`. 상세 행이 없거나 fixture와 금액이 다름).
+
+## Rule Engine 쪽에 보고할 것 (코드는 수정하지 않음)
+
+1. 선택 정책의 `classification_condition_id`를 얻으려면 `app.rule_engine.runtime.select_plan`을 불러야 합니다. `execution.md`의 공개 함수 목록에는 이 함수가 없습니다. 공개 진입점으로 둘지 확인이 필요합니다.
+2. `referenced_fact_keys()`에는 지급 대상 선택 키(`integration.benefit_type`)와 승인 한도 선택 키(`approval_limit_cases[].selector_field`)가 들어 있지 않습니다. 그래서 BE가 이 키들을 더해 입력 키 목록을 만듭니다(`policy_input_keys`). P3가 외부 입력 조회 함수를 제공하면 그 함수로 바꿀 예정입니다.
+3. `tests/rule_engine/test_policy_errors.py`는 "BE `app/error_codes.py`에 `POLICY_*`가 등록되지 않았다"는 사실을 고정합니다. 그래서 Rule Engine 코드는 등록하지 않았고, 워커는 `be_adapter.to_be_failure()`로 재시도 여부를 정합니다. BE에 등록할지는 이 테스트와 함께 정해야 합니다.
+
+## 남은 일
+
+- (b)·(c) 입력의 실제 출처 합의: 신청 API의 지원 구분·신청액, 인사·이력 조회, 연동 전제 검토, 장학금·감면 검토, 행 목록 완전성 확인 주체.
+- 실제 Jev: decision-ai 의존성 추가(고정 커밋), 정책 버전·RAG 출처 합의, review-worker 전용 env 파일로 키 전달.
+- HR 결정 API·인증·`revalidate_limit` 연결. 이 정책은 `approval_limit`이 설정되지 않아 항상 `undetermined`입니다.
+- 신청 단위 검사: 지금은 문서 1건을 제출 1건으로 봅니다(`submission_id = document-<id>`). 여러 문서를 함께 검사하는 방식은 미정입니다.
+- 기존 `docs/api-examples/claim-*.json` 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다.

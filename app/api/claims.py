@@ -9,15 +9,18 @@ from sqlalchemy.orm import Session
 
 from app import error_codes
 from app.claim_status import (
+    PolicyCheckStatus,
     ProcessingStatus,
     ScreenStatus,
+    claim_policy_check_status,
     claim_screen_status,
     document_screen_status,
+    policy_check_status,
     processing_status,
 )
 from app.db import get_session
 from app.jobs import kinds
-from app.models import Claim, Document, ExtractionResult, Job
+from app.models import Claim, Document, ExtractionResult, Job, ReviewResult
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -79,6 +82,51 @@ class Reading(BaseModel):
     timing: dict[str, Any]
 
 
+class PolicyCheckProgress(BaseModel):
+    """규정 검사 진행: the latest review job of the document, not finished yet or failed."""
+
+    status: Literal["pending", "running", "failed"]
+    job_id: int
+    attempt_count: int
+    max_attempts: int
+    updated_at: datetime
+    # Last error, also while waiting for a retry (e.g. DECISION_UNAVAILABLE). Never an applicant rejection.
+    error: ProcessingError | None
+
+
+class PolicyCheck(BaseModel):
+    """규정 검사 결과 (review-worker). Rule Engine contract names as returned by calculate()
+    (rule-calculate-result-v2-draft): BE does not recompute or reword them.
+
+    `amount` is null unless calculation_status is calculated; `reasons` and `pending_condition_ids`
+    say why. Every path ends in hr_review: this is a basis for HR, not an approval."""
+
+    status: Literal["completed"]
+    job_id: int
+    result_id: int
+    reused: bool
+    # PolicyRef fixed at review time: {program_code, policy_version, policy_sha256}.
+    policy: dict[str, Any]
+    decision_client_version: str
+    # calculated / undetermined / policy_violation
+    calculation_status: str
+    result_code: str
+    amount: int | None
+    eligible_amount: int | None
+    reasons: list[str]
+    required_condition_ids: list[str]
+    pending_condition_ids: list[str]
+    condition_results: list[dict[str, Any]]
+    # Per detail row: amount and the classification used (label/treatment from Decision AI).
+    items: list[dict[str, Any]]
+    # Every input with its source: document (extraction result), fixture (synthetic fixed value)
+    # or none (no source, sent as unavailable).
+    inputs: dict[str, Any]
+    # Decision AI calls kept as not run, e.g. [{"item_id", "code"}]. Empty when none failed.
+    decision_errors: list[dict[str, Any]]
+    timing: dict[str, int]
+
+
 class DocumentView(BaseModel):
     id: int
     original_filename: str
@@ -88,6 +136,7 @@ class DocumentView(BaseModel):
     processing: Processing | StageStatus
     reading: Reading | StageStatus
     authenticity: StageStatus
+    policy_check: PolicyCheck | PolicyCheckProgress | StageStatus
 
 
 class ClaimView(BaseModel):
@@ -96,7 +145,8 @@ class ClaimView(BaseModel):
     # no_documents / processing / hr_review / reupload_candidate / system_failed (app/claim_status.py)
     screen_status: ScreenStatus
     documents: list[DocumentView]
-    # 규정 검사: review-worker is not built yet.
+    # 규정 검사, over all documents: pending / running / completed / failed / not_available.
+    # Details are per document (documents[].policy_check).
     policy_check: StageStatus
     # HR 결정: not built yet.
     hr_decision: StageStatus
@@ -115,19 +165,13 @@ def create_claim(session: Session = Depends(get_session)) -> ClaimCreated:
 
 
 def _processing(job: Job) -> Processing:
-    error = None
-    if job.last_error_code is not None:
-        error = ProcessingError(
-            code=job.last_error_code,
-            category="input" if error_codes.category(job.last_error_code) == "input" else "system",
-        )
     return Processing(
         status=processing_status(job.status, job.attempt_count),
         job_id=job.id,
         attempt_count=job.attempt_count,
         max_attempts=job.max_attempts,
         updated_at=job.updated_at,
-        error=error,
+        error=_error(job),
     )
 
 
@@ -151,7 +195,48 @@ def _reading(r: ExtractionResult) -> Reading:
     )
 
 
-def _document(d: Document, job: Job | None, result: ExtractionResult | None) -> DocumentView:
+def _error(job: Job) -> ProcessingError | None:
+    if job.last_error_code is None:
+        return None
+    return ProcessingError(
+        code=job.last_error_code,
+        category="input" if error_codes.category(job.last_error_code) == "input" else "system",
+    )
+
+
+def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | None
+                  ) -> PolicyCheck | PolicyCheckProgress | StageStatus:
+    if status == "completed" and r is not None:
+        calc, request = r.calculation_result, r.calculation_request
+        return PolicyCheck(
+            status="completed",
+            job_id=r.job_id,
+            result_id=r.id,
+            reused=r.reused_from_id is not None,
+            policy=r.policy_ref,
+            decision_client_version=r.decision_client_version,
+            calculation_status=calc["status"],
+            result_code=calc["result_code"],
+            amount=calc["amount"],
+            eligible_amount=calc["eligible_amount"],
+            reasons=calc["reasons"],
+            required_condition_ids=calc["required_condition_ids"],
+            pending_condition_ids=calc["pending_condition_ids"],
+            condition_results=calc["condition_results"],
+            items=[{"item_id": i["item_id"], "amount": i["amount"], "amount_basis": i["amount_basis"],
+                    "classification": i["classification"]} for i in request["items"]],
+            inputs=r.inputs,
+            decision_errors=r.error or [],
+            timing={"rule_ms": r.rule_ms, "decision_ms": r.decision_ms},
+        )
+    if status in ("pending", "running", "failed") and job is not None:
+        return PolicyCheckProgress(status=status, job_id=job.id, attempt_count=job.attempt_count,
+                                   max_attempts=job.max_attempts, updated_at=job.updated_at, error=_error(job))
+    return StageStatus(status=status)
+
+
+def _document(d: Document, job: Job | None, result: ExtractionResult | None,
+              review_job: Job | None, review: ReviewResult | None) -> DocumentView:
     if job is None:  # cannot happen today: upload creates the job in the same transaction
         processing: Processing | StageStatus = PENDING
         proc_status: ProcessingStatus = "queued"
@@ -167,17 +252,19 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None) -> 
         # and the job status in one transaction, so a new job never ends up like this.
         reading = NOT_AVAILABLE if proc_status in ("failed", "succeeded") else PENDING
         authenticity = reading
+    policy = policy_check_status(proc_status, review_job.status if review_job else None, review is not None)
     return DocumentView(
         id=d.id,
         original_filename=d.original_filename,
         size_bytes=d.size_bytes,
         created_at=d.created_at,
         screen_status=document_screen_status(
-            proc_status, result.review["followup"]["action"] if result is not None else None
+            proc_status, result.review["followup"]["action"] if result is not None else None, policy
         ),
         processing=processing,
         reading=reading,
         authenticity=authenticity,
+        policy_check=_policy_check(policy, review_job, review),
     )
 
 
@@ -209,16 +296,39 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
         )
     } if jobs else {}
 
+    # The review job of the latest extraction result: same bundle hash (the review job's input_sha256).
+    # Job ids are not compared: an older extract that finishes after a newer one was queued gets a
+    # review job with a larger id. No result for the latest extract job (still queued or running, or
+    # failed) means no review is shown: the stage stays pending (not_available if it failed).
+    wanted = {d_id: results[j.id].bundle_sha256 for d_id, j in jobs.items() if j.id in results}
+    review_jobs: dict[int, Job] = {}
+    if wanted:
+        for j in session.scalars(
+            select(Job)
+            .where(Job.document_id.in_(wanted), Job.kind == kinds.REVIEW,
+                   Job.input_sha256.in_(set(wanted.values())))
+            .order_by(Job.id.desc())
+        ):
+            if j.input_sha256 == wanted[j.document_id]:
+                review_jobs.setdefault(j.document_id, j)
+    reviews = {
+        r.job_id: r
+        for r in session.scalars(
+            select(ReviewResult).where(ReviewResult.job_id.in_([j.id for j in review_jobs.values()]))
+        )
+    } if review_jobs else {}
+
     documents = []
     for d in docs:
-        job = jobs.get(d.id)
-        documents.append(_document(d, job, results.get(job.id) if job else None))
+        job, review_job = jobs.get(d.id), review_jobs.get(d.id)
+        documents.append(_document(d, job, results.get(job.id) if job else None,
+                                   review_job, reviews.get(review_job.id) if review_job else None))
     screen = claim_screen_status([d.screen_status for d in documents])
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,
         screen_status=screen,
         documents=documents,
-        policy_check=NOT_AVAILABLE if screen == "system_failed" else PENDING,
+        policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in documents])),
         hr_decision=PENDING,
     )

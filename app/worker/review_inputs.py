@@ -1,0 +1,176 @@
+"""Builds the Rule Engine inputs for one saved extraction result, and records where each value came
+from. Pure: no DB, no file reads (the fixture is loaded once at worker start).
+
+Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" input table):
+- document: Document AI's saved result. facts["document.<id>"] <- review.fields[<id>],
+  paid_amount <- review.fields.paid_amount, items <- extraction.tables rows of kind=detail with their
+  cells.paid_amount. Each value goes through the Rule Engine's to_rule_value(), so not_found stays
+  unavailable and is never turned into 0 or "미기재".
+- fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
+  (HR records, application history, requested amount, scholarship review, list completeness).
+- none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
+
+No value is guessed. A missing input is never filled with a default.
+"""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from app.rule_engine.document_values import to_rule_value
+from app.rule_engine.engine import referenced_fact_keys
+from app.rule_engine.policy_schemas import PolicyDefinition
+from app.rule_engine.schemas import DocumentRef, Money
+
+FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
+DOCUMENT_PREFIX = "document."
+MONEY_FIELDS = ("requested_amount", "deductible_amount")  # paid_amount comes from the document only
+_BE = "be_review_worker"
+
+
+class FixtureError(Exception):
+    """The fixture file is unusable. Start-up error: the worker does not claim jobs."""
+
+
+@dataclass(frozen=True)
+class Fixture:
+    fixture_id: str
+    sha256: str
+    facts: dict[str, Any]
+    money: dict[str, int]
+    items_complete: Literal["complete", "unknown"] | None
+
+
+@dataclass(frozen=True)
+class ReviewInputs:
+    document: DocumentRef
+    facts: dict[str, dict[str, Any]]
+    items: list[dict[str, Any]]  # CalculationItemV2 without classification
+    rows: dict[str, dict[str, Any]]  # item_id -> extraction table row, for the Decision request
+    money: dict[str, dict[str, Any]]  # requested_amount / paid_amount / deductible_amount
+    items_complete: Literal["complete", "unknown"]
+    # What is saved as review_results.inputs: every value with its source.
+    record: dict[str, Any]
+
+
+def policy_input_keys(policy: PolicyDefinition) -> tuple[str, ...]:
+    """Fact keys the policy reads from the caller: check fields, calculation selectors and approval
+    limit selectors (select_approval_limit reads them from facts), without the values the engine
+    produces itself (eligible_fact / candidate_fact).
+
+    TODO(rule-engine): replace with the Rule Engine's own external-input lookup once P3 provides one
+    (referenced_fact_keys() covers check fields only)."""
+    plans = [c.plan for c in policy.calculation_cases] + ([policy.calculation] if policy.calculation else [])
+    produced = {key for plan in plans for key in (plan.eligible_fact, plan.candidate_fact)}
+    selectors = [c.selector_field for c in policy.calculation_cases]
+    selectors += [row.selector_field for c in policy.calculation_cases for row in c.approval_limit_cases]
+    return tuple(k for k in dict.fromkeys([*referenced_fact_keys(policy), *selectors]) if k not in produced)
+
+
+def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
+    try:
+        raw = path.read_bytes()
+        data = json.loads(raw)
+    except (OSError, ValueError) as e:
+        raise FixtureError(f"fixture not readable ({type(e).__name__})") from None
+    if not isinstance(data, dict) or data.get("schema_version") != FIXTURE_SCHEMA_VERSION:
+        raise FixtureError(f"fixture schema_version must be {FIXTURE_SCHEMA_VERSION}")
+    fixture_id = data.get("fixture_id")
+    facts, money = data.get("facts", {}), {k: data[k] for k in MONEY_FIELDS if k in data}
+    items_complete = data.get("items_complete")
+    if not isinstance(fixture_id, str) or not fixture_id.strip():
+        raise FixtureError("fixture_id is required")
+    if not isinstance(facts, dict):
+        raise FixtureError("facts must be an object")
+    unknown = sorted(set(facts) - set(input_keys))
+    if unknown:
+        raise FixtureError(f"fixture facts not read by the policy: {unknown}")
+    if any(k.startswith(DOCUMENT_PREFIX) for k in facts):
+        raise FixtureError("document.* values come from the extraction result, not the fixture")
+    if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
+        raise FixtureError("fixture facts must be strings, integers or booleans")
+    if any(type(v) is not int or v < 0 for v in money.values()):
+        raise FixtureError("fixture amounts must be non-negative integers (KRW)")
+    if items_complete not in (None, "complete", "unknown"):
+        raise FixtureError("items_complete must be complete or unknown")
+    return Fixture(fixture_id, hashlib.sha256(raw).hexdigest(), facts, money, items_complete)
+
+
+def _fixture_value(fixture: Fixture, value: Any) -> dict[str, Any]:
+    return {"state": "available", "value": value, "reason": f"시연용 가상 고정 입력입니다 ({fixture.fixture_id}).",
+            "method": "review_fixture", "evidence_refs": []}
+
+
+def _unavailable(reason: str) -> dict[str, Any]:
+    return {"state": "unavailable", "value": None, "reason": reason, "method": _BE, "evidence_refs": []}
+
+
+def _document_value(field: Any, document: DocumentRef, missing: str) -> dict[str, Any]:
+    if field is None:
+        return _unavailable(missing)
+    return to_rule_value(field, document=document).model_dump(mode="json")
+
+
+def _money(value: dict[str, Any]) -> dict[str, Any]:
+    return Money.model_validate(value).model_dump(mode="json")
+
+
+def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_keys: tuple[str, ...],
+                 fixture: Fixture | None) -> ReviewInputs:
+    # The ids inside the saved JSON. A reused extraction keeps the ids of the run that produced it,
+    # and Decision AI checks targets and evidence against exactly these.
+    document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
+    fields = review["fields"]
+    facts: dict[str, dict[str, Any]] = {}
+    sources: dict[str, dict[str, Any]] = {}
+    for key in input_keys:
+        if key.startswith(DOCUMENT_PREFIX):
+            field_id = key.removeprefix(DOCUMENT_PREFIX)
+            facts[key] = _document_value(fields.get(field_id), document, "문서 결과에 해당 필드가 없습니다.")
+            sources[key] = {"source": "document", "field": f"review.fields.{field_id}"}
+        elif fixture is not None and key in fixture.facts:
+            facts[key] = _fixture_value(fixture, fixture.facts[key])
+            sources[key] = {"source": "fixture"}
+        else:
+            facts[key] = _unavailable("BE에 이 값의 출처가 없고 고정 입력도 없습니다.")
+            sources[key] = {"source": "none"}
+
+    money: dict[str, dict[str, Any]] = {
+        "paid_amount": _money(_document_value(fields.get("paid_amount"), document, "문서 결과에 실납입액 필드가 없습니다."))
+    }
+    money_sources: dict[str, dict[str, Any]] = {"paid_amount": {"source": "document", "field": "review.fields.paid_amount"}}
+    for name in MONEY_FIELDS:
+        if fixture is not None and name in fixture.money:
+            money[name] = _money(_fixture_value(fixture, fixture.money[name]))
+            money_sources[name] = {"source": "fixture"}
+        else:
+            money[name] = _money(_unavailable("BE에 이 금액의 출처가 없고 고정 입력도 없습니다."))
+            money_sources[name] = {"source": "none"}
+
+    items, rows, item_records = [], {}, []
+    for row in extraction.get("tables", []):
+        if row.get("kind") != "detail":
+            continue
+        cell = row.get("cells", {}).get("paid_amount")
+        amount = _money(_document_value(cell, document, "상세 행에 실납입액 셀이 없습니다."))
+        items.append({**document.model_dump(), "item_id": row["id"], "amount": amount, "amount_basis": "paid_amount"})
+        rows[row["id"]] = row
+        item_records.append({"item_id": row["id"], "amount": amount, "amount_basis": "paid_amount",
+                             "source": "document", "field": f"extraction.tables[{row['id']}].cells.paid_amount"})
+
+    if fixture is not None and fixture.items_complete is not None:
+        items_complete, complete_source = fixture.items_complete, {"source": "fixture"}
+    else:
+        items_complete, complete_source = "unknown", {"source": "none"}
+
+    record = {
+        "document": document.model_dump(),
+        "fixture": {"fixture_id": fixture.fixture_id, "sha256": fixture.sha256} if fixture else None,
+        "facts": {k: {**sources[k], "value": facts[k]} for k in input_keys},
+        "money": {k: {**money_sources[k], "value": money[k]} for k in money},
+        "items": item_records,
+        "items_complete": {**complete_source, "value": items_complete},
+    }
+    return ReviewInputs(document, facts, items, rows, money, items_complete, record)

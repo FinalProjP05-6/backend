@@ -33,7 +33,7 @@ from app.main import app  # noqa: E402
 @pytest.fixture(autouse=True)
 def clean_db():
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture(autouse=True)

@@ -1,7 +1,13 @@
 import pytest
 from sqlalchemy import text
 
-from app.claim_status import claim_screen_status, document_screen_status, processing_status
+from app.claim_status import (
+    claim_policy_check_status,
+    claim_screen_status,
+    document_screen_status,
+    policy_check_status,
+    processing_status,
+)
 from app.db import engine
 from app.jobs.postgres import PostgresJobQueue
 from app.worker.extract import run_once
@@ -57,8 +63,9 @@ def test_completed_reading_uses_document_ai_names(client, upload):
     contract = {"extracted", "not_found", "needs_review", "conflict", "unreadable", "not_present", "not_in_template"}
     assert {f["status"] for f in reading["fields"].values()} <= contract
     assert doc["authenticity"] == {"status": "not_checked"}
-    assert doc["screen_status"] == body["screen_status"] == "hr_review"
-    assert body["policy_check"] == {"status": "pending"}
+    # ready_for_policy_check waits for review-worker (tests/test_review_worker.py covers the rest).
+    assert doc["screen_status"] == body["screen_status"] == "processing"
+    assert doc["policy_check"]["status"] == body["policy_check"]["status"] == "pending"
 
 
 def test_reupload_candidate(client, upload):
@@ -126,19 +133,58 @@ def test_processing_status(job_status, attempts, expected):
 
 
 @pytest.mark.parametrize(
-    ("processing", "action", "expected"),
+    ("processing", "action", "policy", "expected"),
     [
-        ("queued", None, "processing"),
-        ("retry_wait", None, "processing"),
-        ("running", None, "processing"),
-        ("failed", None, "system_failed"),
-        ("succeeded", "ready_for_policy_check", "hr_review"),
-        ("succeeded", "hr_review", "hr_review"),
-        ("succeeded", "reject_and_request_reupload", "reupload_candidate"),
+        ("queued", None, "pending", "processing"),
+        ("retry_wait", None, "pending", "processing"),
+        ("running", None, "pending", "processing"),
+        ("failed", None, "not_available", "system_failed"),
+        ("succeeded", "ready_for_policy_check", "pending", "processing"),
+        ("succeeded", "ready_for_policy_check", "running", "processing"),
+        ("succeeded", "ready_for_policy_check", "completed", "hr_review"),
+        ("succeeded", "ready_for_policy_check", "failed", "system_failed"),
+        # HR sees these right away; the policy check result is added when it is done.
+        ("succeeded", "hr_review", "pending", "hr_review"),
+        ("succeeded", "hr_review", "failed", "hr_review"),
+        ("succeeded", "reject_and_request_reupload", "pending", "reupload_candidate"),
+        ("succeeded", "reject_and_request_reupload", "completed", "reupload_candidate"),
     ],
 )
-def test_document_screen_status(processing, action, expected):
-    assert document_screen_status(processing, action) == expected
+def test_document_screen_status(processing, action, policy, expected):
+    assert document_screen_status(processing, action, policy) == expected
+
+
+@pytest.mark.parametrize(
+    ("processing", "review_job", "has_result", "expected"),
+    [
+        ("failed", None, False, "not_available"),
+        ("queued", None, False, "pending"),
+        ("succeeded", None, False, "pending"),
+        ("succeeded", "queued", False, "pending"),
+        ("succeeded", "running", False, "running"),
+        ("succeeded", "failed", False, "failed"),
+        ("succeeded", "dead", False, "failed"),
+        ("succeeded", "succeeded", True, "completed"),
+        ("succeeded", "succeeded", False, "not_available"),
+    ],
+)
+def test_policy_check_status(processing, review_job, has_result, expected):
+    assert policy_check_status(processing, review_job, has_result) == expected
+
+
+@pytest.mark.parametrize(
+    ("docs", "expected"),
+    [
+        ([], "pending"),
+        (["not_available"], "not_available"),
+        (["completed", "not_available"], "completed"),
+        (["completed", "pending"], "pending"),
+        (["pending", "running"], "running"),
+        (["running", "failed", "completed"], "failed"),
+    ],
+)
+def test_claim_policy_check_status(docs, expected):
+    assert claim_policy_check_status(docs) == expected
 
 
 @pytest.mark.parametrize(

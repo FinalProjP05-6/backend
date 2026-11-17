@@ -1,7 +1,6 @@
 """extract-worker: takes kind=extract jobs, calls document-ai, saves extraction_results, queues kind=review."""
 
 import hashlib
-import json
 import logging
 import re
 import time
@@ -21,6 +20,7 @@ from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue, NewJob
 from app.models import Document, ExtractionResult
 from app.worker import job_log
+from app.worker.bundle import bundle_sha256
 from app.worker.extractor import (
     EXTRACTION_SCHEMA_VERSION,
     FOLLOWUP_ACTIONS,
@@ -141,11 +141,6 @@ def _check(result: Any, **expected: Any) -> None:
         raise PermanentError(error_codes.UNEXPECTED_RESULT, "result does not match the agreed contract versions")
 
 
-def _sha256(obj: Any) -> str:
-    canonical = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode()).hexdigest()
-
-
 def run_once(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session] = SessionLocal) -> bool:
     """Claim and process one extract job. Returns False when there was nothing to do."""
     t0 = time.perf_counter()
@@ -169,6 +164,7 @@ def _sqlstate(e: SQLAlchemyError) -> str | None:
 def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: ExtractionResult | None
                   ) -> tuple[ExtractionResult, dict[str, Any], NewJob]:
     """Build everything complete() saves. Pure computation on the result: may raise on odd content."""
+    bundle = bundle_sha256(data["extraction"], data["review"])
     record = ExtractionResult(
         document_id=job.document_id,
         job_id=job.id,
@@ -182,13 +178,14 @@ def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: Ex
         extraction=data["extraction"],
         review=data["review"],
         timing=data["timing"],
+        bundle_sha256=bundle,
     )
     summary = {
         "followup_action": data["review"]["followup"]["action"],
         "reused_from_id": record.reused_from_id,
     }
     review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
-                        input_sha256=_sha256({"extraction": data["extraction"], "review": data["review"]}))
+                        input_sha256=bundle)
     return record, summary, review_job
 
 

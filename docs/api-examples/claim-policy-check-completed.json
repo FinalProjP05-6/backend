@@ -1,0 +1,1159 @@
+{
+  "id": 29,
+  "created_at": "2026-11-17T02:11:35.101972Z",
+  "screen_status": "hr_review",
+  "documents": [
+    {
+      "id": 23,
+      "original_filename": "synthetic_payment_table.pdf",
+      "size_bytes": 4191,
+      "created_at": "2026-11-17T02:11:35.124633Z",
+      "screen_status": "hr_review",
+      "processing": {
+        "status": "succeeded",
+        "job_id": 42,
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "updated_at": "2026-11-17T02:11:35.362546Z",
+        "error": null
+      },
+      "reading": {
+        "status": "completed",
+        "result_id": 20,
+        "document_ai_version": "4d0e2cf178baf12cbfaf9b15147d36cc058135c6",
+        "extraction_schema_version": "document-result-v1-draft",
+        "review_schema_version": "document-review-v2-draft",
+        "reused": false,
+        "document_type": "tuition_payment_table",
+        "quality_status": "needs_review",
+        "followup": {
+          "basis": "field_status",
+          "action": "ready_for_policy_check",
+          "reason_code": "REQUIRED_FIELDS_AVAILABLE",
+          "can_resubmit": false,
+          "applicant_message": null,
+          "missing_field_ids": []
+        },
+        "fields": {
+          "semester": {
+            "unit": null,
+            "method": "header_spatial_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "수업료(2026학년도 2학기)",
+            "value_type": "semester",
+            "evidence_refs": [
+              "p1-l10"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "수업료(2026학년도 2학기)",
+              "input_fragment": "2학기",
+              "normalized_value": 2
+            },
+            "normalized_value": 2
+          },
+          "issue_date": {
+            "unit": null,
+            "method": "existing_metadata_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "2026/08/25",
+            "value_type": "date",
+            "evidence_refs": [
+              "p1-l4"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "2026/08/25",
+              "normalized_value": "2026-08-25"
+            },
+            "normalized_value": "2026-08-25"
+          },
+          "paid_amount": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "4,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l19",
+              "p1-l8"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "4,000,000",
+              "normalized_value": 4000000
+            },
+            "normalized_value": 4000000
+          },
+          "school_name": {
+            "unit": null,
+            "method": "existing_metadata_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "가상대학교",
+            "value_type": "school_name",
+            "evidence_refs": [
+              "p1-l2"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "가상대학교",
+              "normalized_value": "가상대학교"
+            },
+            "normalized_value": "가상대학교"
+          },
+          "use_purpose": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "text",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "student_name": {
+            "unit": null,
+            "method": "existing_metadata_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "테스트학생",
+            "value_type": "name",
+            "evidence_refs": [
+              "p1-l3"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "테스트학생",
+              "normalized_value": "테스트학생"
+            },
+            "normalized_value": "테스트학생"
+          },
+          "academic_year": {
+            "unit": null,
+            "method": "header_spatial_mapping",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "수업료(2026학년도 2학기)",
+            "value_type": "year",
+            "evidence_refs": [
+              "p1-l10"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "수업료(2026학년도 2학기)",
+              "input_fragment": "2026학년도",
+              "normalized_value": 2026
+            },
+            "normalized_value": 2026
+          },
+          "payment_month": {
+            "unit": null,
+            "method": "visible_detail_month",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "2026/08",
+            "value_type": "year_month",
+            "evidence_refs": [
+              "p1-l9"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "2026/08",
+              "normalized_value": "2026-08"
+            },
+            "normalized_value": "2026-08"
+          },
+          "applicant_name": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "name",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "scholarship_direct": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "0",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l18",
+              "p1-l7"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "0",
+              "normalized_value": 0
+            },
+            "normalized_value": 0
+          },
+          "student_relationship": {
+            "unit": null,
+            "method": "not_extracted",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다.",
+            "status": "not_found",
+            "raw_value": null,
+            "value_type": "text",
+            "evidence_refs": [],
+            "normalized_value": null
+          },
+          "scholarship_reduction": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "1,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l17",
+              "p1-l6"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "1,000,000",
+              "normalized_value": 1000000
+            },
+            "normalized_value": 1000000
+          },
+          "gross_education_amount": {
+            "unit": "KRW",
+            "method": "document_total_row",
+            "reason": "",
+            "status": "extracted",
+            "raw_value": "5,000,000",
+            "value_type": "money",
+            "evidence_refs": [
+              "p1-l16",
+              "p1-l5"
+            ],
+            "normalization": {
+              "reason": "",
+              "status": "extracted",
+              "version": "normalize-20261110-v3-draft",
+              "raw_value": "5,000,000",
+              "normalized_value": 5000000
+            },
+            "normalized_value": 5000000
+          }
+        },
+        "derived_fields": {
+          "semester": {
+            "method": "derived_from_payment_month",
+            "reason": "납부연월 2026-08로 판단했습니다. 문서에 학기가 적혀 있지는 않습니다.",
+            "status": "extracted",
+            "raw_value": "2026-08",
+            "source_field": "payment_month",
+            "evidence_refs": [
+              "p1-l9"
+            ],
+            "normalized_value": 2,
+            "document_read_value": 2
+          },
+          "academic_year": {
+            "method": "derived_from_payment_month",
+            "reason": "납부연월 2026-08로 판단했습니다. 문서에 학기가 적혀 있지는 않습니다.",
+            "status": "extracted",
+            "raw_value": "2026-08",
+            "source_field": "payment_month",
+            "evidence_refs": [
+              "p1-l9"
+            ],
+            "normalized_value": 2026,
+            "document_read_value": 2026
+          }
+        },
+        "issues": [
+          {
+            "code": "field_not_found",
+            "field": "applicant_name",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
+          {
+            "code": "field_not_found",
+            "field": "student_relationship",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
+          {
+            "code": "field_not_found",
+            "field": "use_purpose",
+            "reason": "원문에서 값을 확보하지 못했습니다. 문서에 없는지 아직 판단하지 않았습니다."
+          },
+          {
+            "code": "pdf_visual_comparison_not_performed",
+            "reason": "PDF 저장 텍스트는 화면과 다를 수 있습니다. 이미지 대조·진위 검증은 미실행입니다."
+          }
+        ],
+        "evidence": [
+          {
+            "id": "p1-l1",
+            "bbox": [
+              50.0,
+              38.5,
+              574.4999389648438,
+              65.9800033569336
+            ],
+            "page": 1,
+            "text": "SYNTHETIC TEST ONLY - NOT AN ISSUED DOCUMENT",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l2",
+            "bbox": [
+              50.0,
+              104.0,
+              210.0,
+              123.19999694824219
+            ],
+            "page": 1,
+            "text": "학교명: 가상대학교",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l3",
+            "bbox": [
+              50.0,
+              144.0,
+              210.0,
+              163.1999969482422
+            ],
+            "page": 1,
+            "text": "학생명: 테스트학생",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l4",
+            "bbox": [
+              50.0,
+              184.0,
+              290.0,
+              203.1999969482422
+            ],
+            "page": 1,
+            "text": "발급일: 2026/08/25",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l5",
+            "bbox": [
+              480.0,
+              344.0,
+              576.0,
+              363.20001220703125
+            ],
+            "page": 1,
+            "text": "등록금 총액",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l6",
+            "bbox": [
+              640.0,
+              344.0,
+              704.0,
+              363.20001220703125
+            ],
+            "page": 1,
+            "text": "학비감면",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l7",
+            "bbox": [
+              800.0,
+              344.0,
+              880.0,
+              363.20001220703125
+            ],
+            "page": 1,
+            "text": "직접지급액",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l8",
+            "bbox": [
+              960.0,
+              344.0,
+              1056.0,
+              363.20001220703125
+            ],
+            "page": 1,
+            "text": "실제 납입액",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l9",
+            "bbox": [
+              50.0,
+              404.0,
+              162.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "2026/08",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l10",
+            "bbox": [
+              180.0,
+              404.0,
+              436.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "수업료(2026학년도 2학기)",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l11",
+            "bbox": [
+              50.0,
+              484.0,
+              66.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "계",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l12",
+            "bbox": [
+              480.0,
+              404.0,
+              624.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "5,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l13",
+            "bbox": [
+              640.0,
+              404.0,
+              784.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "1,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l14",
+            "bbox": [
+              800.0,
+              404.0,
+              816.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "0",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l15",
+            "bbox": [
+              960.0,
+              404.0,
+              1104.0,
+              423.20001220703125
+            ],
+            "page": 1,
+            "text": "4,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l16",
+            "bbox": [
+              480.0,
+              484.0,
+              624.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "5,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l17",
+            "bbox": [
+              640.0,
+              484.0,
+              784.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "1,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l18",
+            "bbox": [
+              800.0,
+              484.0,
+              816.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "0",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          },
+          {
+            "id": "p1-l19",
+            "bbox": [
+              960.0,
+              484.0,
+              1104.0,
+              503.20001220703125
+            ],
+            "page": 1,
+            "text": "4,000,000",
+            "method": "pymupdf",
+            "document_id": "23",
+            "image_width": 1190,
+            "image_height": 1684,
+            "coordinate_space": "rendered_image_px",
+            "recognition_score": null
+          }
+        ],
+        "pages": [
+          {
+            "page": 1,
+            "width": 1190,
+            "height": 1684,
+            "method": "pymupdf"
+          }
+        ],
+        "timing": {
+          "total_seconds": 0.161,
+          "review_seconds": 0.01,
+          "extraction_seconds": 0.151,
+          "image_callback_seconds": 0
+        }
+      },
+      "authenticity": {
+        "status": "not_checked"
+      },
+      "policy_check": {
+        "status": "completed",
+        "job_id": 43,
+        "result_id": 20,
+        "reused": false,
+        "policy": {
+          "program_code": "TUITION",
+          "policy_sha256": "03b0fd6caaeee84a93dc842e1a6f8c44b453bf4772d593c3cf8f9c014fbdcbfe",
+          "policy_version": "TUITION-INTEGRATION-v1-draft"
+        },
+        "decision_client_version": "mock",
+        "calculation_status": "calculated",
+        "result_code": "NORMAL",
+        "amount": 4000000,
+        "eligible_amount": 4000000,
+        "reasons": [
+          "명시된 지급·차감·한도 기준으로 지급 후보를 계산했습니다."
+        ],
+        "required_condition_ids": [
+          "integration_review",
+          "employee_eligibility",
+          "duplicate_couple",
+          "school_official",
+          "term_count",
+          "doc_required",
+          "item_class",
+          "amount_match"
+        ],
+        "pending_condition_ids": [],
+        "condition_results": [
+          {
+            "reason": "명시한 허용값에 해당합니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "TEAM_ASSUMPTION"
+                ],
+                "chunk_id": "INTEGRATION-ASSUMPTIONS",
+                "clause_label": "연동 전제 확인 — 사규 조항이 아님",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "integration_review",
+            "evidence_refs": []
+          },
+          {
+            "reason": "명시한 허용값에 해당합니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-441-2",
+                "clause_label": "사규 4.4.1. 2) 대상",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "employee_eligibility",
+            "evidence_refs": []
+          },
+          {
+            "reason": "지정한 조회 범위에 중복이 없습니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-441-2",
+                "clause_label": "사규 4.4.1. 2) 대상",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "duplicate_couple",
+            "evidence_refs": []
+          },
+          {
+            "reason": "명시한 허용값에 해당합니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-442-1-2",
+                "clause_label": "사규 4.4.2. 1) 대상 교육기관 및 2) 제외 대상",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "school_official",
+            "evidence_refs": []
+          },
+          {
+            "reason": "명시한 한도 이내입니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-443-2",
+                "clause_label": "사규 4.4.3. 2) 실비 지급 기준 표 비고",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "term_count",
+            "evidence_refs": []
+          },
+          {
+            "reason": "필수값이 확보되었습니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-444-2",
+                "clause_label": "사규 4.4.4. 2) 실비 지급 절차",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "doc_required",
+            "evidence_refs": [
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l2",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l3",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l10",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              }
+            ]
+          },
+          {
+            "reason": "전체 항목의 인정·제외 분류가 완료되었습니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-442-3",
+                "clause_label": "사규 4.4.2. 3) 지원 대상 학비",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "item_class",
+            "evidence_refs": [
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l19",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l8",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l15",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l9",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l10",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              }
+            ]
+          },
+          {
+            "reason": "필수값이 확보되었습니다. 명시된 지급·차감·한도 기준으로 지급 후보를 계산했습니다.",
+            "status": "pass",
+            "clauses": [
+              {
+                "sources": [
+                  "REAL_POLICY"
+                ],
+                "chunk_id": "INTEGRATION-TU-442-3",
+                "clause_label": "사규 4.4.2. 3) 지원 대상 학비",
+                "policy_version": "TUITION-INTEGRATION-v1-draft"
+              }
+            ],
+            "condition_id": "amount_match",
+            "evidence_refs": [
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l19",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l8",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l15",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l9",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              },
+              {
+                "document_id": "23",
+                "evidence_id": "p1-l10",
+                "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+              }
+            ]
+          }
+        ],
+        "items": [
+          {
+            "item_id": "tax_p1_p1-l9",
+            "amount": {
+              "unit": "KRW",
+              "state": "available",
+              "value": 4000000,
+              "method": "header_spatial_mapping",
+              "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+              "evidence_refs": [
+                {
+                  "document_id": "23",
+                  "evidence_id": "p1-l15",
+                  "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                },
+                {
+                  "document_id": "23",
+                  "evidence_id": "p1-l8",
+                  "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                }
+              ]
+            },
+            "amount_basis": "paid_amount",
+            "classification": {
+              "label": "수업료",
+              "treatment": "support",
+              "request_id": "decision-4fe5e5d4-fa17-4d5a-b3cc-8293542a9ed1-tax_p1_p1-l9",
+              "evidence_refs": [
+                {
+                  "document_id": "23",
+                  "evidence_id": "p1-l9",
+                  "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                },
+                {
+                  "document_id": "23",
+                  "evidence_id": "p1-l10",
+                  "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                }
+              ],
+              "policy_version": "TUITION-INTEGRATION-v1-draft",
+              "condition_status": "classified",
+              "execution_status": "completed"
+            }
+          }
+        ],
+        "inputs": {
+          "facts": {
+            "hr.school_scope": {
+              "value": {
+                "state": "available",
+                "value": "적격 국내 일반 4년제 대학",
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "document.semester": {
+              "field": "review.fields.semester",
+              "value": {
+                "state": "available",
+                "value": 2,
+                "method": "header_spatial_mapping",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l10",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document"
+            },
+            "hr.employee_status": {
+              "value": {
+                "state": "available",
+                "value": "재직 정사원",
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "document.school_name": {
+              "field": "review.fields.school_name",
+              "value": {
+                "state": "available",
+                "value": "가상대학교",
+                "method": "existing_metadata_mapping",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l2",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document"
+            },
+            "document.student_name": {
+              "field": "review.fields.student_name",
+              "value": {
+                "state": "available",
+                "value": "테스트학생",
+                "method": "existing_metadata_mapping",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l3",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document"
+            },
+            "document.academic_year": {
+              "field": "review.fields.academic_year",
+              "value": {
+                "state": "available",
+                "value": 2026,
+                "method": "header_spatial_mapping",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l10",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document"
+            },
+            "history.couple_duplicate": {
+              "value": {
+                "state": "available",
+                "value": false,
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "integration.benefit_type": {
+              "value": {
+                "state": "available",
+                "value": "domestic_university",
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "integration.review_status": {
+              "value": {
+                "state": "available",
+                "value": "연동 전제 확인",
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "history.terms_including_current": {
+              "value": {
+                "state": "available",
+                "value": 3,
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            }
+          },
+          "items": [
+            {
+              "field": "extraction.tables[tax_p1_p1-l9].cells.paid_amount",
+              "amount": {
+                "unit": "KRW",
+                "state": "available",
+                "value": 4000000,
+                "method": "header_spatial_mapping",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l15",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  },
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l8",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document",
+              "item_id": "tax_p1_p1-l9",
+              "amount_basis": "paid_amount"
+            }
+          ],
+          "money": {
+            "paid_amount": {
+              "field": "review.fields.paid_amount",
+              "value": {
+                "unit": "KRW",
+                "state": "available",
+                "value": 4000000,
+                "method": "document_total_row",
+                "reason": "Document AI 추출 후보입니다. 원본 필드의 reason은 비어 있습니다.",
+                "evidence_refs": [
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l19",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  },
+                  {
+                    "document_id": "23",
+                    "evidence_id": "p1-l8",
+                    "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+                  }
+                ]
+              },
+              "source": "document"
+            },
+            "requested_amount": {
+              "value": {
+                "unit": "KRW",
+                "state": "available",
+                "value": 4000000,
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            },
+            "deductible_amount": {
+              "value": {
+                "unit": "KRW",
+                "state": "available",
+                "value": 1000000,
+                "method": "review_fixture",
+                "reason": "시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).",
+                "evidence_refs": []
+              },
+              "source": "fixture"
+            }
+          },
+          "fixture": {
+            "sha256": "3ad0584080697f6e35fdbffaf252f1062c55c6c6bb4bac1d322c22bde3e5883a",
+            "fixture_id": "tuition-integration-demo-v1"
+          },
+          "document": {
+            "document_id": "23",
+            "extraction_run_id": "d6605c8b-9714-4211-b2c5-7e316cea4fa4"
+          },
+          "items_complete": {
+            "value": "complete",
+            "source": "fixture"
+          }
+        },
+        "decision_errors": [],
+        "timing": {
+          "rule_ms": 3,
+          "decision_ms": 0
+        }
+      }
+    }
+  ],
+  "policy_check": {
+    "status": "completed"
+  },
+  "hr_decision": {
+    "status": "pending"
+  }
+}

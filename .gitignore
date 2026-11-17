@@ -10,6 +10,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.review-worker.example
 *.pem
 *.key
 .DS_Store

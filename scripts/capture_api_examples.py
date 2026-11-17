@@ -6,6 +6,11 @@ until the claim leaves `processing`; the first poll of the normal case is the pr
     uv run python scripts/capture_api_examples.py --normal a.pdf --reupload b.pdf --failed c.pdf
 
 With EXTRACTOR=mock, the case is chosen by a marker in the file (app/worker/extract_mock.py).
+
+--policy-check (needs review-worker too) saves only claim-policy-check-completed.json, the finished
+policy check of one file, and leaves the other examples untouched:
+
+    uv run python scripts/capture_api_examples.py --policy-check payment_table.pdf
 """
 
 import argparse
@@ -60,11 +65,22 @@ def _save(name: str, body: dict) -> None:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--base", default="http://localhost:8000")
-    p.add_argument("--normal", type=Path, required=True)
+    p.add_argument("--normal", type=Path)
     p.add_argument("--reupload", type=Path)
-    p.add_argument("--failed", type=Path, required=True)
+    p.add_argument("--failed", type=Path)
+    p.add_argument("--policy-check", type=Path)
     p.add_argument("--timeout", type=float, default=600)
     a = p.parse_args()
+
+    if a.policy_check:
+        body = _settle(a.base, _upload(a.base, a.policy_check), a.timeout)[1]
+        statuses = [body["policy_check"]["status"]] + [d["policy_check"]["status"] for d in body["documents"]]
+        if set(statuses) != {"completed"}:
+            raise SystemExit(f"policy_check not completed ({statuses}); nothing saved")
+        _save("claim-policy-check-completed.json", body)
+        return
+    if not (a.normal and a.failed):
+        p.error("--normal and --failed are required (or use --policy-check alone)")
 
     # Settle every case and check that each shows the screen its example is for before writing
     # anything, so a wrong case (e.g. the normal file came back system_failed) overwrites no file.
