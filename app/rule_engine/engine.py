@@ -22,6 +22,24 @@ def referenced_fact_keys(policy: PolicyDefinition) -> tuple[str, ...]:
     ))
 
 
+def external_fact_keys(policy: PolicyDefinition) -> tuple[str, ...]:
+    """검증된 정책의 검사·지급 선택·승인 한도 선택에 쓰는 외부 fact 키를 조회한다.
+
+    모든 대상·단계의 합집합이며 반환 순서는 최초 참조 순서다. 가드 키도
+    포함하고 모든 계산 계획의 eligible_fact/candidate_fact는 제외한다.
+    키가 있다고 현재 단계에서 모두 필수인 것은 아니다. DB/문서 매핑이나
+    값·상태의 기본값을 만들지 않으며 계산 요청의 별도 금액 필드도 반환하지 않는다.
+    """
+    cases = policy.calculation_cases
+    plans = [case.plan for case in cases]
+    if policy.calculation is not None:
+        plans.append(policy.calculation)
+    produced = {key for plan in plans for key in (plan.eligible_fact, plan.candidate_fact)}
+    keys = [*referenced_fact_keys(policy), *(case.selector_field for case in cases)]
+    keys.extend(limit.selector_field for case in cases for limit in case.approval_limit_cases)
+    return tuple(key for key in dict.fromkeys(keys) if key not in produced)
+
+
 def check(request: CheckRequest, *, resolver: PolicyResolver) -> CheckResult:
     """stage 0·1의 code 조건을 실행한다. AI·혼합·stage 2 조건은 미실행으로 보존한다.
 
