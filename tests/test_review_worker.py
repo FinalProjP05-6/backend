@@ -400,3 +400,17 @@ def test_document_value_outside_the_rule_engine_model_fails_without_retry(upload
     job = _review_job(up["document_id"])
     assert (job.status, job.last_error_code, job.attempt_count) == ("failed", "RULE_ENGINE_ERROR", 1)
     assert _rows() == [] and "3000000" not in caplog.text and STUDENT not in caplog.text
+
+
+def test_input_keys_include_approval_limit_selectors():
+    # A selector read only by select_approval_limit (not by any check) is still a caller input,
+    # so a fixture may supply it. Policy: tests/rule_engine/test_limits.py scoped_policy (synthetic).
+    from app.rule_engine.engine import referenced_fact_keys
+    from app.worker.review_inputs import policy_input_keys
+    from tests.rule_engine.test_limits import scoped_policy
+
+    loaded, _ = scoped_policy()
+    assert "school" not in referenced_fact_keys(loaded.definition)
+    keys = policy_input_keys(loaded.definition)
+    assert {"benefit", "school"} <= set(keys)
+    assert not any(k.startswith("engine.") for k in keys)

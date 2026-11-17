@@ -56,11 +56,16 @@ class ReviewInputs:
 
 
 def policy_input_keys(policy: PolicyDefinition) -> tuple[str, ...]:
-    """Fact keys the policy reads from the caller: check fields and calculation selectors, without the
-    values the engine produces itself (eligible_fact / candidate_fact)."""
+    """Fact keys the policy reads from the caller: check fields, calculation selectors and approval
+    limit selectors (select_approval_limit reads them from facts), without the values the engine
+    produces itself (eligible_fact / candidate_fact).
+
+    TODO(rule-engine): replace with the Rule Engine's own external-input lookup once P3 provides one
+    (referenced_fact_keys() covers check fields only)."""
     plans = [c.plan for c in policy.calculation_cases] + ([policy.calculation] if policy.calculation else [])
     produced = {key for plan in plans for key in (plan.eligible_fact, plan.candidate_fact)}
     selectors = [c.selector_field for c in policy.calculation_cases]
+    selectors += [row.selector_field for c in policy.calculation_cases for row in c.approval_limit_cases]
     return tuple(k for k in dict.fromkeys([*referenced_fact_keys(policy), *selectors]) if k not in produced)
 
 
