@@ -1,6 +1,6 @@
 # Rule Engine 실행 계약과 검증
 
-관련 이슈: #28·#29·#30·#31, 상위 #5. [PR #33](https://github.com/FinalProjP05-6/backend/pull/33)은 2026-11-17 09:10 KST에 main f18e1dd로 병합됐다. 이 문서는 공통 검사(PR #32)와 현업 정책표(PR #33)에 이어 추가한 실행 기능의 기준이다. 선행 PR #32·#33 병합 후 후속 실행 변경만 최신 main 위로 정리했으며, 실제 API·jobs·worker·DB는 수정하지 않는다.
+관련 이슈: #28·#29·#30·#31, 상위 #5. [PR #33](https://github.com/FinalProjP05-6/backend/pull/33)은 2026-11-17 09:10 KST에 f18e1dd, [PR #34](https://github.com/FinalProjP05-6/backend/pull/34)는 같은 날 10:15 KST에 5dbe0d5로 main에 병합됐다. 이 문서는 공통 검사(PR #32)와 현업 정책표(PR #33)에 이어 추가한 실행 기능의 기준이다. 병합 후 가드·분류 회귀와 학자금 연동 예제는 최신 main에서 분리한 feature/31-tuition-integration의 후속 변경이며 실제 API·jobs·worker·DB는 수정하지 않는다.
 
 ## 실행 경계
 
@@ -60,6 +60,48 @@ uv run python -m app.rule_engine.policy_review policies/examples/execution_autho
 생성한 JSON은 YAML 로더로도 읽을 수 있다. 저장 바이트와 `PolicyRef.policy_sha256`가 일치한다. 원본 변경 시 기존 연결의 해시가 맞지 않아 재검토 전에는 컴파일되지 않는다. 배포 버전은 새로 발급하고 기존 버전은 보존한다. Resolver는 같은 지원 종류·버전의 중복 등록을 거부하며 최신 버전으로 자동 대체하지 않는다.
 
 `execution_ready=true`는 제공한 실행 설정으로 엔진을 실행할 수 있다는 뜻이다. 실제 신청의 모든 조건 통과·HR 승인·워커 배포 완료를 뜻하지 않는다. 연결 설정 없는 검토는 항상 실행 보류다. CLI 종료 코드는 정상 0, 입력/파일 오류 1, 실행 필수 검사 또는 연결 설정이 있는 상태의 실행 보류 2다.
+
+## 사규 기반 학자금 연동 예제
+
+`policies/examples/tuition_integration_authoring.yaml`은 현업이 읽는 원문 기준과 한국어 설명, `tuition_integration_bindings.yaml`은 개발자용 실행 연결이다. 사규.html의 SHA-256을 보존하고 4.4.의 국내 일반 4년제 대학 실비 일부 기준을 사용한다. 지원/제외 항목과 최대 8학기는 원문 값이다. 가상 금액은 테스트 증빙에만 사용하며 사규 상한으로 추가하지 않았다. 정액·전문대·3년제·해외·국내 외국인학교는 이 샘플의 실행 범위 밖이다.
+
+사규 공식 버전·RAG chunk ID가 미합의이므로 연동 전용 버전 `TUITION-INTEGRATION-v1-draft`와 `INTEGRATION-*` 조항 식별자를 사용한다. 실제 사규의 전체 시행 버전이나 RAG의 기존 TU-REG-v0.2를 선언한 것이 아니다. `item_class`만 기존 J5 의미 ID를 사용한다. 첫 검증은 이 버전·분류 목록을 맞춘 고정 AI/RAG 응답으로 수행한다. 실제 RAG는 담당자가 기준·조항·버전을 맞춘 뒤 연결하며 요청/응답의 버전을 이름만 바꿔 우회하지 않는다. J1 `document_kind`는 필수 서류 충족과 의미가 달라 이번 설정에 넣지 않았다.
+
+```sh
+uv run python -m app.rule_engine.policy_review \
+  policies/examples/tuition_integration_authoring.yaml \
+  --bindings policies/examples/tuition_integration_bindings.yaml \
+  --runtime-output /tmp/tuition-integration.json --require-executable
+
+python -m pytest --confcutdir=tests/rule_engine \
+  tests/rule_engine/test_tuition_integration_policy.py -q
+```
+
+생성 JSON 경로를 명시하여 Resolver에 등록한다. 운영 `policies/runtime/`에 복사하거나 정책 미확보 시 기본값으로 선택하지 않는다. `execution_enabled: false`인 작성표를 컴파일할 때만 실행 JSON이 생성된다. `review_status: 검토완료`·`reviewed: true`는 이 제한된 연결 예제의 검토 표시이며 현업 운영 승인·배포 승인이 아니다. 작성표 수정 시 연결 설정의 `authoring_sha256`을 실제 파일 바이트 기준으로 재검토해야 한다.
+
+입력 연결은 다음과 같은 **BE 협의용 제안**이다. 자동 매핑 어댑터나 review-worker를 이번 작업에서 구현하지 않았다.
+
+| 원본/책임 | 엔진 입력 | 전달 의미 |
+| --- | --- | --- |
+| 연동 호출자 | facts.integration.benefit_type | 문자열 domestic_university. 외국·다른 학교급을 이 구분으로 바꾸지 않음 |
+| 연동 전제 검토자 | facts.integration.review_status | 확인한 사례만 연동 전제 확인. 기본 주입 금지 |
+| 지급일 인사·가족자료, BE | facts.hr.employee_status | 재직 임원 또는 재직 정사원. 자녀 관계는 별도 검토 |
+| BE 최신 이력 | facts.history.couple_duplicate | 중복 true/false. 미조회는 unavailable |
+| 기관 적격성 사전 확인 | facts.hr.school_scope | 적격 국내 일반 4년제 대학. OCR 학교명/J1만으로 만들지 않음 |
+| BE 이력 | facts.history.terms_including_current | 이번 신청 포함 학기 수. 단순 동일 과정 누적만 검증 |
+| Document AI fields.school_name/student_name | facts.document.school_name/student_name | 원본 필드마다 to_rule_value() 적용 |
+| Document AI fields.academic_year/semester | facts.document.academic_year/semester | 정규화 정수 학년도·학기 1/2. 원본 상태·문서 참조 유지 |
+| Document AI 상세 행의 paid_amount | items[].amount | 행별 실제 납입액, amount_basis=paid_amount |
+| Document AI fields.paid_amount | CalculationRequestV2.paid_amount | 전체 행과 같은 범위의 총 실납입액 |
+| 신청 API | CalculationRequestV2.requested_amount | 신청액. 사규상의 지원액으로 미리 확정하지 않음 |
+| 장학금·감면 검토 | CalculationRequestV2.deductible_amount | 이미 실납입액에 반영된 확보 금액. 미확보를 0으로 채우지 않음 |
+| J5 공통 응답 | items[].classification | adapt_item_classification()으로 원래 요청·행·조건·버전·rule_results 대조 |
+
+표의 `facts.*`는 facts 객체 내부의 점이 포함된 문자열 키를 뜻한다. 예를 들어 `facts["document.semester"]`이며 중첩 객체가 아니다. 금액은 facts로 자동 주입되지 않으며 계산 요청의 전용 필드로 전달한다. J5는 현재 총교육비로 항목을 분류하므로 분류 성공이 실납입액 확보를 뜻하지 않는다. 실제 납입액 열이 없는 공제용 C나 행이 없는 영수증 총액으로 가짜 비용 행을 만들지 않는다. 목록 완전성을 확인하지 못하면 items_complete=unknown이다.
+
+`integration_review`는 **사규에 없는 개발용 안전장치**이며 TEAM_ASSUMPTION 근거다. 연간 횟수·지원 기간·입학금 1회·재입학 집계·관계/학교/서류 검토·신청 공지 기간·경과조치·지원 중단·예외 우선순위 등 이번에 자동화하지 않는 사항을 작성표 notes에 보존했다. 기본 확인값을 주입하지 않고 미확보 시 금액을 보류한다. 샘플의 `deduction_mode=already_reflected`·`requested_mode=exact`·`limit_kind=none`은 장학금 반영 완료·신청액 일치·한도 계산 제외라는 **연동 전제**이며 실제 사규 해석을 확정한 값이 아니다. 추가 차감이 남거나 한도 검증이 필요한 사례는 이 샘플로 확정하지 않는다. 승인용 approval_limit은 미설정하여 revalidate_limit()은 undetermined를 반환한다.
+
+자동 검증은 고정 가상 입력/AI 응답으로 컴파일·재로딩, 0원/정상 계산, 장학금 중복 차감 방지, 8/9학기 경계, 사내부부 중복, 검토/이력/문서/금액 미확보, 분류/행 완전성 미확인, 미지원 대상, 승인 한도 미확정, 원본 해시 변경을 다룬다. 실제 OCR·Jev·RAG·DB·worker 통합은 미검증이다. 실제 학자금 초안과 엔진 실행 코드는 변경하지 않았다.
 
 ## 공개 함수와 BE 호출 순서
 
@@ -163,6 +205,6 @@ P3는 BE 제안인 **backend 이미지의 policies/runtime/에 컴파일된 실�
 
 가상 회귀는 지급액 변경 전후, 정액/실비 선택, 정상·위반·보류, 0/null, 미실행 보존, AI 실패·범위 누락·대상 혼합·문맥 위조, 장학금 이중 차감 방지, 한도 경계·감액·최신 이력, 원본 해시와 저장/재로딩을 다룬다. 실제 AI 호출·실제 증빙 정답 세트·API/DB 통합 성능 평가는 포함하지 않는다.
 
-2026-11-17 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **632개 통과**. main 403개(계약/로더/상태 변환 252 + 검사 82 + 작성표/변경 비교 69) + 후속 실행 회귀 229개다. 최신 보완은 가드의 산출값 참조·직접 주입 거부, 자기 지급 표 산출값의 컴파일/재로딩/실행, 혼합 분류 거부와 일반 혼합 조건의 명시적 판단 처리 회귀 14개다. 앞선 618개에는 수치 입력의 정체성, 지급 대상별 AI 해석, stage 2 산출 키 소유권과 직접 실행 로더 검증의 음성/양성 대조 20개가 포함된다. 이전 기록은 527→556→573→598개이며, 598개 단계에서 대상별 수치 연결·선택 기준·연결 v3 회귀 25개를 추가했다. 이전 컴파일러가 엔진 산출값 선택·다른 대상 한도·다른 지급 표에서만 검사한 기준을 받아들이는 것을 재현한 뒤 새 컴파일러가 각각 거부하는 결과를 대조했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다. 최신 14개는 로컬 검증이며 아직 push·CI 실행 전이다.
+2026-11-17 로컬 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`: **646개 통과**. main 403개(계약/로더/상태 변환 252 + 검사 82 + 작성표/변경 비교 69) + 후속 실행 회귀 243개다. 이번 사규 기반 학자금 연동 예제 회귀 14개를 추가했다. 직전 보완은 가드의 산출값 참조·직접 주입 거부, 자기 지급 표 산출값의 컴파일/재로딩/실행, 혼합 분류 거부와 일반 혼합 조건의 명시적 판단 처리 회귀 14개다. 앞선 618개에는 수치 입력의 정체성, 지급 대상별 AI 해석, stage 2 산출 키 소유권과 직접 실행 로더 검증의 음성/양성 대조 20개가 포함된다. 이전 기록은 527→556→573→598개이며, 598개 단계에서 대상별 수치 연결·선택 기준·연결 v3 회귀 25개를 추가했다. 이전 컴파일러가 엔진 산출값 선택·다른 대상 한도·다른 지급 표에서만 검사한 기준을 받아들이는 것을 재현한 뒤 새 컴파일러가 각각 거부하는 결과를 대조했다. 기존에는 최종 계산 알고리즘이 없어 동일 알고리즘의 전후 정확도를 비교하지 않았다. 신규 함수의 결과를 명시적 가상 기대값과 비교했으며 이 테스트 실행 시간을 서비스 처리 성능으로 해석하지 않는다. CI의 DB 포함 전체 검증 상태는 PR에서 관리한다. 632개 단계의 가드/분류 회귀 14개와 이번 연동 회귀 14개는 이 후속 변경에서 로컬 검증했다. CI 상태는 후속 PR에서 별도로 기록한다.
 
-실제 `tuition_v1.yaml`은 여전히 비활성이다. 규정 버전/조항 ID, 5개 보류 조건, 입력 키/대상 값, 대학 평균액·기간, 나이 계산, 입학금 집계, 중단/예외 우선순위, 실납입/차감 정의가 남았다. 실제 실행 연결은 이 확인 후 별도 검토한다. 선행 PR #32·#33은 병합됐으며, main f18e1dd 위로 후속 실행 커밋만 재배치했다. 이후 PR #34의 최신 CI·사람 코드 승인을 확인한다.
+실제 `tuition_v1.yaml`은 여전히 비활성이다. 규정 버전/조항 ID, 5개 보류 조건, 입력 키/대상 값, 대학 평균액·기간, 나이 계산, 입학금 집계, 중단/예외 우선순위, 실납입/차감 정의가 남았다. 실제 실행 연결은 이 확인 후 별도 검토한다. PR #32·#33·#34의 기능은 병합됐으며 실제 정책·입력 계약은 #28, 연동·공동 검증은 #31, 워커·저장·승인 트랜잭션은 BE #7에서 추적한다. 새 연동 예제의 CI·사람 리뷰는 후속 PR에서 별도로 확인한다.
