@@ -41,6 +41,8 @@ def _money(request, plan):
     if plan.kind == "fixed":
         eligible = plan.fixed_amount_krw
     else:
+        if not request.items:
+            return "review", None, None, "항목 행이 없어 금액을 확정할 수 없습니다."
         if request.items_complete != "complete":
             return "review", None, None, "항목 목록의 완전성이 확인되지 않았습니다."
         if any(not _classified(i, plan) for i in request.items):
@@ -259,6 +261,13 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         if condition.id in results:
             continue
         if condition.id == plan.classification_condition_id:
+            if not request.items:
+                # all([])로 "전체 분류 완료"가 되지 않게, 완전성 신호와 무관하게 보류한다.
+                results[condition.id] = result_for(
+                    condition, ["review"], ["분류할 항목이 없습니다."], money_evidence
+                )
+                pending.discard(condition.id)
+                continue
             complete = request.items_complete == "complete" and all(
                 _classified(i, plan) for i in request.items
             )
