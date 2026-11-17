@@ -35,5 +35,20 @@ class Settings(BaseSettings):
     # auto: PDF text layer first, OCR when a page has none (images always OCR). paddle: OCR every page.
     document_ai_mode: Literal["auto", "paddle"] = "auto"
 
+    # review-worker. Must exceed the longest check + Decision AI run (see extract_lease_seconds).
+    review_lease_seconds: int = 300
+    review_slow_seconds: float = 30.0
+    # Compiled runtime policy JSON (app.rule_engine.policy_review --runtime-output ... --require-executable).
+    # No default on purpose: a policy is never picked automatically, and the worker refuses to
+    # start without one (docs/rule-engine/execution.md).
+    review_policy_path: Path | None = None
+    # Synthetic fixed values for inputs BE has no source for yet (HR, history, requested amount...).
+    # Unset: those inputs go to the Rule Engine as unavailable and the amount stays undetermined.
+    # Every value taken from it is marked source=fixture in the saved result.
+    review_fixture_path: Path | None = None
+    # mock: fixed responses (tests, CI, local). jev: decision_ai.decide + JevClient.from_env(); needs
+    # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
+    decision_client: Literal["mock", "jev"] = "mock"
+
 
 settings = Settings()

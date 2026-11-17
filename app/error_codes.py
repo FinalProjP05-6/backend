@@ -2,6 +2,8 @@
 
 document-ai codes are taken as-is from document_ai.ExtractionError (main 4d0e2cf, #18 and #27 merged).
 BE adds its own codes only for failures that happen outside document-ai.
+Rule Engine codes (POLICY_*, RULE_ENGINE_ERROR) are not listed here: review-worker takes their
+retry flag from app/rule_engine/be_adapter.py (ERROR_CATALOG), as tests/rule_engine expects.
 
 Neither category is the applicant's fault on screen: both end as "system failure".
 `input` only tells HR/operators that a re-upload would likely fix it.
@@ -17,11 +19,17 @@ INPUT = frozenset({
     "IMAGE_TOO_LARGE", "PAGE_LIMIT_EXCEEDED",
 })
 
+# review-worker start-up problems (it exits before claiming jobs; never stored on a job).
+POLICY_NOT_CONFIGURED = "POLICY_NOT_CONFIGURED"
+REVIEW_FIXTURE_INVALID = "REVIEW_FIXTURE_INVALID"
+DECISION_CLIENT_UNAVAILABLE = "DECISION_CLIENT_UNAVAILABLE"
+
 # Deployment or caller (BE) mistake. Retrying gives the same answer until someone fixes it.
 CONFIG = frozenset({
     "MODEL_NOT_CONFIGURED", "MODEL_FILES_MISSING",
     "OCR_DEPENDENCY_MISSING", "PDF_DEPENDENCY_MISSING", "PREPROCESS_DEPENDENCY_MISSING",
     "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT",
+    POLICY_NOT_CONFIGURED, REVIEW_FIXTURE_INVALID, DECISION_CLIENT_UNAVAILABLE,
 })
 
 # BE-side failures that retrying will not fix.
@@ -29,7 +37,16 @@ DOCUMENT_NOT_FOUND = "DOCUMENT_NOT_FOUND"
 INPUT_FILE_MISSING = "INPUT_FILE_MISSING"
 INPUT_SHA256_MISMATCH = "INPUT_SHA256_MISMATCH"
 UNEXPECTED_RESULT = "UNEXPECTED_RESULT"
-INTERNAL = frozenset({DOCUMENT_NOT_FOUND, INPUT_FILE_MISSING, INPUT_SHA256_MISMATCH, UNEXPECTED_RESULT})
+# review job: no saved extraction result of that document matches the job's input_sha256.
+EXTRACTION_RESULT_NOT_FOUND = "EXTRACTION_RESULT_NOT_FOUND"
+INTERNAL = frozenset({
+    DOCUMENT_NOT_FOUND, INPUT_FILE_MISSING, INPUT_SHA256_MISMATCH, UNEXPECTED_RESULT,
+    EXTRACTION_RESULT_NOT_FOUND,
+})
+
+# Decision AI returned an error that decision_ai.is_retryable_error() accepts (timeout,
+# connection_error, rate_limit, service_unavailable). Transient: the review job is retried.
+DECISION_UNAVAILABLE = "DECISION_UNAVAILABLE"
 
 # Saving the result failed: either preparing it (record, summary, hash; fails the same way every
 # time, so never retried) or the one-transaction save itself (rolled back). The save is retried,

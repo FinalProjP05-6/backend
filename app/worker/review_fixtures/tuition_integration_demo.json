@@ -1,0 +1,16 @@
+{
+  "schema_version": "review-fixture-v1-draft",
+  "fixture_id": "tuition-integration-demo-v1",
+  "notice": "연동 검증용 가상 고정 입력입니다. 실제 인사·지원 이력·연동 전제 검토·신청 자료가 아니며, 사규 검사 결과로 쓰지 않습니다. BE에 출처가 없는 값만 채웁니다(docs/review-worker.md). 신청액·차감액은 docs/review-worker.md의 가상 실납입액 표(수업료 실제 납입액 4,000,000원, 학비감면 1,000,000원)에 맞춘 값입니다.",
+  "facts": {
+    "integration.benefit_type": "domestic_university",
+    "integration.review_status": "연동 전제 확인",
+    "hr.employee_status": "재직 정사원",
+    "history.couple_duplicate": false,
+    "hr.school_scope": "적격 국내 일반 4년제 대학",
+    "history.terms_including_current": 3
+  },
+  "requested_amount": 4000000,
+  "deductible_amount": 1000000,
+  "items_complete": "complete"
+}
