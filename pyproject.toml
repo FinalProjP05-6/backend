@@ -5,6 +5,7 @@ description = "HR 증빙 검수 BE (API + worker)"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "boto3>=1.44.4",
     "fastapi>=0.162.2",
     "pillow>=12.3.0",
     "psycopg[binary]>=3.3.8",
@@ -25,6 +26,7 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "moto[s3]>=5.2.5",
     "pytest>=9.2.0",
 ]
 # extract-worker image only (EXTRACTOR=document_ai). Not a default group: the api image, tests
