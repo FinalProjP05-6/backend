@@ -422,9 +422,12 @@ def test_compiler_cannot_apply_a_benefit_specific_approval_limit_globally():
         compile_authoring_bytes(content, bindings)
 
 
-def test_old_binding_contract_requires_explicit_migration():
+@pytest.mark.parametrize(
+    "version", ["rule-execution-bindings-v1-draft", "rule-execution-bindings-v2-draft"]
+)
+def test_old_binding_contract_requires_explicit_migration(version):
     _, content, bindings = authoring_and_bindings()
-    bindings["schema_version"] = "rule-execution-bindings-v1-draft"
+    bindings["schema_version"] = version
     with pytest.raises(PolicyValidationError):
         compile_authoring_bytes(content, bindings)
 

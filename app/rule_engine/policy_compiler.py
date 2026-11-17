@@ -39,7 +39,8 @@ class ConditionBinding(AuthoringModel):
     stage: Annotated[int, Field(ge=0, le=2)]
     method: Literal["code", "jev", "code+jev"]
     clauses: list[Identifier] = Field(min_length=1)
-    benefit_ids: list[LocalId] = Field(min_length=1)
+    # 빈 목록은 모든 지급 표에 적용하는 공통 조건이다.
+    benefit_ids: list[LocalId]
     checks: list[CheckBinding] = Field(default_factory=list)
     decision: DecisionRule | None = None
 
@@ -87,7 +88,7 @@ class CalculationBinding(AuthoringModel):
 
 
 class ExecutionBindings(AuthoringModel):
-    schema_version: Literal["rule-execution-bindings-v2-draft"]
+    schema_version: Literal["rule-execution-bindings-v3-draft"]
     program_code: Identifier
     policy_version: Identifier
     authoring_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
@@ -211,11 +212,31 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             "미확정 한도는 실행 정책으로 변환할 수 없습니다."
         )
 
-    used_refs = set()
-
-    def reference(path):
-        used_refs.add(path)
-        return _reference(data, path)
+    benefit_map = {row.id: row for row in author.benefits}
+    all_benefits = set(benefit_map)
+    case_ids = [row.benefit_id for row in bindings.calculations]
+    if len(case_ids) != len(set(case_ids)) or set(case_ids) != all_benefits:
+        raise PolicyValidationError(
+            "모든 지급 표를 중복 없이 계산 구분에 연결해야 합니다."
+        )
+    if any(
+        len(row.benefit_ids) != len(set(row.benefit_ids))
+        or not set(row.benefit_ids) <= all_benefits
+        for row in bindings.conditions
+    ):
+        raise PolicyValidationError(
+            "조건의 적용 지급 표가 중복되거나 존재하지 않습니다."
+        )
+    condition_scopes = {
+        row.id: set(row.benefit_ids) or all_benefits for row in bindings.conditions
+    }
+    engine_fact_keys = {
+        key
+        for row in bindings.calculations
+        for key in (row.eligible_fact, row.candidate_fact)
+    }
+    # 같은 기준을 다른 지급 표에서 읽은 것만으로 연결 완료 처리하지 않는다.
+    used_refs: dict[str, set[str]] = {}
 
     def fact(key):
         if key not in inputs or inputs[key].fact_key is None:
@@ -223,6 +244,17 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 "검사 블록이 선언·연결되지 않은 입력을 참조합니다."
             )
         return inputs[key].fact_key
+
+    def selector_fact(key):
+        field = fact(key)
+        if field in engine_fact_keys:
+            raise PolicyValidationError(
+                "대상 선택 기준은 엔진 산출값을 참조할 수 없습니다."
+            )
+        return field
+
+    for selector in selectors:
+        selector_fact(selector.input_id)
 
     def reference_guards(path):
         current = data
@@ -242,9 +274,35 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             if isinstance(current, dict) and current.get("selector"):
                 selector = current["selector"]
                 matches.append(
-                    dict(field=fact(selector["input_id"]), equals=selector["equals"])
+                    dict(
+                        field=selector_fact(selector["input_id"]),
+                        equals=selector["equals"],
+                    )
                 )
         return matches
+
+    def applicable_consumers(path, consumers):
+        """원본 가드와 지급 표 선택이 확정적으로 모순되는 대상은 제외한다."""
+        guards = reference_guards(path)
+        return {
+            benefit_id
+            for benefit_id in consumers
+            if not any(
+                guard["field"]
+                == selector_fact(benefit_map[benefit_id].selector.input_id)
+                and (
+                    type(guard["equals"])
+                    is not type(benefit_map[benefit_id].selector.equals)
+                    or guard["equals"] != benefit_map[benefit_id].selector.equals
+                )
+                for guard in guards
+            )
+        }
+
+    def reference(path, consumers):
+        result = _reference(data, path)
+        used_refs.setdefault(path, set()).update(applicable_consumers(path, consumers))
+        return result
 
     conditions = []
     requirements = {
@@ -269,7 +327,9 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 if field == "fields":
                     output[field] = [fact(key) for key in value]
                 elif field.endswith("_ref"):
-                    output[field.removesuffix("_ref")] = reference(value)
+                    output[field.removesuffix("_ref")] = reference(
+                        value, condition_scopes[row.id]
+                    )
                 elif field == "operator":
                     output[field] = value
                 else:
@@ -352,11 +412,26 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                         on_miss="review",
                     ),
                 )
-                if not any(
-                    type(v) is type(guard["equals"]) and v == guard["equals"]
-                    for v in group["values"]
-                ):
-                    group["values"].append(guard["equals"])
+                choices = [guard["equals"]]
+                # 공통 조건의 특정 지급 표 기준은 다른 확정 지급 표에는 적용하지 않는다.
+                # 선택 불명은 review로 유지하되, 알려진 다른 표까지 막지 않는다.
+                for benefit_id in sorted(condition_scopes[row.id]):
+                    selector = benefit_map[benefit_id].selector
+                    field = selector_fact(selector.input_id)
+                    if field == guard["field"] and not any(
+                        g["field"] == field
+                        and (
+                            type(g["equals"]) is not type(selector.equals)
+                            or g["equals"] != selector.equals
+                        )
+                        for g in parent
+                    ):
+                        choices.append(selector.equals)
+                for choice in choices:
+                    if not any(
+                        type(v) is type(choice) and v == choice for v in group["values"]
+                    ):
+                        group["values"].append(choice)
         checks = list(coverage.values()) + checks
         conditions.append(
             dict(
@@ -390,14 +465,8 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         raise PolicyNotExecutableError(
             "AI·혼합 조건에는 명시적인 대상 범위와 판단값 해석이 필요합니다."
         )
-    benefit_map = {row.id: row for row in author.benefits}
-    case_ids = [row.benefit_id for row in bindings.calculations]
-    if len(case_ids) != len(set(case_ids)) or set(case_ids) != set(benefit_map):
-        raise PolicyValidationError(
-            "모든 지급 표를 중복 없이 계산 구분에 연결해야 합니다."
-        )
 
-    def compile_approval(limit, selectors):
+    def compile_approval(limit, selectors, consumers):
         if limit is None:
             return None
         if limit.kind == "none":
@@ -425,9 +494,9 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             )
         return dict(
             kind="fixed",
-            maximum_krw=reference(limit.maximum_ref),
-            scope=reference(limit.scope_ref),
-            period=reference(limit.period_ref),
+            maximum_krw=reference(limit.maximum_ref, consumers),
+            scope=reference(limit.scope_ref, consumers),
+            period=reference(limit.period_ref, consumers),
             exceed=limit.exceed,
         )
 
@@ -472,6 +541,19 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             raise PolicyValidationError(
                 "계산 한도는 해당 지급 표의 금액을 참조해야 합니다."
             )
+        base_selector = dict(
+            field=selector_fact(benefit.selector.input_id),
+            equals=benefit.selector.equals,
+        )
+        if maximum_ref is not None and any(
+            guard["field"] != base_selector["field"]
+            or type(guard["equals"]) is not type(base_selector["equals"])
+            or guard["equals"] != base_selector["equals"]
+            for guard in reference_guards(maximum_ref)
+        ):
+            raise PolicyValidationError(
+                "계산 한도의 원본 적용 대상과 지급 표의 선택 기준이 다릅니다."
+            )
         for ref, field in [
             (fixed_ref, "fixed_amount_krw"),
             (maximum_ref, "maximum_krw"),
@@ -479,7 +561,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             (exclude_ref, "exclude_labels"),
         ]:
             if ref is not None:
-                raw[field] = reference(ref)
+                raw[field] = reference(ref, {benefit_id})
         try:
             plan = CalculationPlan.model_validate(raw)
         except ValidationError:
@@ -516,9 +598,6 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 raise PolicyValidationError(
                     "계산 산출값은 stage 2에서만 참조할 수 있습니다."
                 )
-        base_selector = dict(
-            field=fact(benefit.selector.input_id), equals=benefit.selector.equals
-        )
         approval_cases = []
         for row in binding.approval_limit_cases:
             declaration = inputs.get(row.selector.input_id)
@@ -534,29 +613,31 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                     "승인 한도 대상 입력의 선언·타입·확정값을 확인하세요."
                 )
             selector = dict(
-                field=fact(row.selector.input_id), equals=row.selector.equals
+                field=selector_fact(row.selector.input_id), equals=row.selector.equals
             )
             approval_cases.append(
                 dict(
                     id=row.id,
                     selector_field=selector["field"],
                     selector_value=selector["equals"],
-                    plan=compile_approval(row.plan, [base_selector, selector]),
+                    plan=compile_approval(
+                        row.plan, [base_selector, selector], {benefit_id}
+                    ),
                 )
             )
         cases.append(
             dict(
                 id=benefit_id,
-                selector_field=fact(benefit.selector.input_id),
+                selector_field=base_selector["field"],
                 selector_value=benefit.selector.equals,
                 plan=plan.model_dump(mode="json"),
                 approval_limit=compile_approval(
-                    binding.approval_limit, [base_selector]
+                    binding.approval_limit, [base_selector], {benefit_id}
                 ),
                 approval_limit_cases=approval_cases,
             )
         )
-    approval = compile_approval(bindings.approval_limit, [])
+    approval = compile_approval(bindings.approval_limit, [], all_benefits)
     # 숫자를 구조화만 하고 실행 연결에서 빠뜨리는 것을 막는다.
     numeric_fields = {
         "amount_krw",
@@ -590,9 +671,26 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             for key in ("benefits", "conditions", "provisions")
         )
     )
-    if required_refs - used_refs:
+
+    def required_consumers(path):
+        section, owner, *_ = path.split(".")
+        if section == "benefits":
+            consumers = {owner}
+        elif section == "conditions":
+            consumers = condition_scopes[owner]
+        else:
+            consumers = set().union(
+                *(condition_scopes[key] for key in bindings.provision_bindings[owner])
+            )
+        return applicable_consumers(path, consumers)
+
+    if any(
+        not required_consumers(path)
+        or not required_consumers(path) <= used_refs.get(path, set())
+        for path in required_refs
+    ):
         raise PolicyNotExecutableError(
-            "구조화한 금액·기간·횟수 중 실행에 연결되지 않은 기준이 있습니다."
+            "구조화한 금액·기간·횟수가 적용될 지급 표 전체에 연결되지 않았습니다."
         )
     payload = dict(
         schema_version="rule-policy-v3-draft",

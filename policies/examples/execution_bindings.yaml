@@ -1,5 +1,5 @@
 # 개발자 검토용 연결 예제입니다. 실제 운영 설정이 아닙니다.
-schema_version: rule-execution-bindings-v2-draft
+schema_version: rule-execution-bindings-v3-draft
 program_code: DEMO
 policy_version: SYNTHETIC-v1
 authoring_sha256: 6d39308d19637116b1f48b321db0066edc0f16b5e8af1df3276b2d5264861ced

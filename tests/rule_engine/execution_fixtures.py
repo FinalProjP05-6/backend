@@ -235,7 +235,7 @@ def authoring_and_bindings():
             row["unit"] = "KRW"
     content = yaml.safe_dump(author, allow_unicode=True, sort_keys=False).encode()
     bindings = dict(
-        schema_version="rule-execution-bindings-v2-draft",
+        schema_version="rule-execution-bindings-v3-draft",
         program_code="DEMO",
         policy_version="SYNTHETIC-v1",
         authoring_sha256=sha256(content).hexdigest(),
