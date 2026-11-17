@@ -374,7 +374,7 @@ def test_local_inside_kubernetes_refuses_to_start(monkeypatch):
     assert storage.get_storage().name == "local"
 
 
-def test_s3_inside_kubernetes_is_fine(monkeypatch):
+def test_s3_inside_kubernetes_is_fine(monkeypatch, s3):  # s3: moto and no ~/.aws while the client is built
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
     monkeypatch.setattr(settings, "storage_backend", "s3")
     monkeypatch.setattr(settings, "s3_bucket", BUCKET)
