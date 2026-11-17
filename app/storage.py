@@ -144,11 +144,14 @@ _S3_TRANSIENT_CODES = frozenset({
     "TooManyRequestsException", "ProvisionedThroughputExceededException", "RequestTimeout",
     "RequestTimeTooSkewed", "InternalError", "ServiceUnavailable",
 })
-_S3_MISSING_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
+_S3_MISSING_CODES = frozenset({"NoSuchKey"})
 
 
 def classify_s3_error(e: Exception) -> StorageError:
-    """botocore exception -> StorageError. Only the class is kept, not the provider's message."""
+    """botocore exception -> StorageError. Only the class is kept, not the provider's message.
+
+    S3Storage calls put_object/get_object directly (no s3transfer), so these are the original botocore
+    exceptions, raised after botocore's own retries."""
     from botocore import exceptions as bce
 
     if isinstance(e, bce.ClientError):
@@ -159,8 +162,10 @@ def classify_s3_error(e: Exception) -> StorageError:
         if code in _S3_TRANSIENT_CODES or status >= 500 or status == 429:
             return StorageUnavailable(f"s3 temporarily unavailable ({code or status})")
         return StorageConfigError(f"s3 request refused ({code or status})")
-    if isinstance(e, (bce.EndpointConnectionError, bce.ConnectTimeoutError, bce.ReadTimeoutError,
-                      bce.ConnectionClosedError, bce.ConnectionError)):
+    # ConnectionError: endpoint, connect timeout, proxy, TLS. HTTPClientError: read timeout, connection
+    # closed, and ResponseStreamingError while reading the body. IncompleteReadError: body shorter
+    # than Content-Length.
+    if isinstance(e, (bce.ConnectionError, bce.HTTPClientError, bce.IncompleteReadError)):
         return StorageUnavailable(f"s3 not reachable ({type(e).__name__})")
     if isinstance(e, bce.NoCredentialsError):
         return StorageConfigError("no AWS credentials (IRSA ServiceAccount missing?)")
@@ -179,22 +184,28 @@ class S3Storage:
             import boto3
             from botocore.config import Config
 
-            # Default credential chain only (IRSA on the cluster). botocore retries transient errors a
-            # few times itself; what still fails goes to the job queue's retry.
+            # Default credential chain only (IRSA on the cluster). botocore's standard retry mode (3
+            # attempts) retries transient errors itself; what still fails goes to the job queue's retry.
             client = boto3.client("s3", region_name=region, config=Config(
-                retries={"mode": "standard", "max_attempts": 3}, connect_timeout=5, read_timeout=30))
+                retries={"mode": "standard"}, connect_timeout=5, read_timeout=30))
         self._s3 = client
 
     def object_key(self, key: str) -> str:
         return self.prefix + str(_check_key(key))
 
+    # Files are at most MAX_UPLOAD_BYTES (12 MiB), so one put_object/get_object is enough. s3transfer
+    # (upload_file/download_file) would wrap the botocore error (S3UploadFailedError,
+    # RetriesExceededError) and hide what kind of failure it was.
+
     def put(self, src: Path, key: str) -> None:
         obj = self.object_key(key)
+        size = src.stat().st_size
         try:
-            self._s3.upload_file(str(src), self.bucket, obj)
+            with src.open("rb") as body:
+                self._s3.put_object(Bucket=self.bucket, Key=obj, Body=body, ContentLength=size)
         except Exception as e:
             raise _classified(e, "put", obj) from None
-        log.info("storage put backend=s3 key=%s size=%d", obj, src.stat().st_size)
+        log.info("storage put backend=s3 key=%s size=%d", obj, size)
 
     @contextmanager
     def local_copy(self, key: str) -> Iterator[Path]:
@@ -204,12 +215,23 @@ class S3Storage:
         path = Path(name)
         try:
             try:
-                self._s3.download_file(self.bucket, obj, name)
+                self._download(obj, path)
             except Exception as e:
                 raise _classified(e, "get", obj) from None
             yield path
         finally:
             path.unlink(missing_ok=True)
+
+    def _download(self, obj: str, path: Path) -> None:
+        # botocore retries the request; an error while reading the body (after the response arrived)
+        # is not retried here and goes to the job queue's retry.
+        body = self._s3.get_object(Bucket=self.bucket, Key=obj)["Body"]
+        try:
+            with path.open("wb") as out:
+                while chunk := body.read(CHUNK):
+                    out.write(chunk)
+        finally:
+            body.close()
 
     def delete(self, key: str) -> None:
         obj = self.object_key(key)

@@ -1,13 +1,20 @@
 """Upload storage on S3 (moto, no AWS account, no key) and the start-up checks of STORAGE_BACKEND.
 The local disk path keeps its own tests (test_upload.py, test_worker.py)."""
 
+import io
 import logging
 import tempfile
 
 import boto3
 import pytest
-from botocore.exceptions import ClientError, EndpointConnectionError, NoCredentialsError, ReadTimeoutError
+from botocore import exceptions as bce
+from botocore.exceptions import ClientError
+from botocore.response import StreamingBody
+from botocore.retries.standard import ExponentialBackoff
+from botocore.stub import Stubber
 from moto import mock_aws
+from urllib3.exceptions import ProtocolError
+from urllib3.exceptions import ReadTimeoutError as URLLib3ReadTimeoutError
 from sqlalchemy import func, select
 
 from app import storage
@@ -36,6 +43,12 @@ def temp_dir(tmp_path, monkeypatch):
     return d
 
 
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch):
+    """botocore's standard retry still runs (3 attempts); only the backoff sleep is skipped."""
+    monkeypatch.setattr(ExponentialBackoff, "delay_amount", lambda self, context: 0)
+
+
 @pytest.fixture
 def s3(monkeypatch, tmp_path):
     # moto's documented placeholders, not a key: requests never leave the process. Also keeps the
@@ -54,7 +67,8 @@ def s3(monkeypatch, tmp_path):
 
 @pytest.fixture
 def store(s3, client):
-    s = storage.S3Storage(bucket=BUCKET, prefix="uploads/", client=s3)
+    # Built like in production (its own boto3 client and retry config), inside moto.
+    s = storage.S3Storage(bucket=BUCKET, prefix="uploads/", region=REGION)
     app.dependency_overrides[storage.get_storage] = lambda: s
     return s
 
@@ -118,33 +132,110 @@ def test_db_failure_deletes_the_uploaded_object(client, store, s3, temp_dir):
     assert _objects(s3) == [] and list(temp_dir.iterdir()) == []
 
 
-class FlakyS3:
-    """Delegates to the moto client, failing the chosen operations with the given error."""
+# --- failures: original botocore errors from put_object/get_object --------------------------------
+# Error responses come from botocore's Stubber (a ClientError with the S3 code and HTTP status, as the
+# parser builds it). Connection and timeout errors are raised in before-send, so they go through
+# botocore's standard retry first. Body read errors come from a StreamingBody over a broken stream.
 
-    def __init__(self, real, fail: dict[str, Exception]):
-        self._real, self._fail = real, fail
-
-    def __getattr__(self, name):
-        if name in self._fail:
-            def raise_(*a, **k):
-                raise self._fail[name]
-            return raise_
-        return getattr(self._real, name)
+def _stub_error(store, op, code, status) -> Stubber:
+    stub = Stubber(store._s3)
+    stub.add_client_error(op, service_error_code=code, service_message="secret detail", http_status_code=status)
+    stub.activate()
+    return stub
 
 
-def _client_error(code, status):
-    return ClientError({"Error": {"Code": code, "Message": "secret detail"},
-                        "ResponseMetadata": {"HTTPStatusCode": status}}, "op")
+def _raise_on_send(store, op, error) -> list[int]:
+    """Every attempt botocore makes fails with `error`; returns the attempt counter."""
+    attempts = []
+
+    def fail(**_):
+        attempts.append(1)
+        raise error
+    store._s3.meta.events.register_first(f"before-send.s3.{op}", fail)  # before moto answers
+    return attempts
 
 
-def test_transient_put_failure_is_503_and_saves_nothing(client, s3, temp_dir):
-    flaky = storage.S3Storage(bucket=BUCKET, prefix="uploads/", client=FlakyS3(s3, {"upload_file": _client_error("SlowDown", 503)}))
-    app.dependency_overrides[storage.get_storage] = lambda: flaky
+def _stub_body(store, raw, length) -> None:
+    stub = Stubber(store._s3)
+    stub.add_response("get_object", {"Body": StreamingBody(raw, length), "ContentLength": length})
+    stub.activate()
+
+
+class BrokenStream(io.BytesIO):
+    """Gives some bytes, then fails the way urllib3 does mid-body."""
+
+    def __init__(self, error):
+        super().__init__(b"%PDF-1.4 partial")
+        self._error = error
+
+    def read(self, amt=-1):
+        if self.tell():
+            raise self._error
+        return super().read(4)
+
+
+TRANSIENT_CODES = [("SlowDown", 503), ("Throttling", 400), ("RequestTimeout", 400), ("InternalError", 500),
+                   ("ServiceUnavailable", 503)]
+CONFIG_CODES = [("AccessDenied", 403), ("NoSuchBucket", 404), ("InvalidAccessKeyId", 403)]
+CONNECTION_ERRORS = [
+    bce.EndpointConnectionError(endpoint_url="https://s3.example"),
+    bce.ConnectTimeoutError(endpoint_url="https://s3.example"),
+    bce.ReadTimeoutError(endpoint_url="https://s3.example"),
+    bce.ConnectionClosedError(endpoint_url="https://s3.example"),
+]
+STREAM_FAILURES = {
+    "ResponseStreamingError": lambda: (BrokenStream(ProtocolError("connection broken")), 1000),
+    "ReadTimeoutError": lambda: (BrokenStream(URLLib3ReadTimeoutError(None, None, "read timed out")), 1000),
+    "IncompleteReadError": lambda: (io.BytesIO(b"%PDF-1.4 short"), 1000),  # shorter than Content-Length
+}
+
+
+def _no_document_saved():
+    with SessionLocal() as s:
+        return s.scalar(select(func.count()).select_from(Document)) == 0
+
+
+# upload (api): transient -> 503, refused -> 500; nothing in the DB or the bucket, no temporary file.
+
+@pytest.mark.parametrize(("code", "status"), TRANSIENT_CODES)
+def test_put_transient_s3_code_is_503(client, store, s3, temp_dir, code, status, caplog):
+    _stub_error(store, "put_object", code, status)
+    with caplog.at_level(logging.WARNING):
+        r = _post(client, make_pdf())
+    assert (r.status_code, r.json()["detail"]["code"]) == (503, "STORAGE_UNAVAILABLE")
+    assert _no_document_saved() and _objects(s3) == [] and list(temp_dir.iterdir()) == []
+    assert "code=STORAGE_UNAVAILABLE" in caplog.text and "secret detail" not in caplog.text
+
+
+@pytest.mark.parametrize(("code", "status"), CONFIG_CODES)
+def test_put_refused_by_s3_is_500_config_error(client, store, s3, temp_dir, code, status):
+    _stub_error(store, "put_object", code, status)
+    r = _post(client, make_pdf())
+    assert (r.status_code, r.json()["detail"]["code"]) == (500, "STORAGE_CONFIG_ERROR")
+    assert _no_document_saved() and _objects(s3) == [] and list(temp_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("error", CONNECTION_ERRORS, ids=lambda e: type(e).__name__)
+def test_put_connection_error_is_retried_by_botocore_then_503(client, store, s3, temp_dir, error):
+    attempts = _raise_on_send(store, "PutObject", error)
     r = _post(client, make_pdf())
     assert (r.status_code, r.json()["detail"]["code"]) == (503, "STORAGE_UNAVAILABLE")
-    with SessionLocal() as s:
-        assert s.scalar(select(func.count()).select_from(Document)) == 0
-    assert list(temp_dir.iterdir()) == []
+    assert len(attempts) == 3  # botocore standard mode
+    assert _no_document_saved() and _objects(s3) == [] and list(temp_dir.iterdir()) == []
+
+
+def test_put_without_credentials_is_config_error(client, store, s3, temp_dir, monkeypatch, caplog):
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")  # no IMDS lookup either
+    monkeypatch.setattr(boto3, "DEFAULT_SESSION", None)  # the default session caches credentials
+    no_creds = storage.S3Storage(bucket=BUCKET, prefix="uploads/", region=REGION)
+    app.dependency_overrides[storage.get_storage] = lambda: no_creds
+    with caplog.at_level(logging.WARNING, logger="storage"):
+        r = _post(client, make_pdf())
+    assert (r.status_code, r.json()["detail"]["code"]) == (500, "STORAGE_CONFIG_ERROR")
+    assert "type=NoCredentialsError" in caplog.text
+    assert _no_document_saved() and list(temp_dir.iterdir()) == []
 
 
 def test_logs_have_key_and_size_but_no_file_name(client, store, s3, caplog):
@@ -163,18 +254,21 @@ def _uploaded(client, store) -> dict:
     return r.json()
 
 
+def _run_and_get_job(store, up) -> Job:
+    assert extract.run_once(PostgresJobQueue(), mock, store=store)
+    return _job(up["job_id"])
+
+
 def test_extract_worker_reads_from_s3_and_removes_its_copy(client, store, s3, temp_dir):
     up = _uploaded(client, store)
-    assert extract.run_once(PostgresJobQueue(), mock, store=store)
-    assert _job(up["job_id"]).status == "succeeded"
+    assert _run_and_get_job(store, up).status == "succeeded"
     assert list(temp_dir.iterdir()) == []
 
 
 def test_missing_object_is_input_file_missing_not_retried(client, store, s3, temp_dir):
     up = _uploaded(client, store)
-    s3.delete_object(Bucket=BUCKET, Key="uploads/" + _doc(up["document_id"]).storage_path)
-    assert extract.run_once(PostgresJobQueue(), mock, store=store)
-    job = _job(up["job_id"])
+    s3.delete_object(Bucket=BUCKET, Key="uploads/" + _doc(up["document_id"]).storage_path)  # real NoSuchKey
+    job = _run_and_get_job(store, up)
     assert (job.status, job.last_error_code) == ("failed", "INPUT_FILE_MISSING")
     assert list(temp_dir.iterdir()) == []
 
@@ -182,48 +276,80 @@ def test_missing_object_is_input_file_missing_not_retried(client, store, s3, tem
 def test_changed_object_is_sha256_mismatch_not_retried(client, store, s3, temp_dir):
     up = _uploaded(client, store)
     s3.put_object(Bucket=BUCKET, Key="uploads/" + _doc(up["document_id"]).storage_path, Body=make_pdf(2))
-    assert extract.run_once(PostgresJobQueue(), mock, store=store)
-    job = _job(up["job_id"])
+    job = _run_and_get_job(store, up)
     assert (job.status, job.last_error_code) == ("failed", "INPUT_SHA256_MISMATCH")
     assert list(temp_dir.iterdir()) == []
 
 
-@pytest.mark.parametrize("error", [
-    EndpointConnectionError(endpoint_url="https://s3.example"),
-    ReadTimeoutError(endpoint_url="https://s3.example"),
-    _client_error("SlowDown", 503),
-    _client_error("InternalError", 500),
-    _client_error("Throttling", 400),
-])
-def test_transient_download_failure_is_retried(client, store, s3, temp_dir, error, caplog):
+@pytest.mark.parametrize(("code", "status"), TRANSIENT_CODES)
+def test_get_transient_s3_code_goes_back_to_the_queue(client, store, s3, temp_dir, code, status, caplog):
     up = _uploaded(client, store)
-    flaky = storage.S3Storage(bucket=BUCKET, prefix="uploads/", client=FlakyS3(s3, {"download_file": error}))
+    _stub_error(store, "get_object", code, status)
     with caplog.at_level(logging.WARNING):
-        assert extract.run_once(PostgresJobQueue(), mock, store=flaky)
-    job = _job(up["job_id"])
-    assert (job.status, job.last_error_code) == ("queued", "STORAGE_UNAVAILABLE")  # back in the queue
+        job = _run_and_get_job(store, up)
+    assert (job.status, job.last_error_code) == ("queued", "STORAGE_UNAVAILABLE")
     assert list(temp_dir.iterdir()) == [] and "secret detail" not in caplog.text
 
 
-def test_access_denied_is_a_config_error_not_retried(client, store, s3):
+@pytest.mark.parametrize(("code", "status"), [("NoSuchKey", 404)])
+def test_get_no_such_key_is_input_file_missing(client, store, s3, temp_dir, code, status):
     up = _uploaded(client, store)
-    flaky = storage.S3Storage(bucket=BUCKET, prefix="uploads/", client=FlakyS3(s3, {"download_file": _client_error("AccessDenied", 403)}))
-    assert extract.run_once(PostgresJobQueue(), mock, store=flaky)
-    job = _job(up["job_id"])
+    _stub_error(store, "get_object", code, status)
+    job = _run_and_get_job(store, up)
+    assert (job.status, job.last_error_code) == ("failed", "INPUT_FILE_MISSING")
+    assert list(temp_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize(("code", "status"), CONFIG_CODES)
+def test_get_refused_by_s3_is_config_error_not_retried(client, store, s3, temp_dir, code, status):
+    up = _uploaded(client, store)
+    _stub_error(store, "get_object", code, status)
+    job = _run_and_get_job(store, up)
     assert (job.status, job.last_error_code) == ("failed", "STORAGE_CONFIG_ERROR")
+    assert list(temp_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("error", CONNECTION_ERRORS, ids=lambda e: type(e).__name__)
+def test_get_connection_error_is_retried_by_botocore_then_queued(client, store, s3, temp_dir, error):
+    up = _uploaded(client, store)
+    attempts = _raise_on_send(store, "GetObject", error)
+    job = _run_and_get_job(store, up)
+    assert len(attempts) == 3  # botocore standard mode
+    assert (job.status, job.last_error_code) == ("queued", "STORAGE_UNAVAILABLE")
+    assert list(temp_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("name", STREAM_FAILURES)
+def test_get_body_read_failure_goes_back_to_the_queue(client, store, s3, temp_dir, name, caplog):
+    up = _uploaded(client, store)
+    _stub_body(store, *STREAM_FAILURES[name]())
+    with caplog.at_level(logging.WARNING, logger="storage"):
+        job = _run_and_get_job(store, up)
+    assert f"type={name}" in caplog.text  # the original botocore exception, not a wrapper
+    assert (job.status, job.last_error_code) == ("queued", "STORAGE_UNAVAILABLE")
+    assert list(temp_dir.iterdir()) == []  # the partial download is removed
+
+
+def _client_error(code, status):
+    return ClientError({"Error": {"Code": code, "Message": "secret detail"},
+                        "ResponseMetadata": {"HTTPStatusCode": status}}, "op")
 
 
 @pytest.mark.parametrize(("error", "kind"), [
     (_client_error("NoSuchKey", 404), storage.StorageObjectMissing),
-    (_client_error("404", 404), storage.StorageObjectMissing),
     (_client_error("SlowDown", 503), storage.StorageUnavailable),
-    (_client_error("ServiceUnavailable", 503), storage.StorageUnavailable),
+    (_client_error("Throttling", 400), storage.StorageUnavailable),
     (_client_error("RequestTimeout", 400), storage.StorageUnavailable),
     (_client_error("TooManyRequestsException", 429), storage.StorageUnavailable),
+    (_client_error("", 502), storage.StorageUnavailable),
     (_client_error("AccessDenied", 403), storage.StorageConfigError),
     (_client_error("NoSuchBucket", 404), storage.StorageConfigError),
-    (EndpointConnectionError(endpoint_url="x"), storage.StorageUnavailable),
-    (NoCredentialsError(), storage.StorageConfigError),
+    (_client_error("404", 404), storage.StorageConfigError),  # HEAD-style 404 is not used (get_object only)
+    *[(e, storage.StorageUnavailable) for e in CONNECTION_ERRORS],
+    (bce.SSLError(endpoint_url="x", error="x"), storage.StorageUnavailable),
+    (bce.ResponseStreamingError(error="x"), storage.StorageUnavailable),
+    (bce.IncompleteReadError(actual_bytes=1, expected_bytes=2), storage.StorageUnavailable),
+    (bce.NoCredentialsError(), storage.StorageConfigError),
 ])
 def test_s3_error_classification(error, kind):
     got = storage.classify_s3_error(error)
