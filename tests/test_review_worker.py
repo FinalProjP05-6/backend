@@ -1,0 +1,402 @@
+"""review-worker: extraction result -> check() -> Decision AI (test doubles) -> calculate() -> review_results
+-> GET /claims/{id}. Policy: the integration example compiled exactly as the image does it.
+All documents and values are synthetic."""
+
+import json
+import logging
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select, text
+
+from app.db import SessionLocal, engine
+from app.jobs import kinds
+from app.jobs.postgres import PostgresJobQueue
+from app.models import Job, ReviewResult
+from app.rule_engine.policy_review import main as policy_review
+from app.worker import extract, job_log, review
+from app.worker.decision import MockDecisionClient
+from app.worker.extract_mock import MockExtractor
+from app.worker.review import ReviewConfigError, load_setup, run_once
+from tests.conftest import make_pdf
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO_FIXTURE = ROOT / "app/worker/review_fixtures/tuition_integration_demo.json"
+STUDENT = "김하늘"  # in the mock extraction (synthetic)
+
+
+@pytest.fixture(scope="session")
+def policy_path(tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("policy") / "tuition_integration.json"
+    code = policy_review([
+        str(ROOT / "policies/examples/tuition_integration_authoring.yaml"),
+        "--bindings", str(ROOT / "policies/examples/tuition_integration_bindings.yaml"),
+        "--runtime-output", str(out), "--require-executable",
+    ])
+    assert code == 0
+    return out
+
+
+def _fixture(tmp_path: Path, **override) -> Path:
+    data = json.loads(DEMO_FIXTURE.read_text(encoding="utf-8"))
+    data.update(override)
+    path = tmp_path / "fixture.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+class TableExtractor(MockExtractor):
+    """The mock receipt turned into a synthetic payment table with detail rows, so items exist.
+    paid_amount (field) is the mock's 3,000,000; rows must add up to it."""
+
+    def __init__(self, rows=(("수업료(2026학년도 2학기)", 3_000_000),)) -> None:
+        super().__init__(sleep=lambda _: None)
+        self._rows = rows
+
+    def extract(self, path, *, document_id, extraction_run_id):
+        result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
+        result["extraction"]["document_type"] = "tuition_payment_table"
+        template = result["review"]["fields"]["paid_amount"]
+        tables = []
+        for n, (label, amount) in enumerate(self._rows, 1):
+            cell = {k: template[k] for k in ("value_type", "unit", "method")}
+            cell.update(raw_value=f"{amount:,}", normalized_value=amount, status="extracted",
+                        evidence_refs=[f"row{n}-amount"], reason="")
+            tables.append({"id": f"detail-{n}", "page": 1, "kind": "detail", "payment_month": "2026-08",
+                           "raw_label": label, "evidence_refs": [f"row{n}-label"], "cells": {"paid_amount": cell}})
+        result["extraction"]["tables"] = tables
+        return result
+
+
+class Recording(MockDecisionClient):
+    def __init__(self, respond=None) -> None:
+        self.calls = []
+        self._respond = respond
+
+    def decide(self, request):
+        self.calls.append(request)
+        response = super().decide(request)
+        return self._respond(response) if self._respond else response
+
+
+def _error(code, retryable):
+    def respond(r):
+        r.update(execution_status="failed", condition_status="error", model_result=None,
+                 judgment={"value": None, "treatment": None}, error={"code": code, "retryable": retryable})
+        return r
+    return respond
+
+
+def _extract(upload, extractor=None, content=None):
+    up = upload(content)
+    assert extract.run_once(PostgresJobQueue(), extractor or MockExtractor(sleep=lambda _: None))
+    return up
+
+
+def _rows() -> list[ReviewResult]:
+    with SessionLocal() as s:
+        return list(s.scalars(select(ReviewResult).order_by(ReviewResult.id)))
+
+
+def _review_job(document_id) -> Job:
+    with SessionLocal() as s:
+        return s.scalars(select(Job).where(Job.kind == kinds.REVIEW, Job.document_id == document_id)
+                         .order_by(Job.id.desc())).first()
+
+
+@pytest.fixture
+def setup(policy_path, tmp_path):
+    return load_setup(policy_path, _fixture(tmp_path, requested_amount=3_000_000))
+
+
+def test_payment_table_is_checked_classified_and_calculated(client, upload, setup):
+    up = _extract(upload, TableExtractor([("수업료(2026학년도 2학기)", 2_800_000), ("기숙사비", 200_000)]))
+    decision = Recording()
+    # The fixture asks 3,000,000 but only 수업료 is supported: exact mode makes it a violation.
+    assert run_once(PostgresJobQueue(), setup, decision) is True
+    assert run_once(PostgresJobQueue(), setup, decision) is False
+
+    [row] = _rows()
+    assert row.status == "policy_violation"  # requested 3,000,000 != eligible 2,800,000
+    assert row.calculation_result["eligible_amount"] == 2_800_000 and row.calculation_result["amount"] is None
+    assert len(decision.calls) == len(row.decision_responses) == 2
+    # Original responses are kept as returned; requests are stored without the document bundle.
+    assert row.decision_responses[1]["judgment"] == {"value": "기숙사비", "treatment": "exclude"}
+    assert row.decision_requests[0]["documents"] == [{
+        "extraction_result_id": row.extraction_result_id, "document_id": str(up["document_id"]),
+        "extraction_run_id": str(row.extraction_run_id)}]
+    assert decision.calls[0]["documents"][0]["extraction"]["tables"]  # the full bundle was sent
+    assert decision.calls[0]["condition_id"] == "item_class"
+    assert row.policy_ref == setup.policy.ref.model_dump()
+    assert row.policy_ref["policy_version"] == "TUITION-INTEGRATION-v1-draft"
+    assert row.error is None and row.reused_from_id is None
+
+
+def test_exact_request_is_calculated_and_shown_with_sources(client, upload, setup):
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    [doc] = body["documents"]
+    pc = doc["policy_check"]
+    assert body["policy_check"] == {"status": "completed"}
+    assert doc["screen_status"] == body["screen_status"] == "hr_review"
+    assert (pc["status"], pc["calculation_status"], pc["amount"]) == ("completed", "calculated", 3_000_000)
+    assert pc["pending_condition_ids"] == [] and pc["decision_errors"] == []
+    assert pc["policy"]["policy_sha256"] == setup.policy.ref.policy_sha256
+    assert pc["items"][0]["classification"]["label"] == "수업료"
+    facts = pc["inputs"]["facts"]
+    assert facts["document.semester"]["source"] == "document"
+    assert facts["document.semester"]["field"] == "review.fields.semester"
+    # integration_review is visible as a fixture value, never a silent default.
+    assert facts["integration.review_status"]["source"] == "fixture"
+    assert facts["integration.review_status"]["value"]["method"] == "review_fixture"
+    assert pc["inputs"]["money"]["paid_amount"]["source"] == "document"
+    assert pc["inputs"]["money"]["requested_amount"]["source"] == "fixture"
+    assert pc["inputs"]["fixture"]["fixture_id"] == "tuition-integration-demo-v1"
+    assert pc["inputs"]["items"][0]["source"] == "document"
+    assert set(pc["timing"]) == {"rule_ms", "decision_ms"}
+
+
+def test_receipt_without_detail_rows_makes_no_fake_items(client, upload, setup):
+    up = _extract(upload)  # mock receipt: tables == []
+    decision = Recording()
+    assert run_once(PostgresJobQueue(), setup, decision)
+    [row] = _rows()
+    assert decision.calls == [] and row.decision_requests == []
+    assert row.status == "undetermined" and row.calculation_result["amount"] is None
+    assert row.calculation_request["items"] == []
+    pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    assert pc["calculation_status"] == "undetermined" and pc["reasons"]
+
+
+def test_without_fixture_unknown_inputs_stay_unavailable(client, upload, policy_path):
+    setup = load_setup(policy_path, None)
+    _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [row] = _rows()
+    facts = row.inputs["facts"]
+    assert facts["integration.review_status"]["source"] == "none"
+    assert facts["integration.review_status"]["value"]["state"] == "unavailable"
+    assert row.inputs["money"]["requested_amount"]["value"]["state"] == "unavailable"
+    assert row.inputs["items_complete"] == {"source": "none", "value": "unknown"}
+    assert row.inputs["fixture"] is None
+    assert row.status == "undetermined" and row.calculation_result["amount"] is None
+
+
+def test_not_found_document_value_is_unavailable_not_zero(client, upload, setup):
+    # MOCK-UNREADABLE blanks the missing fields to not_found (reupload candidate). Still reviewed.
+    up = _extract(upload, TableExtractor(), content=make_pdf(marker="MOCK-UNREADABLE"))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [row] = _rows()
+    blanked = [k for k, v in row.inputs["facts"].items() if k.startswith("document.")
+               and v["value"]["state"] == "unavailable"]
+    assert blanked and all(row.inputs["facts"][k]["value"]["value"] is None for k in blanked)
+    assert row.status == "undetermined" and row.calculation_result["amount"] is None
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    assert body["screen_status"] == "reupload_candidate"
+
+
+def test_retryable_decision_error_retries_then_keeps_not_run(client, upload, setup, monkeypatch):
+    up = _extract(upload, TableExtractor())
+    decision = Recording(_error("service_unavailable", True))
+    monkeypatch.setattr(review.settings, "job_retry_base_seconds", 0)
+    for _ in range(2):  # attempts 1 and 2: requeued, nothing saved
+        assert run_once(PostgresJobQueue(), setup, decision)
+        job = _review_job(up["document_id"])
+        assert (job.status, job.last_error_code) == ("queued", "DECISION_UNAVAILABLE")
+        assert _rows() == []
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE jobs SET next_retry_at = now() WHERE id = :id"), {"id": job.id})
+    assert run_once(PostgresJobQueue(), setup, decision)  # last attempt: saved as not run
+    [row] = _rows()
+    assert _review_job(up["document_id"]).status == "succeeded"
+    assert row.error == [{"item_id": "detail-1", "code": "service_unavailable", "retryable": True}]
+    assert row.status == "undetermined" and row.calculation_result["amount"] is None
+    pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    assert pc["decision_errors"] == row.error
+
+
+def test_non_retryable_decision_error_is_saved_without_retry(upload, setup):
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, Recording(_error("authentication_error", False)))
+    assert _review_job(up["document_id"]).status == "succeeded"
+    [row] = _rows()
+    assert row.error == [{"item_id": "detail-1", "code": "authentication_error", "retryable": False}]
+    assert row.status == "undetermined" and row.calculation_result["amount"] is None
+    item = row.calculation_request["items"][0]["classification"]
+    assert (item["execution_status"], item["treatment"], item["label"]) == ("failed", None, None)
+
+
+def test_mismatched_decision_response_is_not_used(upload, setup):
+    def wrong_target(r):
+        r["target"] = {**r["target"], "item_id": "detail-999"}
+        return r
+
+    _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, Recording(wrong_target))
+    [row] = _rows()
+    assert row.error == [{"item_id": "detail-1", "code": "DECISION_RESPONSE_MISMATCH"}]
+    assert row.calculation_result["amount"] is None
+
+
+def test_lost_lease_saves_nothing(upload, setup):
+    up = _extract(upload, TableExtractor())
+
+    def steal(r):  # another worker re-claimed the job while Decision AI was running
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE jobs SET lease_token = gen_random_uuid() WHERE kind = 'review'"))
+        return r
+
+    assert run_once(PostgresJobQueue(), setup, Recording(steal))
+    assert _rows() == [] and _review_job(up["document_id"]).status == "running"
+
+
+def test_same_input_reuses_result_without_calling_decision_again(client, upload, setup):
+    content = make_pdf()
+    decision = Recording()
+    _extract(upload, TableExtractor(), content=content)
+    assert run_once(PostgresJobQueue(), setup, decision)
+    up2 = _extract(upload, TableExtractor(), content=content)  # extraction reused -> same input_sha256
+    assert run_once(PostgresJobQueue(), setup, decision)
+    first, second = _rows()
+    assert len(decision.calls) == 1
+    assert second.reused_from_id == first.id and second.document_id == up2["document_id"]
+    assert second.calculation_result == first.calculation_result and second.job_id != first.job_id
+    pc = client.get(f"/claims/{up2['claim_id']}").json()["documents"][0]["policy_check"]
+    assert pc["reused"] is True and pc["amount"] == 3_000_000
+
+
+def test_changed_extraction_row_fails_the_review_job(client, upload, setup):
+    up = _extract(upload, TableExtractor())
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE extraction_results SET review = jsonb_set(review, '{fields,semester,normalized_value}', '1')"))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    job = _review_job(up["document_id"])
+    assert (job.status, job.last_error_code) == ("failed", "EXTRACTION_RESULT_NOT_FOUND")
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    pc = body["documents"][0]["policy_check"]
+    assert pc["status"] == body["policy_check"]["status"] == "failed"
+    assert pc["error"] == {"code": "EXTRACTION_RESULT_NOT_FOUND", "category": "system"}
+    assert body["screen_status"] == "system_failed"
+
+
+def test_running_review_keeps_claim_processing(client, upload, setup):
+    up = _extract(upload, TableExtractor())
+    PostgresJobQueue().claim(kind=kinds.REVIEW, lease_seconds=60)
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    assert body["screen_status"] == "processing"
+    assert body["documents"][0]["policy_check"]["status"] == body["policy_check"]["status"] == "running"
+
+
+def test_review_of_older_extraction_is_hidden_after_requeue(client, upload, setup):
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    with SessionLocal() as s, s.begin():
+        PostgresJobQueue().enqueue(s, kind=kinds.EXTRACT, document_id=up["document_id"], input_sha256=up["sha256"])
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    assert body["documents"][0]["policy_check"] == {"status": "pending"}
+
+
+def test_metrics_line_has_rule_and_decision_time_but_no_values(upload, setup, monkeypatch):
+    got = []
+    monkeypatch.setattr(job_log, "emit", lambda event, *, warning=False: got.append(event))
+    up = _extract(upload, TableExtractor())
+    got.clear()
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [e] = got
+    assert (e["event"], e["outcome"], e["document_id"]) == ("review_job", "succeeded", up["document_id"])
+    assert e["calculation_status"] == "calculated" and e["decision_calls"] == 1
+    assert isinstance(e["rule_ms"], int) and isinstance(e["decision_ms"], int)
+    text_ = json.dumps(e, ensure_ascii=False)
+    assert STUDENT not in text_ and "3000000" not in text_ and "a.pdf" not in text_
+
+
+# --- start-up -----------------------------------------------------------------------------------
+
+def test_demo_fixture_matches_the_policy_inputs(policy_path):
+    setup = load_setup(policy_path, DEMO_FIXTURE)
+    assert setup.fixture.fixture_id == "tuition-integration-demo-v1"
+    assert all(not k.startswith("document.") for k in setup.fixture.facts)
+
+
+def test_no_policy_path_refuses_to_start():
+    with pytest.raises(ReviewConfigError) as e:
+        load_setup(None, None)
+    assert e.value.code == "POLICY_NOT_CONFIGURED"
+
+
+def test_missing_policy_file_refuses_to_start(tmp_path):
+    with pytest.raises(ReviewConfigError) as e:
+        load_setup(tmp_path / "nope.json", None)
+    assert e.value.code == "POLICY_SOURCE_NOT_FOUND" and str(tmp_path) not in str(e.value)
+
+
+def test_non_executable_policy_refuses_to_start(policy_path, tmp_path):
+    data = json.loads(policy_path.read_text(encoding="utf-8"))
+    data["execution_enabled"] = False
+    path = tmp_path / "disabled.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ReviewConfigError) as e:
+        load_setup(path, None)
+    assert e.value.code == "POLICY_NOT_EXECUTABLE"
+
+
+@pytest.mark.parametrize("override", [
+    {"facts": {"document.semester": 2}},          # document values never come from the fixture
+    {"facts": {"hr.unknown_key": "x"}},            # typo: not read by the policy
+    {"requested_amount": -1},
+    {"items_complete": "yes"},
+    {"schema_version": "other"},
+])
+def test_bad_fixture_refuses_to_start(policy_path, tmp_path, override):
+    with pytest.raises(ReviewConfigError) as e:
+        load_setup(policy_path, _fixture(tmp_path, **override))
+    assert e.value.code == "REVIEW_FIXTURE_INVALID"
+
+
+def test_main_exits_before_claiming_without_policy(monkeypatch, caplog):
+    claimed = []
+    monkeypatch.setattr(review.settings, "review_policy_path", None)
+    monkeypatch.setattr(review, "get_job_queue", lambda: claimed.append(1))
+    with caplog.at_level(logging.ERROR), pytest.raises(SystemExit) as e:
+        review.main()
+    assert e.value.code == 2 and claimed == []
+    assert "POLICY_NOT_CONFIGURED" in caplog.text
+
+
+def test_jev_client_needs_decision_ai_installed(monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_decision_ai(name, *a, **k):
+        if name == "decision_ai":
+            raise ImportError(name)
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_decision_ai)
+    from app.worker.decision import DecisionClientError, make_decision_client
+
+    with pytest.raises(DecisionClientError) as e:
+        make_decision_client("jev")
+    assert e.value.code == "DECISION_CLIENT_UNAVAILABLE"
+
+
+def test_mock_is_the_default_client():
+    assert type(review.settings).model_fields["decision_client"].default == "mock"
+    assert MockDecisionClient().version == "mock"
+
+
+def test_document_value_outside_the_rule_engine_model_fails_without_retry(upload, setup, caplog):
+    class Negative(TableExtractor):
+        def extract(self, path, **ids):
+            result = super().extract(path, **ids)
+            result["review"]["fields"]["paid_amount"]["normalized_value"] = -3_000_000  # not a Won amount
+            return result
+
+    up = _extract(upload, Negative())
+    with caplog.at_level(logging.WARNING):
+        assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    job = _review_job(up["document_id"])
+    assert (job.status, job.last_error_code, job.attempt_count) == ("failed", "RULE_ENGINE_ERROR", 1)
+    assert _rows() == [] and "3000000" not in caplog.text and STUDENT not in caplog.text

@@ -7,15 +7,18 @@ FE draws the four screen states from `screen_status` only and never reads job ki
 - system_failed       시스템 실패 (input or system error; not the applicant's fault, not an HR rejection)
 A claim with no documents yet is `no_documents`.
 
-Temporary rule until review-worker exists: a finished extraction with followup
-ready_for_policy_check also shows hr_review, and the claim's policy_check stage stays pending.
-Once review-worker runs, such documents should stay `processing` until the policy check finishes.
+A finished extraction with followup ready_for_policy_check stays `processing` until review-worker
+finishes the policy check (pending/running), then shows hr_review. If the policy check fails it is a
+system failure, like a failed extraction. hr_review and reupload_candidate followups do not wait for
+the policy check: HR sees them right away, and their policy_check is shown as it progresses.
 """
 
 from collections.abc import Sequence
 from typing import Literal
 
 ProcessingStatus = Literal["queued", "retry_wait", "running", "succeeded", "failed"]
+# not_available: will not run (the extraction failed) or no result row exists for a finished job.
+PolicyCheckStatus = Literal["pending", "running", "completed", "failed", "not_available"]
 ScreenStatus = Literal["no_documents", "processing", "hr_review", "reupload_candidate", "system_failed"]
 
 # Higher wins when a claim has several documents.
@@ -30,14 +33,47 @@ def processing_status(job_status: str, attempt_count: int) -> ProcessingStatus:
     return job_status  # running, succeeded
 
 
-def document_screen_status(processing: ProcessingStatus, followup_action: str | None) -> ScreenStatus:
+def policy_check_status(processing: ProcessingStatus, review_job_status: str | None,
+                        has_result: bool) -> PolicyCheckStatus:
+    """From the extract stage and the latest review job queued after it."""
+    if processing == "failed":
+        return "not_available"
+    if review_job_status is None or review_job_status == "queued":
+        return "pending"  # also while the review job waits for a retry
+    if review_job_status == "running":
+        return "running"
+    if review_job_status in ("failed", "dead"):
+        return "failed"
+    return "completed" if has_result else "not_available"
+
+
+def document_screen_status(processing: ProcessingStatus, followup_action: str | None,
+                           policy_check: PolicyCheckStatus) -> ScreenStatus:
     if processing == "failed":
         return "system_failed"
     if processing != "succeeded":
         return "processing"
     if followup_action == "reject_and_request_reupload":
         return "reupload_candidate"
-    return "hr_review"  # hr_review, and ready_for_policy_check until review-worker exists
+    if followup_action == "ready_for_policy_check":
+        if policy_check in ("pending", "running"):
+            return "processing"
+        if policy_check == "failed":
+            return "system_failed"
+    return "hr_review"
+
+
+def claim_policy_check_status(documents: Sequence[PolicyCheckStatus]) -> PolicyCheckStatus:
+    """failed > running > pending > completed. Documents whose check will not run are left out."""
+    if not documents:
+        return "pending"
+    running = [d for d in documents if d != "not_available"]
+    if not running:
+        return "not_available"
+    for status in ("failed", "running", "pending"):
+        if status in running:
+            return status
+    return "completed"
 
 
 def claim_screen_status(documents: Sequence[ScreenStatus]) -> ScreenStatus:
