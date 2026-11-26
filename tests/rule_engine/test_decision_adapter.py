@@ -142,3 +142,26 @@ def test_item_adapter_requires_expected_policy_classification_id_without_remappi
             target=target,
             rule_results=[],
         )
+
+
+@pytest.mark.parametrize("method,value", [("structured_fields", "tuition_discount"), ("structured_fields", "no_scholarship"), ("model", True)])
+def test_v2_score_and_structured_fields_are_preserved(method, value):
+    condition = "readability" if method == "model" else "scholarship_class"
+    loaded, result, target = response(condition, "document")
+    result.update(schema_version="decision-common-result-v2-draft", decision_method=method,
+        judgment=dict(value=value, treatment=None), document_evidence_refs=[dict(document_id="d", extraction_run_id="r", evidence_id="e")],
+        model_result=None if method != "model" else dict(kind="score", score=4.5, probabilities={1:0.,2:0.,3:0.,4:.5,5:.5}))
+    adapted = adapt_condition_decision(result, request_id="decision-1",condition_id=condition,
+        submission_id="sub-1",policy=loaded.ref,target=target,rule_results=[])
+    assert adapted.value == value
+
+
+@pytest.mark.parametrize("change", [dict(condition_id="school_official"), dict(model_result={"kind":"score","score":5.,"probabilities":{"5":1.}}), dict(decision_method="invented")])
+def test_v2_rejects_wrong_score_condition_distribution_or_method(change):
+    loaded, result, target = response("readability", "document")
+    result.update(schema_version="decision-common-result-v2-draft", judgment=dict(value=True,treatment=None),
+        model_result=dict(kind="score",score=4.5,probabilities={1:0.,2:0.,3:0.,4:.5,5:.5}))
+    result.update(change)
+    with pytest.raises(DecisionInputError):
+        adapt_condition_decision(result,request_id="decision-1",condition_id=result['condition_id'],
+            submission_id="sub-1",policy=loaded.ref,target=target,rule_results=[])
