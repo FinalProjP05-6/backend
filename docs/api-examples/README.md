@@ -39,7 +39,7 @@
 
 - 아직 하지 않은 단계는 `null`이 아니라 `{"status": "pending"}`, 앞 단계가 실패해서 진행하지 않는 단계는 `{"status": "not_available"}`입니다.
 - `processing.status`: `queued` / `retry_wait` / `running` / `succeeded` / `failed`. `error`는 `{code, category}`이고 `category`는 `input`(파일 문제) 또는 `system`입니다. 둘 다 화면에서는 시스템 실패이며 신청자 반려가 아닙니다. 재시도 대기 중에도 마지막 오류가 보입니다.
-- `reading`(완료 시)의 `fields`, `followup`, `document_type`, `quality_status`, `issues`, `evidence`, `pages`는 document-ai 결과를 그대로 옮깁니다. 이름을 BE가 바꾸지 않습니다.
+- `reading`(완료 시)의 `fields`, `followup`, `document_type`, `quality_status`, `issues`, `evidence`, `pages`, `tables`는 저장된 document-ai 결과를 그대로 옮깁니다. 상세/합계 행과 셀 근거를 포함하며 이름·금액 의미를 BE가 바꾸지 않습니다. 기존 mock 문서는 `tables: []`입니다.
   - `fields`는 review 결과(`document-review-v2-draft`)의 정규화된 필드입니다. `status`: `extracted`, `not_found`, `needs_review`, `conflict`, `unreadable`, `not_present`, `not_in_template`.
   - `followup.action`: `ready_for_policy_check` / `hr_review` / `reject_and_request_reupload`.
   - `evidence[].bbox`는 document-ai가 렌더링한 페이지 이미지의 픽셀 좌표 `[left, top, right, bottom]`이고, 그 이미지 크기는 `pages[].width/height`입니다. PDF는 144 DPI(1190×1684 등)입니다. **PNG·JPEG는 업로드한 이미지 픽셀과 다릅니다**(1190×1684 PNG → 1785×2526). 화면에 그릴 때는 항상 `pages[].width/height` 기준으로 비율을 맞춥니다.
