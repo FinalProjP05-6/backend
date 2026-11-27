@@ -1,6 +1,8 @@
 """기존 Decision AI 공통 JSON을 기대 요청·대상과 대조하는 순수 어댑터."""
 
 from collections.abc import Mapping
+import math
+
 from pydantic import ValidationError
 
 from .errors import RuleEngineError
@@ -16,7 +18,7 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
     if not isinstance(result, Mapping):
         raise DecisionInputError("공통 판단 결과 객체가 필요합니다.")
     if (
-        result.get("schema_version") != "decision-common-result-v1-draft"
+        result.get("schema_version") not in {"decision-common-result-v1-draft", "decision-common-result-v2-draft"}
         or result.get("request_id") != request_id
         or result.get("condition_id") != condition_id
         or result.get("policy_version") != policy.policy_version
@@ -28,6 +30,54 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
         )
     if not isinstance(result.get("judgment"), Mapping):
         raise DecisionInputError("구조화된 판단값이 필요합니다.")
+    if result.get("schema_version") == "decision-common-result-v2-draft":
+        _verify_v2(result, condition_id)
+    elif result.get("decision_method", "model") != "model" or (
+        isinstance(result.get("model_result"), Mapping)
+        and result["model_result"].get("kind") == "score"
+    ):
+        raise DecisionInputError("v1 결과에는 구조화 필드 판단이나 Score를 쓸 수 없습니다.")
+
+
+def _verify_v2(result, condition_id):
+    """v2의 모델 미호출·Score를 다른 업무 판단으로 오인하지 않는다."""
+    method = result.get("decision_method", "model")
+    model = result.get("model_result")
+    if method not in {"model", "structured_fields"}:
+        raise DecisionInputError("알 수 없는 판단 방법입니다.")
+    if result.get("execution_status") == "skipped" and model is not None:
+        raise DecisionInputError("미실행 판단에는 모델 결과를 쓸 수 없습니다.")
+    if method == "structured_fields":
+        if (condition_id != "scholarship_class" or model is not None
+                or result.get("execution_status") != "completed"
+                or result.get("condition_status") != "classified"
+                or not result.get("document_evidence_refs")
+                or result["judgment"].get("value") not in {
+                    "tuition_discount", "direct_scholarship", "no_scholarship"}):
+            raise DecisionInputError("구조화 필드 판단 계약이 맞지 않습니다.")
+    elif result.get("execution_status") == "completed":
+        if not isinstance(model, Mapping):
+            raise DecisionInputError("모델 실행 결과가 필요합니다.")
+        if model.get("kind") == "score":
+            probabilities = model.get("probabilities")
+            if not isinstance(probabilities, Mapping):
+                raise DecisionInputError("Score 확률이 필요합니다.")
+            try:
+                keys = {str(k) for k in probabilities}
+                ps = list(probabilities.values())
+                expected = sum(int(k) * v for k, v in probabilities.items())
+                valid = (condition_id == "readability" and keys == {"1", "2", "3", "4", "5"}
+                    and len(probabilities) == 5 and all(type(p) in (float, int) and math.isfinite(p) and 0 <= p <= 1 for p in ps)
+                    and math.isclose(sum(ps), 1, abs_tol=.01)
+                    and type(model.get("score")) in (float, int)
+                    and math.isclose(model["score"], expected, abs_tol=.01))
+            except (ValueError, TypeError, OverflowError):
+                valid = False
+            if not valid:
+                raise DecisionInputError("Score 조건·확률·점수가 맞지 않습니다.")
+        elif model.get("kind") not in {"choice", "noul"}:
+            raise DecisionInputError("알 수 없는 모델 결과입니다.")
+
 
 
 def adapt_item_classification(
