@@ -228,8 +228,9 @@ def test_no_detail_rows_is_unknown_even_if_the_fixture_says_complete(client, upl
     # The overruled fixture value stays visible in the saved inputs.
     assert pc["inputs"]["items_complete"] == {
         "source": "document", "value": "unknown", "reason": "no_rows", "fixture_value": "complete"}
-    assert _item_class(pc) == "pending"  # nothing to classify is not "all classified"
-    assert "항목 목록의 완전성이 확인되지 않았습니다." in pc["reasons"]
+    # Nothing to classify is not "all classified". Which of pending/review the engine uses for it is the
+    # Rule Engine's (#44), so only "not pass" is asserted here.
+    assert _item_class(pc) != "pass"
     assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
     assert decision.calls == []
     [row] = _rows()
@@ -248,7 +249,7 @@ def test_unsupported_layout_is_unknown_even_if_the_fixture_says_complete(client,
     pc = _policy_check(client, up)
     assert pc["inputs"]["items_complete"] == {
         "source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}
-    assert _item_class(pc) == "pending"
+    assert _item_class(pc) != "pass"
     assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
 
 
@@ -257,7 +258,7 @@ def test_mock_receipt_without_rows_is_unknown_with_a_reason(client, upload, setu
     assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
     pc = _policy_check(client, up)
     assert pc["inputs"]["items_complete"]["reason"] == "no_rows"
-    assert _item_class(pc) == "pending"
+    assert _item_class(pc) != "pass"
 
 
 def test_no_fixture_and_no_rows_is_unknown_from_the_document(client, upload, policy_path):

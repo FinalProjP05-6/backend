@@ -67,7 +67,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 
 ## 행 목록 완전성 (`items_complete`)
 
-"상세 행이 문서의 전부인가"는 fixture가 아니라 문서가 먼저 정합니다. 행을 하나도 읽지 못했는데 `complete`가 넘어가면, 엔진이 `item_class`를 "전체 항목의 분류가 완료되었습니다"로 분류 대상 없이 통과시키기 때문입니다(11/17 클러스터 E2E, 신청 1번).
+"상세 행이 문서의 전부인가"는 fixture가 아니라 문서가 먼저 정합니다. 행을 하나도 읽지 못했는데 `complete`가 넘어가면, 엔진이 `item_class`를 "전체 항목의 분류가 완료되었습니다"로 분류 대상 없이 통과시키기 때문입니다(11/17 클러스터 E2E, 신청 1번). 엔진 쪽은 #44에서 행이 0개면 `items_complete`와 상관없이 통과시키지 않게 고쳤습니다. 이 규칙은 그와 별개로, 저장되는 입력이 문서와 모순되게(행이 없는데 `complete`로) 남지 않게 합니다.
 
 판단에는 저장된 추출 결과(`extraction`)에서 document-ai 계약(`document-result-v1-draft`)이 정의한 값만 씁니다.
 
@@ -80,9 +80,9 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 
 - `fixture_value`는 fixture에 값이 있었는데 문서 때문에 덮어쓴 경우에만 들어갑니다. fixture 값이 무시되었다는 사실이 결과에서 보이게 하려는 것입니다.
 - 1번은 `unknown` 양식만 보지 않고, 계약에 없는 `document_type`도 미지원으로 봅니다. document-ai가 새 양식을 추가하면 이 목록에 넣을 때까지 금액이 보류됩니다(보수적인 쪽).
-- 엔진은 `items_complete=unknown`이면 `item_class`를 `pending_condition_ids`에 두고 금액을 `undetermined`로 둡니다(`reasons`: "항목 목록의 완전성이 확인되지 않았습니다."). 승인·금액이 늘어나는 변경이 아니라 확인 필요가 늘어나는 변경입니다.
+- 엔진은 `items_complete=unknown`이면 `item_class`를 통과시키지 않고 금액을 `undetermined`로 둡니다(행이 있으면 `pending_condition_ids`에 두고, 행이 0개면 #44부터 `review`와 "분류할 항목이 없습니다."). 승인·금액이 늘어나는 변경이 아니라 확인 필요가 늘어나는 변경입니다.
 - 가상 실납입액 표 PDF(`scripts/make_synthetic_payment_table.py`)는 3번이라 지금처럼 `calculated` 4,000,000원까지 갑니다. 영수증 목업(`tuition_receipt`, `tables == []`)은 2번입니다.
-- 엔진이 "행 0개 + complete"를 스스로 막는 것은 Rule Engine 쪽 판단입니다. BE는 입력만 바르게 넘깁니다.
+- "행 0개 + complete"를 막는 것은 Rule Engine(#44)의 몫이고, BE는 입력만 바르게 넘깁니다.
 
 ## 정책 로딩
 
