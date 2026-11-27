@@ -22,7 +22,7 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 ## 기술 결정 (상태 포함)
 | 항목 | 결정 | 상태 |
 |---|---|---|
-| BE | Python + FastAPI | 시험 구현(4시간) 후 확정. 실패하면 NestJS |
+| BE | Python + FastAPI | 확정 |
 | ORM·마이그레이션 | SQLAlchemy 2 (동기) + Alembic | 제안 |
 | DB | PostgreSQL + pgvector (RDS) | 확정 |
 | 작업 큐 | PostgreSQL 테이블 큐 (SKIP LOCKED + lease) | 1주차 확정, 측정 결과로 재검토 |
@@ -65,6 +65,7 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 - frontend: FE (P5)
 - document-ai: 문서 추출 라이브러리. 결과 계약은 `docs/contract.md`
 - decision-ai: Jev 판단 라이브러리
+- rag: 규정 조항·판정 사례에서 근거를 찾는 라이브러리. backend가 import하는 구성이지만(deploy README) 아직 의존성에는 없다
 - deploy: 배포 설정, 수동 반영 절차
 
 ## Git
