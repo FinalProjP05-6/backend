@@ -1,19 +1,22 @@
 name: Release
 
-# main에 머지되면 이미지 3개를 linux/amd64로 빌드해 Harbor에 올리고, deploy 레포의 이미지 태그를 갱신한다.
-# ArgoCD는 deploy 레포만 보고 클러스터에 반영한다.
+# 이미지 3개를 linux/amd64로 빌드해 Harbor에 올리고, deploy 레포의 이미지 태그를 갱신한다.
+#
+# 수동 실행만 한다(#45). 학교 조치로 ArgoCD 사용(11/19)과 배포(11/20)가 중단되어, main 머지마다
+# 돌면 deploy 레포의 태그와 클러스터에 떠 있는 버전이 어긋난다. 클러스터 반영은 캠퍼스에서
+# 사람이 kubectl로 한다(deploy README). 배포 직전에 Actions 화면에서 main을 골라 실행한다.
+# 배포가 다시 자동화되면 push: main 트리거를 되살린다.
 #
 # 비밀값은 이 워크플로에서만 쓴다. PR 검사(ci.yml)는 지금처럼 비밀값 없이 돈다.
 # pull_request 이벤트로는 실행되지 않으므로 PR 코드가 이 비밀값에 닿지 않는다.
-# 수동 실행(workflow_dispatch)은 두지 않는다. 다른 브랜치를 골라 운영에 배포할 수 있기 때문이다.
-# 다시 돌릴 때는 Actions 화면에서 main 실행의 "Re-run jobs"를 쓴다.
+# 수동 실행에서 다른 브랜치를 골라도 배포되지 않도록 images에 main 조건을 둔다.
+# deploy는 images에 의존하므로 함께 건너뛴다.
 #   vars.CI_APP_CLIENT_ID      GitHub App Client ID (비밀 아님)
 #   secrets.CI_APP_PRIVATE_KEY GitHub App private key. 실행마다 1시간짜리 토큰을 레포·권한을 좁혀 발급한다
 #   secrets.HARBOR_USERNAME    Harbor 로봇 계정 이름
 #   secrets.HARBOR_PASSWORD    Harbor 로봇 계정 토큰
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 # 배포 커밋이 엇갈리지 않게 한 번에 하나씩 순서대로 실행한다(취소하지 않음).
 concurrency:
@@ -30,6 +33,8 @@ env:
 
 jobs:
   images:
+    # main이 아닌 브랜치로 수동 실행하면 아무것도 하지 않는다(deploy도 함께 건너뜀).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
