@@ -23,6 +23,10 @@ class Claim(Timestamps, Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     status: Mapped[str] = mapped_column(String(32), default="submitted")
+    # What the applicant entered (app/application.py). Never updated: a correction is a new claim.
+    # Null for claims created without a body (before #50).
+    program_code: Mapped[str | None] = mapped_column(String(32))
+    application: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class Document(Base):

@@ -6,6 +6,8 @@ Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" 
   paid_amount <- review.fields.paid_amount, items <- extraction.tables rows of kind=detail with their
   cells.paid_amount. Each value goes through the Rule Engine's to_rule_value(), so not_found stays
   unavailable and is never turned into 0 or "미기재".
+- application: what the applicant entered with the claim (claims.application). Today only
+  requested_amount, which wins over the fixture.
 - fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
   (HR records, application history, requested amount, scholarship review, list completeness).
 - none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
@@ -117,8 +119,13 @@ def _money(value: dict[str, Any]) -> dict[str, Any]:
     return Money.model_validate(value).model_dump(mode="json")
 
 
+def _application_value(amount: int) -> dict[str, Any]:
+    return {"state": "available", "value": amount, "reason": "신청자가 입력한 금액입니다.",
+            "method": "claim_application", "evidence_refs": []}
+
+
 def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_keys: tuple[str, ...],
-                 fixture: Fixture | None) -> ReviewInputs:
+                 fixture: Fixture | None, application: dict[str, Any] | None = None) -> ReviewInputs:
     # The ids inside the saved JSON. A reused extraction keeps the ids of the run that produced it,
     # and Decision AI checks targets and evidence against exactly these.
     document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
@@ -142,7 +149,11 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
     }
     money_sources: dict[str, dict[str, Any]] = {"paid_amount": {"source": "document", "field": "review.fields.paid_amount"}}
     for name in MONEY_FIELDS:
-        if fixture is not None and name in fixture.money:
+        # requested_amount: what the applicant entered wins over the fixture (app/application.py).
+        if name == "requested_amount" and application is not None and "requested_amount" in application:
+            money[name] = _money(_application_value(application["requested_amount"]))
+            money_sources[name] = {"source": "application", "field": "claims.application.requested_amount"}
+        elif fixture is not None and name in fixture.money:
             money[name] = _money(_fixture_value(fixture, fixture.money[name]))
             money_sources[name] = {"source": "fixture"}
         else:

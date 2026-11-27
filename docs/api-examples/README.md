@@ -18,11 +18,34 @@
 - 파일이 손상된 PDF·PNG·JPEG는 대부분 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨). 압축 데이터(IDAT)만 깨진 PNG는 업로드 검사를 통과하고, document-ai가 `INVALID_DOCUMENT`(`category: input`, 재시도 안 함)로 실패해 `system_failed`가 됩니다(11/13 확인).
 - `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
 
+## 신청 만들기 (`POST /claims`, #50)
+
+신청 내용을 JSON으로 보내면 `claims.application`에 그대로 저장한다. 수정 API는 없다(고칠 때는 새 신청). 본문 없이 보내면 신청 내용 없는 신청이 만들어진다(기존 호출 호환).
+
+```json
+POST /claims
+{ "program_code": "TUITION", "beneficiary": "child", "student_name": "홍길동",
+  "academic_year": 2026, "semester": "2", "requested_amount": 2630750 }
+→ 201 { "id": 12, "status": "submitted" }
+```
+
+| 필드 | 값 |
+|---|---|
+| `program_code` | `TUITION` |
+| `beneficiary` | `self`(직원 본인) / `child`(자녀) |
+| `student_name` | 1~50자 |
+| `academic_year` | 2000~2100 |
+| `semester` | `"1"`, `"2"`, `"summer"`, `"winter"` |
+| `requested_amount` | 0 이상 정수(원). review-worker가 신청 금액으로 쓴다(`source: application`) |
+
+모르는 필드, 문자열 숫자, 범위 밖 값은 422로 거절한다. 그 뒤 `POST /claims/{id}/documents`로 파일을 올린다.
+
 ## 구조
 
 ```
 {
   id, created_at,
+  program_code, application,     // 신청 내용(#50). 본문 없이 만든 신청은 둘 다 null. 아래 예시 파일들은 #50 이전이라 이 키가 없다
   screen_status,                 // 화면 상태. FE는 이 값만으로 4가지 화면을 고른다
   documents: [{
     id, original_filename, size_bytes, created_at,

@@ -87,8 +87,8 @@ def _error(code, retryable):
     return respond
 
 
-def _extract(upload, extractor=None, content=None):
-    up = upload(content)
+def _extract(upload, extractor=None, content=None, application=None):
+    up = upload(content, application)
     assert extract.run_once(PostgresJobQueue(), extractor or MockExtractor(sleep=lambda _: None))
     return up
 
@@ -493,3 +493,37 @@ def test_failed_latest_extract_hides_the_earlier_review(client, upload, setup):
     assert extract.run_once(PostgresJobQueue(), failing)
     body, pc = _pc(client, up)
     assert pc == {"status": "not_available"} and body["screen_status"] == "system_failed"
+
+
+def _application(amount: int) -> dict:
+    return {"program_code": "TUITION", "beneficiary": "child", "student_name": STUDENT,
+            "academic_year": 2026, "semester": "2", "requested_amount": amount}
+
+
+def test_application_amount_wins_over_the_fixture(client, upload, setup):
+    # The fixture asks 3,000,000; the applicant asks 2,800,000 for a 3,000,000 table: exact mode -> violation.
+    up = _extract(upload, TableExtractor(), application=_application(2_800_000))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [row] = _rows()
+    requested = row.inputs["money"]["requested_amount"]
+    assert (requested["source"], requested["field"]) == ("application", "claims.application.requested_amount")
+    assert {k: requested["value"][k] for k in ("state", "value", "unit", "method")} == {
+        "state": "available", "value": 2_800_000, "unit": "KRW", "method": "claim_application"}
+    assert row.inputs["money"]["deductible_amount"]["source"] == "fixture"  # not entered by the applicant
+    assert row.status == "policy_violation"
+    pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    assert pc["inputs"]["money"]["requested_amount"]["source"] == "application"
+
+
+def test_same_file_with_another_application_is_not_reused(client, upload, setup):
+    content = make_pdf()
+    decision = Recording()
+    _extract(upload, TableExtractor(), content=content, application=_application(3_000_000))
+    _extract(upload, TableExtractor(), content=content, application=_application(2_800_000))
+    _extract(upload, TableExtractor(), content=content, application=_application(3_000_000))
+    for _ in range(3):
+        assert run_once(PostgresJobQueue(), setup, decision)
+    first, other, same = _rows()
+    assert other.reused_from_id is None and other.reuse_key != first.reuse_key
+    assert (first.status, other.status) == ("calculated", "policy_violation")
+    assert same.reused_from_id == first.id  # same file and same application: reused
