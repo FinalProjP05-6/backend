@@ -30,6 +30,9 @@ class ReadingTablesContractTests(unittest.TestCase):
         self.assertEqual(reading["tables"], before)
         self.assertEqual(extraction["tables"], before)
 
+        del extraction["tables"]
+        self.assertEqual(_reading(record).tables, [])
+
 
 if __name__ == "__main__":
     unittest.main()

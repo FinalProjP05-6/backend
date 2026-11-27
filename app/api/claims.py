@@ -190,7 +190,7 @@ def _reading(r: ExtractionResult) -> Reading:
         followup=r.review["followup"],
         fields=r.review["fields"],
         derived_fields=r.review.get("derived_fields", {}),
-        tables=r.extraction["tables"],
+        tables=r.extraction.get("tables", []),
         issues=r.extraction["issues"],
         evidence=r.extraction["evidence"],
         pages=r.extraction["pages"],
