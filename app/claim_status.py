@@ -19,7 +19,12 @@ from typing import Literal
 ProcessingStatus = Literal["queued", "retry_wait", "running", "succeeded", "failed"]
 # not_available: will not run (the extraction failed) or no result row exists for a finished job.
 PolicyCheckStatus = Literal["pending", "running", "completed", "failed", "not_available"]
-ScreenStatus = Literal["no_documents", "processing", "hr_review", "reupload_candidate", "system_failed"]
+ScreenStatus = Literal["no_documents", "processing", "hr_review", "reupload_candidate", "system_failed",
+                       "approved", "rejected", "supplement_requested"]
+# HR decisions (claim_decisions). approved/rejected close the claim; supplement_requested asks the
+# applicant for more and policy_inquiry parks it with the policy owner, so a later decision can follow.
+DecisionKind = Literal["approved", "rejected", "supplement_requested", "policy_inquiry"]
+FINAL_DECISIONS = frozenset({"approved", "rejected"})
 
 # Higher wins when a claim has several documents.
 _PRIORITY: dict[str, int] = {"hr_review": 0, "reupload_candidate": 1, "processing": 2, "system_failed": 3}
@@ -80,3 +85,11 @@ def claim_screen_status(documents: Sequence[ScreenStatus]) -> ScreenStatus:
     if not documents:
         return "no_documents"
     return max(documents, key=_PRIORITY.__getitem__)
+
+
+def decided_screen_status(base: ScreenStatus, latest_decision: str | None) -> ScreenStatus:
+    """An HR decision outranks the computed status. policy_inquiry keeps the claim with HR (hr_review
+    or whatever the documents say), since nothing was decided for the applicant yet."""
+    if latest_decision in ("approved", "rejected", "supplement_requested"):
+        return latest_decision  # type: ignore[return-value]
+    return base

@@ -166,3 +166,22 @@ class ReviewResult(Base):
     rule_ms: Mapped[int] = mapped_column(Integer)
     decision_ms: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimDecision(Base):
+    """One HR decision on a claim. Append-only: a later decision is a new row, never an update.
+    basis keeps what the decision was made on (per document: review result id, calculation status,
+    amount, policy ref), so a later re-run cannot change what this decision referred to."""
+
+    __tablename__ = "claim_decisions"
+    __table_args__ = (Index("ix_claim_decisions_claim_id", "claim_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"))
+    decision: Mapped[str] = mapped_column(String(32))
+    approved_amount: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str | None] = mapped_column(Text)
+    # Free label until there is a login (#54): who the HR screen says decided. Not authenticated.
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

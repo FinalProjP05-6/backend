@@ -1,0 +1,135 @@
+"""POST /claims/{id}/decisions: HR decisions, append-only, with the basis fixed at decision time.
+Synthetic documents only (mock extractor, test policy)."""
+import threading
+
+import pytest
+
+from app.jobs.postgres import PostgresJobQueue
+from app.worker import extract
+from app.worker.decision import MockDecisionClient
+from app.worker.review import run_once
+from tests.test_review_worker import TableExtractor, policy_path, setup  # noqa: F401 (fixtures)
+
+APPLICATION = {"program_code": "TUITION", "beneficiary": "child", "student_name": "김하늘",
+               "academic_year": 2026, "semester": "2", "requested_amount": 3_000_000}
+
+
+@pytest.fixture
+def reviewed(client, upload, setup):  # noqa: F811
+    """A claim whose one document was read and policy-checked: calculated, 3,000,000."""
+    up = upload(application=APPLICATION)
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    assert (pc["calculation_status"], pc["amount"]) == ("calculated", 3_000_000)
+    return up["claim_id"]
+
+
+def _decide(client, claim_id, **body):
+    return client.post(f"/claims/{claim_id}/decisions", json=body)
+
+
+def test_approval_matching_the_policy_check_closes_the_claim(client, reviewed):
+    r = _decide(client, reviewed, decision="approved", approved_amount=3_000_000, decided_by="HR 담당자")
+    assert r.status_code == 201
+    saved = r.json()
+    assert (saved["decision"], saved["approved_amount"], saved["reason"]) == ("approved", 3_000_000, None)
+    [doc] = saved["basis"]["documents"]
+    assert doc["calculation_status"] == "calculated" and doc["amount"] == 3_000_000
+    assert doc["review_result_id"] and doc["policy"]["policy_version"] == "TUITION-INTEGRATION-v1-draft"
+
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "approved"
+    assert body["hr_decision"]["id"] == saved["id"] and [d["id"] for d in body["decisions"]] == [saved["id"]]
+    # Closed: nothing after a final decision.
+    again = _decide(client, reviewed, decision="rejected", reason="중복")
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "CLAIM_CLOSED"
+
+
+def test_approval_different_from_the_policy_check_needs_a_reason(client, reviewed):
+    r = _decide(client, reviewed, decision="approved", approved_amount=2_500_000)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    ok = _decide(client, reviewed, decision="approved", approved_amount=2_500_000, reason="학생회비 제외 확인")
+    assert ok.status_code == 201 and ok.json()["reason"] == "학생회비 제외 확인"
+
+
+def test_approval_cannot_exceed_the_requested_amount(client, reviewed):
+    r = _decide(client, reviewed, decision="approved", approved_amount=3_000_001, reason="x")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "APPROVED_AMOUNT_EXCEEDS_REQUEST"
+
+
+def test_supplement_request_then_approval_keeps_the_history(client, reviewed):
+    first = _decide(client, reviewed, decision="supplement_requested", reason="세부 항목이 있는 납입영수증을 올려 주세요.")
+    assert first.status_code == 201
+    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "supplement_requested"
+    listed = client.get("/claims", params={"screen_status": "supplement_requested"}).json()["items"]
+    assert [c["id"] for c in listed] == [reviewed] and listed[0]["hr_decision"]["decision"] == "supplement_requested"
+
+    second = _decide(client, reviewed, decision="approved", approved_amount=3_000_000)
+    assert second.status_code == 201
+    body = client.get(f"/claims/{reviewed}").json()
+    assert [d["decision"] for d in body["decisions"]] == ["supplement_requested", "approved"]
+    assert body["screen_status"] == "approved"
+
+
+def test_policy_inquiry_keeps_the_claim_with_hr(client, reviewed):
+    assert _decide(client, reviewed, decision="policy_inquiry", reason="반수 학생 회차 산입 기준 확인").status_code == 201
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "hr_review" and body["hr_decision"]["decision"] == "policy_inquiry"
+
+
+@pytest.mark.parametrize("body, code", [
+    ({"decision": "rejected"}, "DECISION_REASON_REQUIRED"),
+    ({"decision": "rejected", "reason": "   "}, "DECISION_REASON_REQUIRED"),
+    ({"decision": "supplement_requested", "reason": "x", "approved_amount": 1}, "APPROVED_AMOUNT_NOT_ALLOWED"),
+    ({"decision": "approved"}, "APPROVED_AMOUNT_REQUIRED"),
+])
+def test_decision_rules(client, reviewed, body, code):
+    r = _decide(client, reviewed, **body)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == code
+
+
+@pytest.mark.parametrize("body", [
+    {"decision": "paid"}, {"decision": "approved", "approved_amount": -1},
+    {"decision": "approved", "approved_amount": "3000000"}, {"decision": "rejected", "reason": "x", "extra": 1},
+])
+def test_malformed_decision_is_refused(client, reviewed, body):
+    assert _decide(client, reviewed, **body).status_code == 422
+
+
+def test_cannot_approve_without_documents_or_while_processing(client, upload):
+    empty = client.post("/claims", json=APPLICATION).json()["id"]
+    r = _decide(client, empty, decision="approved", approved_amount=0, reason="x")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_DOCUMENTS"
+    up = upload(application=APPLICATION)  # queued, not read yet
+    r = _decide(client, up["claim_id"], decision="approved", approved_amount=1, reason="x")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+    # Rejecting or asking for more does not need a finished review.
+    assert _decide(client, up["claim_id"], decision="rejected", reason="대상 학교 아님").status_code == 201
+
+
+def test_unknown_claim_is_404(client):
+    assert _decide(client, 999_999, decision="rejected", reason="x").status_code == 404
+
+
+def test_concurrent_final_decisions_close_the_claim_once(client, reviewed):
+    barrier, results = threading.Barrier(2), []
+
+    def decide(kind):
+        barrier.wait()
+        body = {"decision": kind, "reason": "동시 결정"} | ({"approved_amount": 3_000_000} if kind == "approved" else {})
+        results.append(client.post(f"/claims/{reviewed}/decisions", json=body).status_code)
+
+    threads = [threading.Thread(target=decide, args=(k,)) for k in ("approved", "rejected")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [201, 409]
+    assert len(client.get(f"/claims/{reviewed}").json()["decisions"]) == 1
+
+
+def test_new_claim_has_no_decision(client):
+    claim_id = client.post("/claims").json()["id"]
+    body = client.get(f"/claims/{claim_id}").json()
+    assert body["hr_decision"] == {"status": "pending"} and body["decisions"] == []
