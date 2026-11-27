@@ -184,7 +184,7 @@ else:
 
 분류 전용 `adapt_item_classification()`의 `condition_id`는 필수 인자다. 워커가 선택 정책의 `CalculationPlan.classification_condition_id`를 전달하며 응답의 ID를 기대값으로 복사하거나 이름을 바꾸지 않는다. 다른 분류 ID의 실제 AI 지원 여부는 생산자 계약에서 확인해야 한다.
 
-AI 어댑터는 기존 `decision-common-result-v1-draft`의 필요한 필드만 소비한다. 전체 Decision AI 응답 검증의 대체물이 아니며 AI를 호출하지 않는다. J5의 `judgment.value`는 분류명, `judgment.treatment`는 지원/제외다. 두 값이 선택 정책의 지원/제외 목록과 일치해야 한다. 영어/한국어 분류명을 임의 번역하지 않는다. 실제 J5 선택지와 새 사규 목록의 일치 여부는 Decision AI·RAG와 확인해야 한다. 공통 응답에는 정책 원본 해시가 없으므로 BE가 요청 당시의 `PolicyRef`를 함께 고정·보존한다.
+AI 어댑터는 `decision-common-result-v1-draft`와 `decision-common-result-v2-draft`의 필요한 필드만 소비한다(아래 v2 소비 보완 참고). 전체 Decision AI 응답 검증의 대체물이 아니며 AI를 호출하지 않는다. J5의 `judgment.value`는 분류명, `judgment.treatment`는 지원/제외다. 두 값이 선택 정책의 지원/제외 목록과 일치해야 한다. 영어/한국어 분류명을 임의 번역하지 않는다. 실제 J5 선택지와 새 사규 목록의 일치 여부는 Decision AI·RAG와 확인해야 한다. 공통 응답에는 정책 원본 해시가 없으므로 BE가 요청 당시의 `PolicyRef`를 함께 고정·보존한다.
 
 ## 계산 기준
 
@@ -268,3 +268,7 @@ PR #35 병합 기준의 2026-11-17 로컬 검증: **646개 통과**. main 403개
 `decision_adapter.py`는 기존 공통 결과 v1과 새 v2를 명시적으로 수용한다. 요청 ID·조건·정책 버전·대상·규칙 결과 대조는 유지한다. v2의 `decision_method=structured_fields`는 장학금 조건의 완료 결과에만 허용하고 모델 응답 없음·원문 근거·등록된 후보를 확인한다. v2 Score는 `readability`에만 허용하며 1~5 확률 분포·합·평균 점수 일치를 확인한다. 원본 모델 결과는 기존처럼 워커가 보존할 자료이며 순수 엔진 입력은 판단 후보·근거를 전달한다. 구조화 장학금·Score·work_scholarship을 승인이나 차감액으로 자동 변환하지 않는다.
 
 검증은 DB conftest를 제외한 `python -m pytest --confcutdir=tests/rule_engine tests/rule_engine -q`의 순수 회귀다. Decision AI의 사전 고정 합성 사례로 실제 decide() → 이 어댑터 연결을 별도로 확인한다. 실제 API·DB·큐·정책 실행 활성화 검증이 아니다. 관계 대상(J10)은 현재 엔진의 document/row 입력과 다르므로 소비 계약을 #7/#31에서 별도 확정해야 한다. #31을 이 변경으로 자동 종료하지 않는다.
+
+### PR #47 리뷰 반영 (2026-11-27)
+
+v1에서는 `decision_method` 생략 또는 `model`만 허용하며 Score와 구조화 필드 판단을 거부한다. v2의 `skipped` 결과는 모델 결과가 없어야 한다. 이 검증은 생산자 계약에 맞춘 소비자 입력 검증이며 사규나 지급 기준 변경이 아니다. 원시 Score·확률의 영속화는 BE #7 후속이며 현재 review-worker의 저장 구현 완료를 뜻하지 않는다.

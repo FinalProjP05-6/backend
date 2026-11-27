@@ -1,6 +1,8 @@
 """기존 Decision AI 공통 JSON을 기대 요청·대상과 대조하는 순수 어댑터."""
 
 from collections.abc import Mapping
+import math
+
 from pydantic import ValidationError
 
 from .errors import RuleEngineError
@@ -30,15 +32,21 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
         raise DecisionInputError("구조화된 판단값이 필요합니다.")
     if result.get("schema_version") == "decision-common-result-v2-draft":
         _verify_v2(result, condition_id)
+    elif result.get("decision_method", "model") != "model" or (
+        isinstance(result.get("model_result"), Mapping)
+        and result["model_result"].get("kind") == "score"
+    ):
+        raise DecisionInputError("v1 결과에는 구조화 필드 판단이나 Score를 쓸 수 없습니다.")
 
 
 def _verify_v2(result, condition_id):
     """v2의 모델 미호출·Score를 다른 업무 판단으로 오인하지 않는다."""
-    import math
     method = result.get("decision_method", "model")
     model = result.get("model_result")
     if method not in {"model", "structured_fields"}:
         raise DecisionInputError("알 수 없는 판단 방법입니다.")
+    if result.get("execution_status") == "skipped" and model is not None:
+        raise DecisionInputError("미실행 판단에는 모델 결과를 쓸 수 없습니다.")
     if method == "structured_fields":
         if (condition_id != "scholarship_class" or model is not None
                 or result.get("execution_status") != "completed"

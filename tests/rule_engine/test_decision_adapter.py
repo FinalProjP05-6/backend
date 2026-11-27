@@ -144,7 +144,7 @@ def test_item_adapter_requires_expected_policy_classification_id_without_remappi
         )
 
 
-@pytest.mark.parametrize("method,value", [("structured_fields", "tuition_discount"), ("structured_fields", "no_scholarship"), ("model", True)])
+@pytest.mark.parametrize("method,value", [("structured_fields", "tuition_discount"), ("structured_fields", "direct_scholarship"), ("structured_fields", "no_scholarship"), ("model", True)])
 def test_v2_score_and_structured_fields_are_preserved(method, value):
     condition = "readability" if method == "model" else "scholarship_class"
     loaded, result, target = response(condition, "document")
@@ -165,3 +165,75 @@ def test_v2_rejects_wrong_score_condition_distribution_or_method(change):
     with pytest.raises(DecisionInputError):
         adapt_condition_decision(result,request_id="decision-1",condition_id=result['condition_id'],
             submission_id="sub-1",policy=loaded.ref,target=target,rule_results=[])
+
+
+def condition_response(method="model"):
+    condition = "readability" if method == "model" else "scholarship_class"
+    loaded, result, target = response(condition, "document")
+    result.update(
+        schema_version="decision-common-result-v2-draft",
+        decision_method=method,
+        judgment=dict(value=True if method == "model" else "tuition_discount", treatment=None),
+        document_evidence_refs=[dict(document_id="d", extraction_run_id="r", evidence_id="e")],
+        model_result=(dict(kind="score", score=4.5, probabilities={1: 0., 2: 0., 3: 0., 4: .5, 5: .5})
+                      if method == "model" else None),
+    )
+    return loaded, result, target
+
+
+def adapt_response(loaded, result, target):
+    return adapt_condition_decision(
+        result, request_id="decision-1", condition_id=result["condition_id"],
+        submission_id="sub-1", policy=loaded.ref, target=target, rule_results=[],
+    )
+
+
+@pytest.mark.parametrize("method", ["model", "structured_fields"])
+def test_v1_rejects_v2_only_results(method):
+    loaded, result, target = condition_response(method)
+    result["schema_version"] = "decision-common-result-v1-draft"
+    with pytest.raises(DecisionInputError, match="v1 결과"):
+        adapt_response(loaded, result, target)
+
+
+@pytest.mark.parametrize("kind", ["score", "choice", "noul"])
+def test_v2_skipped_result_cannot_contain_model_output(kind):
+    loaded, result, target = condition_response()
+    result.update(execution_status="skipped", condition_status="needs_review",
+                  judgment=dict(value=None, treatment=None))
+    result["model_result"]["kind"] = kind
+    with pytest.raises(DecisionInputError, match="미실행 판단"):
+        adapt_response(loaded, result, target)
+
+
+def test_v2_skipped_result_without_model_is_preserved():
+    loaded, result, target = condition_response()
+    result.update(execution_status="skipped", condition_status="needs_review",
+                  judgment=dict(value=None, treatment=None), model_result=None)
+    adapted = adapt_response(loaded, result, target)
+    assert adapted.execution_status == "skipped"
+    assert adapted.value is None
+
+
+@pytest.mark.parametrize("change", [
+    dict(condition_id="school_official"),
+    dict(model_result=dict(kind="choice")),
+    dict(document_evidence_refs=[]),
+    dict(judgment=dict(value="work_scholarship", treatment=None)),
+    dict(execution_status="skipped"),
+    dict(condition_status="needs_review"),
+])
+def test_v2_rejects_invalid_structured_scholarship(change):
+    loaded, result, target = condition_response("structured_fields")
+    result.update(change)
+    with pytest.raises(DecisionInputError, match="구조화 필드 판단"):
+        adapt_response(loaded, result, target)
+
+
+def test_v2_accepts_json_score_keys_and_omitted_model_method():
+    loaded, result, target = condition_response()
+    result.pop("decision_method")
+    result["model_result"]["probabilities"] = {
+        str(k): v for k, v in result["model_result"]["probabilities"].items()
+    }
+    assert adapt_response(loaded, result, target).value is True
