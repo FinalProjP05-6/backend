@@ -90,3 +90,11 @@ def test_changed_stored_object_is_not_served(client, upload, tmp_upload_dir):
     (tmp_upload_dir / _storage_path(up["document_id"])).write_bytes(make_pdf(pages=3))
     r = client.get(f"/claims/{up['claim_id']}/documents/{up['document_id']}/file")
     assert r.status_code == 500 and r.json()["detail"]["code"] == "STORED_FILE_MISMATCH"
+
+
+def test_slash_in_filename_is_encoded(client):
+    claim_id = client.post("/claims").json()["id"]
+    doc_id = client.post(f"/claims/{claim_id}/documents",
+                         files={"file": ("a/b.pdf", make_pdf(), "application/pdf")}).json()["document_id"]
+    r = client.get(f"/claims/{claim_id}/documents/{doc_id}/file")
+    assert "/" not in r.headers["content-disposition"].split("filename*=UTF-8''")[1]

@@ -139,7 +139,7 @@ def download_document(
     media_type = _MEDIA_TYPES.get(file_kind(data[:8]) or "", "application/octet-stream")
     return Response(data, media_type=media_type, headers={
         # inline: the browser shows PDF/images; filename* keeps Korean names (RFC 5987).
-        "Content-Disposition": f"inline; filename*=UTF-8''{quote(filename or f'document-{document_id}')}",
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(filename or f'document-{document_id}', safe='')}",
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
     })
