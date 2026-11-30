@@ -2,18 +2,21 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import error_codes
 from app.claim_status import (
+    FINAL_DECISIONS,
+    DecisionKind,
     PolicyCheckStatus,
     ProcessingStatus,
     ScreenStatus,
     claim_policy_check_status,
     claim_screen_status,
+    decided_screen_status,
     document_screen_status,
     policy_check_status,
     processing_status,
@@ -21,7 +24,7 @@ from app.claim_status import (
 from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
-from app.models import Claim, Document, ExtractionResult, Job, ReviewResult
+from app.models import Claim, ClaimDecision, Document, ExtractionResult, Job, ReviewResult
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -140,6 +143,32 @@ class DocumentView(BaseModel):
     policy_check: PolicyCheck | PolicyCheckProgress | StageStatus
 
 
+class DecisionView(BaseModel):
+    """One HR decision as saved. basis: what it was made on (see app/models.py ClaimDecision)."""
+
+    id: int
+    claim_id: int
+    decision: DecisionKind
+    approved_amount: int | None
+    reason: str | None
+    decided_by: str | None
+    basis: dict[str, Any]
+    created_at: datetime
+
+
+class DecisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    decision: DecisionKind
+    # Required for approved, refused otherwise (KRW).
+    approved_amount: int | None = Field(None, ge=0, le=100_000_000)
+    # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
+    # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
+    reason: str | None = Field(None, max_length=2000)
+    # Who decided, as the HR screen labels it. Not authenticated yet (#54).
+    decided_by: str | None = Field(None, max_length=64)
+
+
 class DocumentSummary(BaseModel):
     id: int
     original_filename: str
@@ -156,6 +185,8 @@ class ClaimSummary(BaseModel):
     application: dict[str, Any] | None
     screen_status: ScreenStatus
     policy_check: StageStatus
+    # Latest HR decision, or {"status": "pending"}.
+    hr_decision: DecisionView | StageStatus
     documents: list[DocumentSummary]
 
 
@@ -171,14 +202,16 @@ class ClaimView(BaseModel):
     # What the applicant entered (app/application.py), as submitted. Null when created without a body.
     program_code: str | None
     application: dict[str, Any] | None
-    # no_documents / processing / hr_review / reupload_candidate / system_failed (app/claim_status.py)
+    # no_documents / processing / hr_review / reupload_candidate / system_failed, then
+    # approved / rejected / supplement_requested once HR decided (app/claim_status.py)
     screen_status: ScreenStatus
     documents: list[DocumentView]
     # 규정 검사, over all documents: pending / running / completed / failed / not_available.
     # Details are per document (documents[].policy_check).
     policy_check: StageStatus
-    # HR 결정: not built yet.
-    hr_decision: StageStatus
+    # HR 결정: the latest decision, or {"status": "pending"}. Full history (oldest first) in decisions.
+    hr_decision: DecisionView | StageStatus
+    decisions: list[DecisionView]
 
 
 PENDING = StageStatus(status="pending")
@@ -325,6 +358,7 @@ def list_claims(
         items.append(ClaimSummary(
             id=view.id, created_at=view.created_at, program_code=view.program_code,
             application=view.application, screen_status=view.screen_status, policy_check=view.policy_check,
+            hr_decision=view.hr_decision,
             documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
                                        screen_status=d.screen_status) for d in view.documents],
         ))
@@ -392,7 +426,11 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         job, review_job = jobs.get(d.id), review_jobs.get(d.id)
         documents.append(_document(d, job, results.get(job.id) if job else None,
                                    review_job, reviews.get(review_job.id) if review_job else None))
-    screen = claim_screen_status([d.screen_status for d in documents])
+    decisions = [DecisionView.model_validate(d, from_attributes=True) for d in session.scalars(
+        select(ClaimDecision).where(ClaimDecision.claim_id == claim_id).order_by(ClaimDecision.id))]
+    latest = decisions[-1] if decisions else None
+    screen = decided_screen_status(claim_screen_status([d.screen_status for d in documents]),
+                                   latest.decision if latest else None)
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,
@@ -401,5 +439,81 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         screen_status=screen,
         documents=documents,
         policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in documents])),
-        hr_decision=PENDING,
+        hr_decision=latest or PENDING,
+        decisions=decisions,
     )
+
+
+def _decision_error(http_status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(http_status, {"code": code, "message": message})
+
+
+def _basis(view: ClaimView) -> dict[str, Any]:
+    """What the decision is made on, per document. Only ids, statuses, amounts and the policy ref:
+    no extracted values or applicant data (those stay in their own rows)."""
+    docs = []
+    for d in view.documents:
+        pc = d.policy_check
+        entry: dict[str, Any] = {"document_id": d.id, "screen_status": d.screen_status,
+                                 "policy_check_status": pc.status}
+        if isinstance(pc, PolicyCheck):
+            entry |= {"review_result_id": pc.result_id, "calculation_status": pc.calculation_status,
+                      "amount": pc.amount, "eligible_amount": pc.eligible_amount, "policy": pc.policy}
+        docs.append(entry)
+    return {"screen_status": view.screen_status, "documents": docs}
+
+
+def _policy_amount(view: ClaimView) -> int | None:
+    """The amount the policy check calculated for the whole claim, only when the claim has exactly one
+    document and its check calculated an amount. None (undetermined) otherwise: undetermined, a
+    violation, not checked yet, or two or more documents. Several documents are not added up: the
+    certificate and the receipt of one payment are each calculated, and a sum would count it twice.
+    An approval of such a claim then needs a reason; the basis keeps each document's amount."""
+    if len(view.documents) != 1:
+        return None
+    pc = view.documents[0].policy_check
+    if not (isinstance(pc, PolicyCheck) and pc.calculation_status == "calculated"):
+        return None
+    return pc.amount
+
+
+@router.post("/{claim_id}/decisions", status_code=status.HTTP_201_CREATED, response_model=DecisionView)
+def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depends(get_session)) -> DecisionView:
+    """Append an HR decision. The claim row is locked (SELECT ... FOR UPDATE) for the whole check and
+    insert, so two HR screens cannot both close the same claim. The lock is short: no file or model I/O."""
+    claim = session.get(Claim, claim_id, with_for_update=True)
+    if claim is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
+    view = _claim_view(session, claim)
+    latest = view.decisions[-1] if view.decisions else None
+    if latest is not None and latest.decision in FINAL_DECISIONS:
+        raise _decision_error(status.HTTP_409_CONFLICT, "CLAIM_CLOSED",
+                              f"이미 최종 결정({latest.decision})된 신청입니다.")
+    reason = (body.reason or "").strip() or None
+
+    if body.decision == "approved":
+        if body.approved_amount is None:
+            raise _decision_error(422, "APPROVED_AMOUNT_REQUIRED", "승인 금액이 필요합니다.")
+        if not view.documents:
+            raise _decision_error(status.HTTP_409_CONFLICT, "NO_DOCUMENTS", "증빙이 없는 신청은 승인할 수 없습니다.")
+        if any(d.screen_status == "processing" for d in view.documents):
+            raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
+                                  "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        requested = (claim.application or {}).get("requested_amount")
+        if requested is not None and body.approved_amount > requested:
+            raise _decision_error(422, "APPROVED_AMOUNT_EXCEEDS_REQUEST", "승인 금액이 신청 금액보다 큽니다.")
+        # Approving something other than what the policy check calculated is an HR exception: say why.
+        if body.approved_amount != _policy_amount(view) and reason is None:
+            raise _decision_error(422, "DECISION_REASON_REQUIRED",
+                                  "규정 검사 금액과 다르게 승인할 때는 사유가 필요합니다.")
+    else:
+        if body.approved_amount is not None:
+            raise _decision_error(422, "APPROVED_AMOUNT_NOT_ALLOWED", "승인이 아닌 결정에는 금액을 넣지 않습니다.")
+        if reason is None:
+            raise _decision_error(422, "DECISION_REASON_REQUIRED", "반려·보완 요청·규정 문의에는 사유가 필요합니다.")
+
+    row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
+                        reason=reason, decided_by=body.decided_by, basis=_basis(view))
+    session.add(row)
+    session.commit()
+    return DecisionView.model_validate(row, from_attributes=True)

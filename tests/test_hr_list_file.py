@@ -45,7 +45,7 @@ def test_list_filters_by_screen_status(client, upload):
     assert [c["id"] for c in only_processing] == [up["claim_id"]]
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"before_id": 0}, {"screen_status": "approved"}])
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"before_id": 0}, {"screen_status": "paid"}])
 def test_list_rejects_bad_parameters(client, params):
     assert client.get("/claims", params=params).status_code == 422
 
