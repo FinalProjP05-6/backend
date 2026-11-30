@@ -132,11 +132,75 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 - **화면 상태 변경**(`app/claim_status.py`): followup이 `ready_for_policy_check`인 문서는 규정 검사가 끝날 때까지 `processing`이었다가, 끝나면 `hr_review`로 바뀝니다. 검사가 실패하면 `system_failed`입니다. `hr_review`·`reupload_candidate` followup은 기다리지 않고 바로 보입니다.
 - 예시: `docs/api-examples/claim-policy-check-completed.json`(실제 응답을 저장한 파일).
 
+## BE 실행 정책과 Decision AI 연결 (#31)
+
+이 작업 브랜치에서는 BE가 검증·선택한 실행 정책과 지급 구분의 계산 계획을
+Decision 클라이언트에 함께 전달한다. 별도 사규 프로필을 복제하거나 요청 버전을
+다른 버전으로 바꾸지 않는다. 지원·제외 선택지는 선택한 계획의
+`support_labels`·`exclude_labels`에서 만들고 요청 버전은 그 실행 정책과 대조한다.
+질문에 붙이는 근거는 실행 정책의 구조화된 분류 기준이며 사규 원문 인용이 아니다.
+원래 조항 참조와 `PolicyRef`를 함께 보존한다.
+
+학교 명부 조회, 실제 인사·이력 확보 및 운영 정책 확정은 이 연결과 별도다.
+실제 Jev/배포 검증 여부는 아래 검증 기록과 구분한다.
+
+호출은 `client.decide(request, policy=setup.policy, plan=선택한_계산_계획)`이다.
+정액 계획이나 지급 구분을 선택하지 못한 경우에는 기존대로 항목 분류를 요청하지 않는다.
+다른 버전·조건·정책에 속하지 않는 계산 계획은 모델 호출 전에 거부한다.
+정책 변경 시 선택지와 처리 기준도 함께 바뀌고, 문서 원문과 선택지의 대응이 불명확하면
+확정하지 않는다. 클라이언트 버전에 연결 어댑터 버전을 포함해 이전 공급자의 결과를
+그대로 재사용하지 않는다. 공통 요청·응답 JSON 형식은 변경하지 않는다.
+
+Decision AI가 설치된 환경에서 아래 명령으로 실제 `decide()`·`JevClient`와 고정 SDK
+응답을 연결해 검증한다. API 키와 외부 네트워크·DB는 사용하지 않는다.
+Decision AI 미설치 환경에서는 통합 테스트는 명시적으로 skip하고 순수 정책 테스트만 실행한다.
+
+```bash
+python -m pytest --confcutdir=tests/decision_policy tests/decision_policy -q
+```
+
+2026-11-30 로컬 검증: Rule Engine 회귀 715개, 정책 연결 검증 14개 통과.
+Decision AI 로컬 소스 `4473ea1`과 typesafe-sdk 0.7.6을 사용했다.
+실제 `_review()` → `decide()` → `JevClient` → `calculate()`를 호출하고 SDK 응답만
+고정하여 3,000,000원 계산을 확인했다. BE 정책의 지원/제외 변경 반영,
+지급 구분별 분리, 잘못된 버전·조건·계획의 호출 차단, 기존 fail·불확실 분류
+보존을 검증했다. Decision AI 미설치 환경에서는 5개 통과·통합 모듈 1개 skip이다.
+DB·큐 전체 통합, 실제 Jev API, 운영 사규·학교 적격성 검증 수치가 아니다.
+
+2026-11-30 PR #63 후속: main의 신청 정보 전달(`application`)과 입력 규칙 버전을
+보존한 상태로 재검증한다. 워커 통합 테스트는 신청 정보가 없는 이전 제출본과, fixture보다
+실제 신청액을 우선하는 제출본을 모두 포함한다. 선택적 Decision AI 모듈은 기본 CI에서
+skip될 수 있으므로 CI 성공과 실제 라이브러리 연결 검증을 구분한다.
+### PR #63의 검증 소스와 후속 작업 구분 (2026-11-30)
+
+**PR #63은 미공개 runtime-condition 변경에 의존하지 않는다.** 공식 Decision AI main
+`765ad21d329ea0cea011e70c75c1e9694cbc0ed9`의 수정 없는 소스로 정책 연결 전용
+**15 passed**를 별도 확인했다. `ALLOWED_FEE_NAMES`, `PROVIDED_POLICY_FEE_NAMES`,
+`build_outbound_item`, `LABEL_PATTERN`도 이 공식 커밋에 있다.
+
+이전 main `2af6688`을 반영할 당시 전체 **1,169 passed**를 확인한 환경에는
+`765ad21` 기반의 로컬 runtime-condition 변경이 들어 있었다. 이 수치는 당시 실험 기록이며
+PR #63에 해당 로컬 변경이 필요하다는 뜻이 아니다. 전용 15건의 공식 소스 재검증 기록을
+기존 문서에서 구분하지 못해 이번에 명시했다.
+
+미공개 변경은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)의
+`feature/66-runtime-condition-provider` 브랜치에서 추적한다. 이는 **이슈 번호이며 PR 번호가
+아니다**. 현재 커밋·푸시·PR 등록 전이다. J5 외의 조건 기준 주입을 위한 후속 작업으로,
+[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과 함께 별도 PR로
+올릴 범위다. PR #63과 학교 명부 PR #66의 병합 선행 조건으로 두지 않는다.
+
+공식 소스 재검증 시에는 editable 설치된 다른 로컬 소스가 아니라 위 커밋의 `git archive`
+추출본을 PYTHONPATH 맨 앞에 지정하고 실제 `decision_ai.__file__` 위치도 확인한다.
+고정 SDK 응답을 사용하며 실제 Jev API·모델 정답률·운영 배포 검증과 구분한다.
+이번 재리뷰에서는 main `52a4ffc`(#49·#59 포함)을 반영하고 공식 커밋 추출본의
+166개 파일이 원본과 같은지 대조한 뒤 전체 **1,179 passed**, 전용 **15 passed**를
+확인했다. 미공개 ConditionPlan이 import되지 않는 것도 확인했다.
+
 ## 키 분리
 
 - compose의 `review-worker`는 `.env`에 더해 `.env.review-worker`(gitignore·dockerignore 대상)를 읽습니다. Jev 키(`TYPESAFE_API_KEY`)와 `DECISION_CLIENT=jev`는 이 파일에만 둡니다. api·extract-worker·db에는 넘기지 않습니다. 예시는 `.env.review-worker.example`에 있습니다.
 - 1차는 목업(`DECISION_CLIENT` 기본값 `mock`)이라 키 없이 돕니다. CI도 목업을 씁니다.
-- `DecisionAiClient`(`DECISION_CLIENT=jev`)는 코드만 있습니다. decision-ai가 아직 backend 의존성이 아니라서, 지금 켜면 시작 단계에서 `DECISION_CLIENT_UNAVAILABLE`로 멈춥니다. 질문 공급자로는 `ProvidedTuitionPolicyProvider`를 쓰는데, 이 공급자는 자기 정책 버전만 받습니다. 그래서 연동 예제 정책(`TUITION-INTEGRATION-v1-draft`)에서는 J5가 재시도 불가 실패로 끝나고 금액이 보류됩니다. 버전 이름을 바꿔서 우회하지 않습니다.
+- `DecisionAiClient`(`DECISION_CLIENT=jev`)는 decision-ai 설치와 키가 필요합니다. decision-ai가 아직 backend 기본 의존성이 아니라 미설치 이미지에서는 시작 단계에서 `DECISION_CLIENT_UNAVAILABLE`로 멈춥니다. 설치된 환경에서는 위의 BE 실행 정책 공급자를 사용하며 별도 `ProvidedTuitionPolicyProvider`의 버전으로 대체하지 않습니다. 실제 네트워크 호출·배포 검증은 별도입니다.
 
 ## 로컬 E2E 재현
 

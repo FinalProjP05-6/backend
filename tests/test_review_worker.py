@@ -94,9 +94,9 @@ class Recording(MockDecisionClient):
         self.calls = []
         self._respond = respond
 
-    def decide(self, request):
+    def decide(self, request, **policy_context):
         self.calls.append(request)
-        response = super().decide(request)
+        response = super().decide(request, **policy_context)
         return self._respond(response) if self._respond else response
 
 

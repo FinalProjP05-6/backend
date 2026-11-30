@@ -213,7 +213,7 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         }
         t1 = time.perf_counter()
         try:
-            response = client.decide(request)
+            response = client.decide(request, policy=setup.policy, plan=plan)
         except ValidationError:
             # Our request did not pass decision-ai's model. Same every time: kept as not run.
             response = None
