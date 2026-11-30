@@ -110,9 +110,10 @@ POST /claims/12/decisions
 |---|---|---|---|
 | `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved` |
 | `rejected` | 반려 (최종) | `reason` 필수 | `rejected` |
-| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested` |
+| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 문서 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
 
+- 보완 요청 뒤 다시 올린 서류가 있으면 `screen_status`는 결정 대신 모든 문서로 계산한 값이다(처리 중이면 `processing`, 검수가 끝나면 `hr_review`). `decisions`·`hr_decision`은 그대로 보완 요청을 보여 주고, HR은 다시 결정한다. 이전 문서가 `reupload_candidate`이면 문서 우선순위대로 그 값이 남을 수 있다.
 - 최종 결정(승인·반려) 뒤에는 409 `CLAIM_CLOSED`. 신청 행을 잠그고 검사·저장하므로 두 화면에서 동시에 결정해도 하나만 저장된다.
 - 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409).
 - 승인 때 비교하는 규정 검사 금액은 문서가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.

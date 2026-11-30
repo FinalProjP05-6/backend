@@ -87,9 +87,16 @@ def claim_screen_status(documents: Sequence[ScreenStatus]) -> ScreenStatus:
     return max(documents, key=_PRIORITY.__getitem__)
 
 
-def decided_screen_status(base: ScreenStatus, latest_decision: str | None) -> ScreenStatus:
+def decided_screen_status(base: ScreenStatus, latest_decision: str | None, *,
+                          uploaded_after_decision: bool) -> ScreenStatus:
     """An HR decision outranks the computed status. policy_inquiry keeps the claim with HR (hr_review
-    or whatever the documents say), since nothing was decided for the applicant yet."""
-    if latest_decision in ("approved", "rejected", "supplement_requested"):
+    or whatever the documents say), since nothing was decided for the applicant yet.
+
+    supplement_requested holds only until the applicant uploads again: with a document uploaded after
+    that decision the documents decide (processing, then hr_review), so the claim goes back through
+    the pipeline to HR. The decision history is unchanged and HR decides again."""
+    if latest_decision in FINAL_DECISIONS:
         return latest_decision  # type: ignore[return-value]
+    if latest_decision == "supplement_requested" and not uploaded_after_decision:
+        return "supplement_requested"
     return base

@@ -439,8 +439,11 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
     decisions = [DecisionView.model_validate(d, from_attributes=True) for d in session.scalars(
         select(ClaimDecision).where(ClaimDecision.claim_id == claim_id).order_by(ClaimDecision.id))]
     latest = decisions[-1] if decisions else None
+    # A document uploaded after the latest decision (a re-upload after supplement_requested) puts the
+    # claim back on the documents' status. Strictly later: created_at is the transaction start time.
+    uploaded_after = latest is not None and any(d.created_at > latest.created_at for d in docs)
     screen = decided_screen_status(claim_screen_status([d.screen_status for d in documents]),
-                                   latest.decision if latest else None)
+                                   latest.decision if latest else None, uploaded_after_decision=uploaded_after)
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,

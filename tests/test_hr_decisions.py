@@ -166,3 +166,66 @@ def test_new_claim_has_no_decision(client):
     claim_id = client.post("/claims").json()["id"]
     body = client.get(f"/claims/{claim_id}").json()
     assert body["hr_decision"] == {"status": "pending"} and body["decisions"] == []
+
+
+def _reupload(client, claim_id):
+    r = client.post(f"/claims/{claim_id}/documents", files={"file": ("b.pdf", make_pdf(), "application/pdf")})
+    assert r.status_code == 202
+
+
+def _listed(client, screen_status):
+    return [c["id"] for c in client.get("/claims", params={"screen_status": screen_status}).json()["items"]]
+
+
+def test_reupload_after_supplement_request_goes_back_through_review(client, reviewed, setup):  # noqa: F811
+    request = _decide(client, reviewed, decision="supplement_requested", reason="세부 항목이 있는 납입영수증을 올려 주세요.")
+    assert request.status_code == 201
+    assert _listed(client, "hr_review") == []
+
+    _reupload(client, reviewed)
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "processing"
+    # The history and the latest decision stay as they were; only the screen status moves.
+    assert body["hr_decision"]["id"] == request.json()["id"]
+    assert [d["decision"] for d in body["decisions"]] == ["supplement_requested"]
+    assert _listed(client, "processing") == [reviewed] and _listed(client, "supplement_requested") == []
+
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "hr_review" and body["hr_decision"]["decision"] == "supplement_requested"
+    assert _listed(client, "hr_review") == [reviewed]
+
+    # The policy amount still adds up every document (old 3,000,000 + re-uploaded 3,000,000), so an
+    # approval of the requested amount needs a reason. Whether a re-upload replaces the old document is
+    # a separate question, not settled here.
+    approved = _decide(client, reviewed, decision="approved", approved_amount=3_000_000, reason="다시 올린 영수증 기준")
+    assert approved.status_code == 201, approved.text
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "approved"
+    assert [d["decision"] for d in body["decisions"]] == ["supplement_requested", "approved"]
+
+
+def test_supplement_request_holds_without_a_new_document(client, reviewed):
+    _reupload(client, reviewed)  # uploaded before the request: does not count
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert _decide(client, reviewed, decision="supplement_requested", reason="x").status_code == 201
+    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "supplement_requested"
+    assert _listed(client, "supplement_requested") == [reviewed] and _listed(client, "hr_review") == []
+
+
+def test_a_second_supplement_request_after_the_reupload_holds_again(client, reviewed):
+    assert _decide(client, reviewed, decision="supplement_requested", reason="1차").status_code == 201
+    _reupload(client, reviewed)
+    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "processing"
+    # HR can ask again (not final); the new request is later than every document.
+    assert _decide(client, reviewed, decision="supplement_requested", reason="2차").status_code == 201
+    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "supplement_requested"
+
+
+@pytest.mark.parametrize("final", ["approved", "rejected"])
+def test_final_decisions_ignore_later_uploads(client, reviewed, final):
+    body = {"decision": final, "approved_amount": 3_000_000} if final == "approved" else {"decision": final, "reason": "x"}
+    assert _decide(client, reviewed, **body).status_code == 201
+    _reupload(client, reviewed)
+    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == final
