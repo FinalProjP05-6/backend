@@ -1,20 +1,24 @@
 name: Release
 
-# 이미지 3개를 linux/amd64로 빌드해 학교 ECR(teams/p5-6/app)에 올리고, deploy 레포의 이미지 태그를 갱신한다.
+# 이미지 3개를 linux/amd64로 빌드해 SKALA ECR(teams/p5-6/app)에 올리고, deploy 레포의 이미지 태그를 갱신한다.
 # 11/24 클러스터 전환으로 Harbor(skala-registry.skala-ai.com)는 없어졌다(deploy #10).
 #
-# 수동 실행만 한다(#45). 학교 조치로 ArgoCD 사용(11/19)과 배포(11/20)가 중단되어, main 머지마다
+# 수동 실행만 한다(#45). SKALA 조치로 ArgoCD 사용(11/19)과 배포(11/20)가 중단되어, main 머지마다
 # 돌면 deploy 레포의 태그와 클러스터에 떠 있는 버전이 어긋난다. 클러스터 반영은 캠퍼스에서
 # 사람이 kubectl로 한다(deploy README). 배포 직전에 Actions 화면에서 main을 골라 실행한다.
 # 배포가 다시 자동화되면 push: main 트리거를 되살린다.
 #
 # 비밀값은 이 워크플로에서만 쓴다. PR 검사(ci.yml)는 지금처럼 비밀값 없이 돈다.
 # pull_request 이벤트로는 실행되지 않으므로 PR 코드가 이 비밀값에 닿지 않는다.
-# 수동 실행에서 다른 브랜치를 골라도 배포되지 않도록 images에 main 조건을 둔다.
-# deploy는 images에 의존하므로 함께 건너뛴다.
+# 수동 실행에서 다른 브랜치를 골라도 배포되지 않도록 build에 main 조건을 둔다.
+# push·deploy는 build에 의존하므로 함께 건너뛴다.
+#
+# 순서: build(GitHub 러너, 빌드만) → push(캠퍼스 self-hosted runner, ECR push) → deploy(GitHub 러너, deploy 태그 갱신).
+# ECR push 역할은 캠퍼스 IP에서만 받을 수 있어서(SKALA p5-6 안내문) push만 캠퍼스 runner에서 돈다.
+# 실행 전에 캠퍼스 PC의 runner(라벨 p5-6-campus)가 켜져 있어야 한다. 꺼져 있으면 push가 대기열에서 기다린다.
 #   vars.CI_APP_CLIENT_ID      GitHub App Client ID (비밀 아님)
 #   secrets.CI_APP_PRIVATE_KEY GitHub App private key. 실행마다 1시간짜리 토큰을 레포·권한을 좁혀 발급한다
-#   vars.AWS_ROLE_ARN          학교 가이드의 GitHub Actions 역할(gha-p5-6) ARN (비밀 아님)
+#   vars.AWS_ROLE_ARN          SKALA 안내문의 GitHub Actions 역할(gha-p5-6) ARN (비밀 아님)
 # ECR에는 저장해 둔 키 없이 OIDC로 들어간다. 실행마다 GitHub가 "이 레포의 실행"이라는 토큰을 주고,
 # AWS가 그 토큰을 확인해 gha-p5-6 역할의 임시 자격 증명(약 1시간)을 준다. HARBOR_* Secret은 더 쓰지 않는다.
 on:
@@ -36,14 +40,15 @@ env:
   IMAGE_REPO: 881490135253.dkr.ecr.ap-northeast-2.amazonaws.com/teams/p5-6/app
 
 jobs:
-  images:
-    # main이 아닌 브랜치로 수동 실행하면 아무것도 하지 않는다(deploy도 함께 건너뜀).
+  # 1단계: GitHub 러너에서 빌드만 한다(amd64 기본 러너라 에뮬레이션이 없고 빠르다). AWS 자격 증명을 쓰지 않는다.
+  # 빌드한 이미지는 docker 형식 tar로 이 실행의 artifact(보관 1일)에 둔다.
+  build:
+    # main이 아닌 브랜치로 수동 실행하면 아무것도 하지 않는다(push·deploy도 함께 건너뜀).
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
-      id-token: write  # OIDC 토큰 발급(ECR 로그인용). images job에만 준다.
     strategy:
       fail-fast: true
       matrix:
@@ -77,14 +82,62 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: 역할 설정 확인
+      # 클러스터 노드는 전부 amd64다. 태그는 backend-<target>-<커밋 SHA>이며 latest를 쓰지 않는다.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: false
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          tags: ${{ env.IMAGE_REPO }}:backend-${{ matrix.target }}-${{ github.sha }}
+          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || '' }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          provenance: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-${{ matrix.target }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+  # 2단계: 캠퍼스 안 self-hosted runner에서 ECR에 올린다. gha-p5-6 역할은 캠퍼스 IP에서 온 요청만
+  # 받는다(SKALA 안내문 2장: GitHub-hosted runner는 캠퍼스 밖 IP라 인증이 거부된다).
+  # runner에는 라벨 p5-6-campus를 붙이고 docker가 떠 있어야 한다. 빌드는 하지 않으므로 CPU 종류와 무관하다.
+  push:
+    needs: build
+    runs-on: [self-hosted, p5-6-campus]
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read    # 같은 실행의 artifact 내려받기
+      id-token: write  # OIDC 토큰 발급(ECR 로그인용). push job에만 준다.
+    strategy:
+      fail-fast: true
+      max-parallel: 1  # 이미지 tar를 하나씩 풀어 runner 디스크를 아낀다
+      matrix:
+        target: [api, review-worker, extract-worker]
+    env:
+      IMAGE_TAG: backend-${{ matrix.target }}-${{ github.sha }}
+      # 안내문의 허용 네트워크(판교 캠퍼스). deploy 레포 Ingress 허용 목록과 같다.
+      CAMPUS_IPS: "211.45.60.1 211.45.60.2 211.45.60.3 211.45.60.4 211.45.60.5"
+    steps:
+      - name: 역할 설정과 캠퍼스 네트워크 확인
         env:
           ROLE: ${{ vars.AWS_ROLE_ARN }}
         run: |
           if [ -z "$ROLE" ]; then
-            echo "::error::레포 변수 AWS_ROLE_ARN(가이드의 gha-p5-6 역할 ARN)이 없다. Settings > Secrets and variables > Actions > Variables에 넣는다."
+            echo "::error::레포 변수 AWS_ROLE_ARN(안내문의 gha-p5-6 역할 ARN)이 없다. Settings > Secrets and variables > Actions > Variables에 넣는다."
             exit 1
           fi
+          ip=$(curl -fsS --max-time 5 https://checkip.amazonaws.com | tr -d '[:space:]' || true)
+          case " $CAMPUS_IPS " in
+            *" $ip "*) echo "runner 공인 IP $ip (캠퍼스)" ;;
+            *) echo "::error::runner 공인 IP '${ip:-확인 실패}'가 캠퍼스 네트워크가 아니다. 캠퍼스 안 PC의 runner에서 실행해야 역할을 받을 수 있다."; exit 1 ;;
+          esac
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -98,32 +151,35 @@ jobs:
       # 태그는 덮어쓸 수 없으므로, 같은 커밋을 다시 실행하면 이미 있는 이미지는 건너뛴다.
       - name: 이미 올라간 태그인지 확인
         id: existing
-        env:
-          IMAGE: ${{ env.IMAGE_REPO }}:backend-${{ matrix.target }}-${{ github.sha }}
         run: |
-          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+          if docker manifest inspect "$IMAGE_REPO:$IMAGE_TAG" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "이미 있다: ${IMAGE##*:}. 빌드하지 않는다."
+            echo "이미 있다: $IMAGE_TAG. 올리지 않는다."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # 클러스터 노드는 전부 amd64다. 태그는 backend-<target>-<커밋 SHA>이며 latest를 쓰지 않는다.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.existing.outputs.skip != 'true'
         with:
-          context: .
-          target: ${{ matrix.target }}
-          platforms: linux/amd64
-          push: true
-          tags: ${{ env.IMAGE_REPO }}:backend-${{ matrix.target }}-${{ github.sha }}
-          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || '' }}
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
-          provenance: false
+          name: backend-${{ matrix.target }}
+          path: ${{ runner.temp }}/backend-${{ matrix.target }}
+
+      - name: ECR에 올리기
+        if: steps.existing.outputs.skip != 'true'
+        run: |
+          docker load -i "$RUNNER_TEMP/backend-${{ matrix.target }}/image.tar"
+          docker push "$IMAGE_REPO:$IMAGE_TAG"
+
+      # runner는 계속 쓰는 PC라 이미지와 tar를 남기지 않는다.
+      - name: 정리
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/backend-${{ matrix.target }}"
+          docker image rm "$IMAGE_REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
 
   deploy:
-    needs: images
+    needs: push
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
