@@ -42,7 +42,7 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `paid_amount` | (a) | document | `review.fields.paid_amount` |
 | `requested_amount` | (a) | application → fixture | `POST /claims`의 신청 내용(`claims.application.requested_amount`)이 있으면 그 값(`source: application`), 없으면 fixture (#50) |
 | `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
-| `items_complete` | (c) | fixture | 행 목록이 완전한지 확인하는 주체가 없음 |
+| `items_complete` | (a)+(c) | 문서가 먼저, 그다음 fixture | 행 목록이 완전한지 확인하는 주체는 아직 없음. 행을 읽지 못했거나 미지원 양식이면 fixture 값과 상관없이 `unknown`. 아래 "행 목록 완전성" 참고 |
 | `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |
 
 - `facts` 키는 점이 들어간 문자열 키입니다(`facts["document.semester"]`). 금액은 `CalculationRequestV2`의 전용 필드로 넘깁니다.
@@ -61,9 +61,28 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `history.terms_including_current` | `3` |
 | `requested_amount` | `4,000,000` (가상 PDF의 수업료 실제 납입액과 같음. 정책이 `requested_mode: exact`) |
 | `deductible_amount` | `1,000,000` (가상 PDF의 학비감면. `deduction_mode: already_reflected`라 다시 빼지 않음) |
-| `items_complete` | `complete` |
+| `items_complete` | `complete` (지원 양식이고 상세 행이 1개 이상일 때만 적용. 아래 "행 목록 완전성" 참고) |
 
 fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).`로 들어갑니다. 시작할 때 다음 경우는 거부합니다: 정책이 읽지 않는 키(오타), `document.*` 키(문서 값은 fixture로 덮어쓰지 않음), 음수·정수가 아닌 금액, `items_complete`가 `complete/unknown`이 아닌 값.
+
+## 행 목록 완전성 (`items_complete`)
+
+"상세 행이 문서의 전부인가"는 fixture가 아니라 문서가 먼저 정합니다. 행을 하나도 읽지 못했는데 `complete`가 넘어가면, 엔진이 `item_class`를 "전체 항목의 분류가 완료되었습니다"로 분류 대상 없이 통과시키기 때문입니다(11/17 클러스터 E2E, 신청 1번). 엔진 쪽은 #44에서 행이 0개면 `items_complete`와 상관없이 통과시키지 않게 고쳤습니다. 이 규칙은 그와 별개로, 저장되는 입력이 문서와 모순되게(행이 없는데 `complete`로) 남지 않게 합니다.
+
+판단에는 저장된 추출 결과(`extraction`)에서 document-ai 계약(`document-result-v1-draft`)이 정의한 값만 씁니다.
+
+| 순서 | 조건 | `items_complete` | 저장되는 `inputs.items_complete` |
+|---|---|---|---|
+| 1 | `document_type`이 `education_tax_certificate`·`tuition_payment_table`·`tuition_receipt`가 아님(`unknown` 포함), 또는 `issues[].code == "unsupported_document_layout"` | `unknown` | `{"source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}` |
+| 2 | 지원 양식인데 `tables`에 `kind=detail` 행이 0개 | `unknown` | `{"source": "document", "value": "unknown", "reason": "no_rows"}` (+ `fixture_value`) |
+| 3 | 지원 양식이고 상세 행이 1개 이상 | fixture 값 | `{"source": "fixture", "value": "complete"}` |
+| 4 | 3번인데 fixture가 없거나 `items_complete`가 없음 | `unknown` | `{"source": "none", "value": "unknown"}` |
+
+- `fixture_value`는 fixture에 값이 있었는데 문서 때문에 덮어쓴 경우에만 들어갑니다. fixture 값이 무시되었다는 사실이 결과에서 보이게 하려는 것입니다.
+- 1번은 `unknown` 양식만 보지 않고, 계약에 없는 `document_type`도 미지원으로 봅니다. document-ai가 새 양식을 추가하면 이 목록에 넣을 때까지 금액이 보류됩니다(보수적인 쪽).
+- 엔진은 `items_complete=unknown`이면 `item_class`를 통과시키지 않고 금액을 `undetermined`로 둡니다(행이 있으면 `pending_condition_ids`에 두고, 행이 0개면 #44부터 `review`와 "분류할 항목이 없습니다."). 승인·금액이 늘어나는 변경이 아니라 확인 필요가 늘어나는 변경입니다.
+- 가상 실납입액 표 PDF(`scripts/make_synthetic_payment_table.py`)는 3번이라 지금처럼 `calculated` 4,000,000원까지 갑니다. 영수증 목업(`tuition_receipt`, `tables == []`)은 2번입니다.
+- "행 0개 + complete"를 막는 것은 Rule Engine(#44)의 몫이고, BE는 입력만 바르게 넘깁니다.
 
 ## 정책 로딩
 
@@ -84,7 +103,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 
 - **한 번만 반영**: `complete()`가 `lease_token`을 확인하고, 결과 행을 같은 트랜잭션에서 넣습니다. 리스를 잃으면 아무것도 저장하지 않습니다. `job_id` unique 제약이 한 번 더 막습니다.
 - **추출 결과와의 연결**: `extraction_results.bundle_sha256`(0007, 기존 행은 저장된 JSON으로 채움)과 review 작업·결과의 `input_sha256`이 같은 값입니다. 해시는 `-0.0`을 `0.0`으로 바꾼 뒤 계산합니다. JSONB(numeric)는 음의 0을 보존하지 않아서, 그대로 두면 저장 후 다시 계산한 해시가 달라지기 때문입니다.
-- **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`).
+- **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전, 입력 규칙 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`). 입력 규칙 버전(`INPUT_RULES_VERSION`, `app/worker/review_inputs.py`)은 같은 추출 결과에서 만드는 입력이 바뀔 때 올립니다. 올리지 않으면 이전 규칙으로 만든 결과가 그대로 복사됩니다(같은 파일을 다시 올리면 추출 결과도 재사용되어 `input_sha256`이 같기 때문입니다).
 - `decision_requests`에는 문서 묶음 대신 `{extraction_result_id, document_id, extraction_run_id}`를 저장합니다. 묶음 자체가 `extraction_results` 행이기 때문입니다.
 
 ## 오류와 재시도

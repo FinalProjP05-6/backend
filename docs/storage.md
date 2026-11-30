@@ -43,6 +43,10 @@ IRSA 정책에 `s3:ListBucket`이 없으면 S3는 없는 객체에 `NoSuchKey` �
 
 전송 중 체크섬 불일치는 받은 바이트가 S3가 보낸 체크섬과 다르다는 뜻이라(전송 중 손상) 재시도합니다. 저장된 객체 자체가 바뀐 경우는 체크섬도 함께 바뀌므로 이 오류가 나지 않고, sha256 확인에서 `INPUT_SHA256_MISMATCH`로 잡힙니다. 로그에는 객체 키·크기·오류 코드·예외 클래스만 남기고, 파일 이름·서명 URL·자격 증명·S3 오류 메시지는 남기지 않습니다.
 
+## 로그
+- 파일 하나를 저장할 때마다 INFO 한 줄이 남습니다: `storage put backend=<local|s3> key=<객체 키> size=<바이트> ms=<저장에 걸린 시간>`. 키는 `local`이면 상대 키(`<claim_id>/<uuid>`), `s3`이면 접두사가 붙은 객체 키입니다.
+- api도 워커와 같은 설정(`app/logging_config.py`: INFO, `%(asctime)s %(levelname)s %(name)s %(message)s`)으로 로그를 남깁니다. 시작 시 `lifespan`에서 설정하며, 이게 없으면 root 로거가 WARNING 이상만 내보내서 위 줄이 클러스터 로그에 보이지 않습니다. uvicorn 접근 로그는 uvicorn 자신의 핸들러로만 나가므로 두 번 찍히지 않습니다.
+
 ## 클러스터에서 넣을 환경변수 (deploy 레포, api와 extract-worker)
 `STORAGE_BACKEND`(`s3`), `S3_BUCKET`, `S3_PREFIX`(기본값을 쓰면 생략 가능), `AWS_REGION`, 그리고 `serviceAccountName: s3-access`. 액세스 키 환경변수는 넣지 않습니다(IRSA가 주입).
 

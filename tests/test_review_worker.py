@@ -18,6 +18,7 @@ from app.worker import extract, job_log, review
 from app.worker.decision import MockDecisionClient
 from app.worker.extract_mock import MockExtractor
 from app.worker.review import ReviewConfigError, load_setup, run_once
+from app.worker.review_inputs import Fixture, _items_complete
 from tests.conftest import make_pdf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,26 @@ class TableExtractor(MockExtractor):
             tables.append({"id": f"detail-{n}", "page": 1, "kind": "detail", "payment_month": "2026-08",
                            "raw_label": label, "evidence_refs": [f"row{n}-label"], "cells": {"paid_amount": cell}})
         result["extraction"]["tables"] = tables
+        return result
+
+
+UNSUPPORTED_ISSUE = {"code": "unsupported_document_layout",
+                     "reason": "지원 중인 교육비 공제용 표를 확인하지 못했습니다. 원문은 보존합니다."}
+ONE_ROW = (("수업료(2026학년도 2학기)", 3_000_000),)
+
+
+class LayoutExtractor(TableExtractor):
+    """TableExtractor with the layout signals (document_type, issues) and the rows chosen by the test."""
+
+    def __init__(self, *, document_type, rows=ONE_ROW, issues=()) -> None:
+        super().__init__(rows)
+        self._document_type, self._issues = document_type, list(issues)
+
+    def extract(self, path, *, document_id, extraction_run_id):
+        result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
+        extraction = result["extraction"]
+        extraction["document_type"] = self._document_type
+        extraction["issues"] = [*extraction.get("issues", []), *self._issues]
         return result
 
 
@@ -167,6 +188,120 @@ def test_receipt_without_detail_rows_makes_no_fake_items(client, upload, setup):
     assert row.calculation_request["items"] == []
     pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
     assert pc["calculation_status"] == "undetermined" and pc["reasons"]
+
+
+# --- items_complete: the document decides before the fixture ------------------------------------------
+
+def _policy_check(client, up) -> dict:
+    return client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+
+
+def _item_class(pc) -> str:
+    """item_class as shown to the reader: its result when the engine ran it, `pending` when it did not."""
+    if "item_class" in pc["pending_condition_ids"]:
+        assert all(c["condition_id"] != "item_class" for c in pc["condition_results"])
+        return "pending"
+    return next(c["status"] for c in pc["condition_results"] if c["condition_id"] == "item_class")
+
+
+def test_supported_layout_with_rows_keeps_the_fixture_value_and_is_calculated(client, upload, setup):
+    up = _extract(upload, TableExtractor())  # tuition_payment_table, one detail row
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"] == {"source": "fixture", "value": "complete"}
+    assert (pc["calculation_status"], pc["amount"]) == ("calculated", 3_000_000)
+    assert _item_class(pc) == "pass"
+
+
+@pytest.mark.parametrize("document_type", ["education_tax_certificate", "tuition_payment_table", "tuition_receipt"])
+def test_every_recognized_document_type_with_rows_uses_the_fixture_value(client, upload, setup, document_type):
+    up = _extract(upload, LayoutExtractor(document_type=document_type))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {"source": "fixture", "value": "complete"}
+
+
+def test_no_detail_rows_is_unknown_even_if_the_fixture_says_complete(client, upload, setup):
+    up = _extract(upload, LayoutExtractor(document_type="tuition_payment_table", rows=()))
+    decision = Recording()
+    assert run_once(PostgresJobQueue(), setup, decision)
+    pc = _policy_check(client, up)
+    # The overruled fixture value stays visible in the saved inputs.
+    assert pc["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "no_rows", "fixture_value": "complete"}
+    # Nothing to classify is not "all classified". Which of pending/review the engine uses for it is the
+    # Rule Engine's (#44), so only "not pass" is asserted here.
+    assert _item_class(pc) != "pass"
+    assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
+    assert decision.calls == []
+    [row] = _rows()
+    assert row.calculation_request["items_complete"] == "unknown" and row.calculation_request["items"] == []
+
+
+@pytest.mark.parametrize(("document_type", "issues", "rows"), [
+    ("unknown", [UNSUPPORTED_ISSUE], ()),  # what document-ai returns for a layout it does not recognize
+    ("unknown", [], ONE_ROW),  # the type alone
+    ("tuition_payment_table", [UNSUPPORTED_ISSUE], ONE_ROW),  # the issue alone
+    ("not_in_the_contract", [], ONE_ROW),  # a type the contract does not list
+], ids=["unknown+issue+no_rows", "unknown_type_only", "issue_only", "type_not_in_contract"])
+def test_unsupported_layout_is_unknown_even_if_the_fixture_says_complete(client, upload, setup, document_type, issues, rows):
+    up = _extract(upload, LayoutExtractor(document_type=document_type, rows=rows, issues=issues))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}
+    assert _item_class(pc) != "pass"
+    assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
+
+
+def test_mock_receipt_without_rows_is_unknown_with_a_reason(client, upload, setup):
+    up = _extract(upload)  # tuition_receipt, tables == []
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"]["reason"] == "no_rows"
+    assert _item_class(pc) != "pass"
+
+
+def test_no_fixture_and_no_rows_is_unknown_from_the_document(client, upload, policy_path):
+    up = _extract(upload, LayoutExtractor(document_type="tuition_payment_table", rows=()))
+    assert run_once(PostgresJobQueue(), load_setup(policy_path, None), MockDecisionClient())
+    # No fixture value, so there is nothing overruled to show.
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "no_rows"}
+
+
+def test_fixture_without_items_complete_stays_unknown_with_source_none(client, upload, policy_path, tmp_path):
+    data = json.loads(DEMO_FIXTURE.read_text(encoding="utf-8"))
+    del data["items_complete"]
+    path = tmp_path / "no_items_complete.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), load_setup(policy_path, path), MockDecisionClient())
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {"source": "none", "value": "unknown"}
+
+
+def test_items_complete_rule_handles_missing_keys_in_the_saved_result():
+    fixture = Fixture("f", "sha", {}, {}, "complete")
+    # No document_type at all: layout not established, so not "complete".
+    assert _items_complete({}, fixture, 1) == (
+        "unknown", {"source": "document", "reason": "unsupported_layout", "fixture_value": "complete"})
+    # Recognized type; `issues` missing or null, or holding something that is not an issue object.
+    for extraction in ({"document_type": "tuition_receipt"}, {"document_type": "tuition_receipt", "issues": None},
+                       {"document_type": "tuition_receipt", "issues": ["text", {"no_code": 1}]}):
+        assert _items_complete(extraction, fixture, 1) == ("complete", {"source": "fixture"})
+
+
+def test_results_made_with_older_input_rules_are_not_reused(client, upload, setup, monkeypatch):
+    content = make_pdf()
+    decision = Recording()
+    _extract(upload, TableExtractor(), content=content)
+    assert run_once(PostgresJobQueue(), setup, decision)
+    # Same file, so the extraction is reused and the review would be too, unless the input rules changed.
+    monkeypatch.setattr(review, "INPUT_RULES_VERSION", "review-inputs-next")
+    _extract(upload, TableExtractor(), content=content)
+    assert run_once(PostgresJobQueue(), setup, decision)
+    first, second = _rows()
+    assert second.reused_from_id is None and second.reuse_key != first.reuse_key
+    assert len(decision.calls) == 2
 
 
 def test_without_fixture_unknown_inputs_stay_unavailable(client, upload, policy_path):

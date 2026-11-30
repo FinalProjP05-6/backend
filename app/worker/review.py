@@ -29,6 +29,7 @@ from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
 from app.application import application_sha256
+from app.logging_config import configure_logging
 from app.models import Claim, Document, ExtractionResult, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
@@ -42,7 +43,9 @@ from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
-from app.worker.review_inputs import Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys
+from app.worker.review_inputs import (
+    INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
+)
 
 log = logging.getLogger("review-worker")
 
@@ -119,6 +122,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
         "application_sha256": application_sha256(application),
+        "input_rules": INPUT_RULES_VERSION,
         "decision_client_version": client.version,
     })
 
@@ -366,7 +370,7 @@ def _emit(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient, outcome: 
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:
