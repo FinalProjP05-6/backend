@@ -40,7 +40,7 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `facts["document.school_name/student_name/academic_year/semester"]` | (a) | document | `review.fields.<id>` → `to_rule_value()` |
 | `items[].amount` | (a) | document | `extraction.tables[kind=detail].cells.paid_amount`. `tuition_payment_table` 양식에만 있음 |
 | `paid_amount` | (a) | document | `review.fields.paid_amount` |
-| `requested_amount` | (b) | fixture | 신청 API에 신청액 없음 |
+| `requested_amount` | (a) | application → fixture | `POST /claims`의 신청 내용(`claims.application.requested_amount`)이 있으면 그 값(`source: application`), 없으면 fixture (#50) |
 | `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
 | `items_complete` | (c) | fixture | 행 목록이 완전한지 확인하는 주체가 없음 |
 | `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |

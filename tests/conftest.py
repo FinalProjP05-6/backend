@@ -73,9 +73,10 @@ def make_pdf(pages: int = 1, marker: str | None = None) -> bytes:
 def upload(client):
     """Create a claim and upload one file. Returns the upload response body."""
 
-    def _upload(content: bytes | None = None) -> dict:
+    def _upload(content: bytes | None = None, application: dict | None = None) -> dict:
         content = make_pdf() if content is None else content
-        claim_id = client.post("/claims").json()["id"]
+        created = client.post("/claims", json=application) if application else client.post("/claims")
+        claim_id = created.json()["id"]
         r = client.post(f"/claims/{claim_id}/documents", files={"file": ("a.pdf", content, "application/pdf")})
         assert r.status_code == 202
         return r.json() | {"claim_id": claim_id}

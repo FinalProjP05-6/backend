@@ -18,6 +18,7 @@ from app.claim_status import (
     policy_check_status,
     processing_status,
 )
+from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
 from app.models import Claim, Document, ExtractionResult, Job, ReviewResult
@@ -142,6 +143,9 @@ class DocumentView(BaseModel):
 class ClaimView(BaseModel):
     id: int
     created_at: datetime
+    # What the applicant entered (app/application.py), as submitted. Null when created without a body.
+    program_code: str | None
+    application: dict[str, Any] | None
     # no_documents / processing / hr_review / reupload_candidate / system_failed (app/claim_status.py)
     screen_status: ScreenStatus
     documents: list[DocumentView]
@@ -157,8 +161,9 @@ NOT_AVAILABLE = StageStatus(status="not_available")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ClaimCreated)
-def create_claim(session: Session = Depends(get_session)) -> ClaimCreated:
-    claim = Claim()
+def create_claim(body: Application | None = None, session: Session = Depends(get_session)) -> ClaimCreated:
+    # Without a body the claim has no application (kept for existing callers and tests).
+    claim = Claim() if body is None else Claim(program_code=body.program_code, application=stored(body))
     session.add(claim)
     session.commit()
     return ClaimCreated(id=claim.id, status=claim.status)
@@ -327,6 +332,8 @@ def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimVi
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,
+        program_code=claim.program_code,
+        application=claim.application,
         screen_status=screen,
         documents=documents,
         policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in documents])),
