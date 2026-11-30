@@ -1,0 +1,60 @@
+import copy
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from app.rule_engine import check
+from app.rule_engine.policy_compiler import compile_authoring_bytes
+from app.rule_engine.policy_loader import PolicyResolver, load_policy_bytes, parse_policy_yaml
+from app.rule_engine.schemas import CheckRequest
+from app.worker.review_inputs import build_inputs, load_fixture, policy_input_keys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def policy():
+    loaded = compile_authoring_bytes((ROOT / "policies/examples/tuition_integration_authoring.yaml").read_bytes(),
+        parse_policy_yaml((ROOT / "policies/examples/tuition_integration_bindings.yaml").read_bytes()))
+    raw = loaded.definition.model_dump(mode="json")
+    raw["policy_version"] = "BE-HANDOFF-TEST-v1"
+    for clause in raw["clauses"]: clause["policy_version"] = raw["policy_version"]
+    for name, passed, failed in [("term_regular", ["regular"], ["seasonal"]),
+                                 ("payment_status", ["paid"], ["unpaid"]),
+                                 ("scholarship_class", ["tuition_discount", "no_scholarship"], [])]:
+        raw["conditions"].append({"id":name, "stage":1, "method":"jev", "configuration_status":"confirmed",
+            "sources":["SYNTHETIC"], "clauses":["INTEGRATION-ASSUMPTIONS"], "checks":[], "benefit_ids":[],
+            "decision":{"scope":"all_documents", "pass_values":passed, "fail_values":failed}})
+    return load_policy_bytes(json.dumps(raw, ensure_ascii=False).encode())
+
+
+@pytest.fixture
+def data(policy):
+    bundle = json.loads((ROOT / "app/worker/mock_data/integrated_receipt.json").read_text())
+    extraction, review = bundle["extraction"], bundle["review"]
+    extraction["document_type"] = "tuition_payment_table"
+    cell = copy.deepcopy(extraction["fields"]["paid_amount"])
+    cell["evidence_refs"] = ["row-amount"]
+    for part in (extraction, review):
+        part["fields"]["gross_education_amount"] = copy.deepcopy(cell)
+        for name, amount in [("scholarship_reduction", 1_000_000), ("scholarship_direct", 0)]:
+            part["fields"][name] = {**copy.deepcopy(cell), "normalized_value":amount,
+                "raw_value":str(amount), "evidence_refs":[name]}
+    extraction["tables"] = [{"id":"row-1", "kind":"detail", "raw_label":"수업료", "evidence_refs":["row-label"],
+        "cells":{"paid_amount":copy.deepcopy(cell), "gross_education_amount":copy.deepcopy(cell)}}]
+    for name, text in [("row-label","수업료"), ("row-amount","3,000,000"),
+                       ("term","2026학년도 2학기는 정규 학기입니다"), ("paid","전체 금액 납부가 완료되었습니다"),
+                       ("scholarship_reduction","학비 감면 1,000,000원"), ("scholarship_direct","직접 지급 0원")]:
+        extraction["evidence"].append({"id":name, "document_id":extraction["document_id"], "text":text,
+                                       "page":1, "bbox":[0,0,100,20]})
+    keys = policy_input_keys(policy.definition)
+    fixture = load_fixture(ROOT / "app/worker/review_fixtures/tuition_integration_demo.json", input_keys=keys)
+    fixture = replace(fixture, money={**fixture.money, "requested_amount":3_000_000})
+    inputs = build_inputs(extraction, review, input_keys=keys, fixture=fixture)
+    initial = CheckRequest(request_id="check-test", submission_id="submission-test", policy=policy.ref,
+        documents=[inputs.document], facts=inputs.facts)
+    checked = check(initial, resolver=PolicyResolver([policy]))
+    return bundle, inputs, initial, checked, fixture

@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # Unset: those inputs go to the Rule Engine as unavailable and the amount stays undetermined.
     # Every value taken from it is marked source=fixture in the saved result.
     review_fixture_path: Path | None = None
+    # Optional reviewed contexts, bound to policy + document/run + extraction/review bundle hash.
+    review_decision_context_path: Path | None = None
     # mock: fixed responses (tests, CI, local). jev: decision_ai.decide + JevClient.from_env(); needs
     # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
     decision_client: Literal["mock", "jev"] = "mock"

@@ -8,6 +8,35 @@
 
 ## 처리 순서
 
+### 조건별 판단 인계 확장 (#67, 구현 브랜치)
+
+선행 PR #63 위에 쌓는 변경이다. `check()`의 적용 정책·미실행 조건에서 stage 0·1의
+AI/혼합 조건만 실행한다. J5는 선택 계획의 행별 분류, 일반 조건은 정책의
+`decision.scope`에 따라 문서별/행별 요청으로 만든다. 코드 및 stage 2 조건을
+모델 호출로 대체하지 않는다. 정책에 없는 J1~J10을 임의 추가하지 않는다.
+
+원본 응답의 개별 요청·조건·정책·문서/행·rule_results를 대조한 뒤 J5는
+`items[].classification`, 일반 조건은 `CalculationRequestV2.decisions`로 전달한다.
+입력 부족·미지원·오류는 확정값을 만들지 않고 미실행 사유/원본을 보존한다.
+최초 fail/review와 최종 조건 결합·금액 산정은 Rule Engine이 담당한다.
+
+의미 판단 입력의 검토 상태는 자동 true로 만들지 않는다. 검토된 문맥은 실제 문서·
+실행·bundle 해시에 연결해 제공하고, 없으면 Decision AI의 기존 생략 경로를 따른다.
+가족관계·보완 이력·이미지 등의 미구현 입력과 외부 모델 검증은 별도다.
+
+일반 조건은 Decision AI 후속 브랜치 `feature/66-runtime-condition-provider`의
+`ConditionPlan` 계약을 함께 사용한다. 구버전 라이브러리는 실제 모드 시작 시
+`DECISION_CLIENT_UNAVAILABLE`로 거부하고 mock 모드는 패키지 없이 유지한다.
+정책에 필수로 등록하지 않은 J4/J6/J7 등을 자동으로 추가하지 않는다. 실행 범위와
+문맥 파일 형식은 [조건별 워커 인계](rule-engine/execution.md#조건별-워커-인계-67)를 따른다.
+
+2026-11-30 로컬 검증: 별도 PostgreSQL 테스트 DB의 backend **1,027 passed**.
+동반 Decision AI 브랜치는 **327 passed, 880 subtests passed**. 합성 실행 정책에
+J4·J6·J7을 추가하고 실제 `decide()`/`JevClient`와 고정 SDK 응답을 연결해
+3,000,000원 산정, 입력 누락의 pending·미납 위반·혼합 코드 위반 보존을 확인했다.
+실제 큐 → 원본·판단·계산 결과 저장 → API 조회도 검증했다. 외부 Jev API·모델 정확도·
+운영 사규·실제 인사/보완 관계·배포 검증 수치는 아니다. 기존 PR #63/#66은 수정하지 않았다.
+
 ```
 claim(kind=review)                                  ← 짧은 트랜잭션 (큐 인터페이스)
 읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행(다시 계산해 확인) + 재사용할 이전 결과  ← 짧은 세션

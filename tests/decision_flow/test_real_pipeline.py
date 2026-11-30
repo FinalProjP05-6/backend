@@ -1,0 +1,92 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+
+decision_ai = pytest.importorskip("decision_ai")
+
+from app.worker.decision import DecisionAiClient
+from app.worker.decision_context import DecisionContexts
+from app.worker.bundle import bundle_sha256
+from tests.decision_flow.test_dispatch import execute, finish
+
+
+class SDK:
+    def __init__(self, payment="paid"):
+        self.calls = []
+        self.payment = payment
+
+    def system_one(self, **kwargs):
+        self.calls.append(kwargs)
+        condition, question = next(iter(kwargs["questions"].items()))
+        selected = {"item_class":"수업료", "payment_status":self.payment, "term_regular":"regular"}[condition]
+        answer = SimpleNamespace(choice=selected, confidence=1.0,
+                                 probabilities={key:float(key == selected) for key in question.criteria})
+        return SimpleNamespace(model="offline-fixed-sdk", choices={condition:answer})
+
+
+def client(sdk):
+    instance = DecisionAiClient.__new__(DecisionAiClient)
+    instance._lib = decision_ai
+    instance._client = decision_ai.JevClient(sdk)
+    instance.version = "offline-source+runtime-condition-plans"
+    return instance
+
+
+def contexts_for(policy, data, tmp_path, submission_id="submission-test"):
+    bundle, inputs, *_ = data
+    doc = inputs.document.model_dump()
+    records = [{"condition_id":condition, "target":{"kind":"document", **doc}, "submission_id":submission_id,
+        "policy":policy.ref.model_dump(), "bundle_sha256":bundle_sha256(bundle["extraction"],bundle["review"]),
+        "context":{"evidence_refs":[{**doc, "evidence_id":evidence}], "readability":"readable",
+                   "text_origin":"synthetic", "external_text_reviewed":True}}
+        for condition, evidence in [("term_regular","term"),("payment_status","paid")]]
+    path = tmp_path / "reviewed-contexts.json"
+    path.write_text(json.dumps({"schema_version":"be-decision-context-v1","records":records}, ensure_ascii=False))
+    return DecisionContexts(path)
+
+
+def test_check_real_decide_and_jev_client_reach_calculate(policy, data, tmp_path):
+    contexts = contexts_for(policy, data, tmp_path)
+    sdk = SDK()
+    result = execute(policy, data, client(sdk), contexts=contexts)
+    final = finish(policy, data, result)
+    assert final.status == "calculated" and final.amount == 3_000_000
+    assert final.pending_condition_ids == []
+    assert len(result.conditions) == 3
+    assert len(sdk.calls) == 3  # J5/J4/J7, J6는 원본 두 열로 판단하며 모델 미호출
+    scholarship = next(r for r in result.responses if r["condition_id"] == "scholarship_class")
+    assert scholarship["decision_method"] == "structured_fields" and scholarship["model_result"] is None
+    assert all(r["policy_version"] == policy.ref.policy_version for r in result.responses)
+
+
+def test_no_reviewed_contexts_stay_pending_in_real_service(policy, data):
+    sdk = SDK()
+    result = execute(policy, data, client(sdk))
+    final = finish(policy, data, result)
+    assert final.amount is None
+    assert {"term_regular","payment_status"} <= set(final.pending_condition_ids)
+    assert len(sdk.calls) == 1  # J5만 호출, J6는 구조화 필드, 문맥 없는 J4/J7은 생략
+
+
+def test_real_unpaid_result_is_policy_violation_not_amount_zero(policy, data, tmp_path):
+    bundle = data[0]
+    next(e for e in bundle["extraction"]["evidence"] if e["id"] == "paid")["text"] = "전체 금액이 미납입니다"
+    contexts = contexts_for(policy, data, tmp_path)
+    result = execute(policy, data, client(SDK("unpaid")), contexts=contexts)
+    final = finish(policy, data, result)
+    assert final.status == "policy_violation" and final.amount is None
+
+
+def test_worker_forwards_general_condition_results_to_calculator(policy, data, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test@localhost/test")
+    from app.rule_engine.policy_loader import PolicyResolver
+    from app.worker.review import ReviewSetup, _review
+    from app.worker.review_inputs import policy_input_keys
+    contexts = contexts_for(policy, data, tmp_path, submission_id="document-1")
+    setup = ReviewSetup(policy, PolicyResolver([policy]), policy_input_keys(policy.definition), data[4], contexts)
+    outcome = _review(SimpleNamespace(document_id=1, run_id="worker-test", attempt_count=1, max_attempts=2),
+                      SimpleNamespace(**data[0], result_id=1), setup, client(SDK()))
+    assert len(outcome.calculation_request["decisions"]) == 3
+    assert outcome.calculation_result["amount"] == 3_000_000
+    assert outcome.inputs.record["decision_context_source"]["version"] == contexts.version

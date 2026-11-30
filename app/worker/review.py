@@ -2,8 +2,8 @@
 result, saves review_results.
 
 Order (docs/rule-engine/execution.md "공개 함수와 BE 호출 순서"):
-  check() -> Decision AI for the classification condition, per detail row -> adapt_item_classification()
-  -> calculate(). Money and policy decisions are the Rule Engine's; this module only wires inputs.
+  check() -> policy-scoped document/row decisions -> original-response adapters -> calculate().
+Money and policy decisions are the Rule Engine's; this module only wires inputs.
 Like extract-worker: short transaction to claim, short read, the work outside any transaction,
 then one transaction (complete, lease checked) to save.
 """
@@ -31,21 +31,20 @@ from app.jobs.base import ClaimedJob, JobQueue
 from app.models import ExtractionResult, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
-from app.rule_engine.decision_adapter import DecisionInputError, adapt_item_classification
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
 from app.rule_engine.execution_schemas import CalculationRequestV2
 from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_file
-from app.rule_engine.runtime import select_plan
 from app.rule_engine.schemas import CheckRequest
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
 from app.worker.review_inputs import Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys
+from app.worker.decision_flow import DecisionRetry, execute_decisions
+from app.worker.decision_context import DecisionContexts, DecisionContextError
 
 log = logging.getLogger("review-worker")
 
-DECISION_REQUEST_SCHEMA_VERSION = "decision-common-request-v1-draft"
 
 
 class ReviewConfigError(Exception):
@@ -72,9 +71,10 @@ class ReviewSetup:
     resolver: PolicyResolver
     input_keys: tuple[str, ...]
     fixture: Fixture | None
+    contexts: DecisionContexts | None = None
 
 
-def load_setup(policy_path: Path | None, fixture_path: Path | None) -> ReviewSetup:
+def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path: Path | None = None) -> ReviewSetup:
     """Load the one configured policy (never a default) and the optional fixture, or fail."""
     if policy_path is None:
         raise ReviewConfigError(error_codes.POLICY_NOT_CONFIGURED, "REVIEW_POLICY_PATH is not set")
@@ -93,7 +93,13 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None) -> ReviewSet
             fixture = load_fixture(fixture_path, input_keys=keys)
         except FixtureError as e:
             raise ReviewConfigError(error_codes.REVIEW_FIXTURE_INVALID, str(e)) from None
-    return ReviewSetup(loaded, resolver, keys, fixture)
+    contexts = None
+    if context_path is not None:
+        try:
+            contexts = DecisionContexts(context_path)
+        except DecisionContextError as e:
+            raise ReviewConfigError(error_codes.REVIEW_CONTEXT_INVALID, str(e)) from None
+    return ReviewSetup(loaded, resolver, keys, fixture, contexts)
 
 
 @dataclass
@@ -112,6 +118,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient) -> s
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
         "decision_client_version": client.version,
+        "decision_context_version": setup.contexts.version if setup.contexts else None,
     })
 
 
@@ -133,16 +140,6 @@ def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing, prior)
-
-
-def _not_requested(request_id: str, policy_version: str) -> dict[str, Any]:
-    return {"request_id": request_id, "policy_version": policy_version, "execution_status": "skipped",
-            "condition_status": "needs_review", "treatment": None, "label": None, "evidence_refs": []}
-
-
-def _failed(request_id: str, policy_version: str) -> dict[str, Any]:
-    return {"request_id": request_id, "policy_version": policy_version, "execution_status": "failed",
-            "condition_status": "error", "treatment": None, "label": None, "evidence_refs": []}
 
 
 @dataclass
@@ -171,64 +168,27 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         "documents": [inputs.document.model_dump()], "facts": inputs.facts,
     })
     checked = check(initial, resolver=setup.resolver)
-    plan, _ = select_plan(setup.policy.definition, initial.facts)
-    rule_results = [row.to_decision_rule() for row in checked.results]
     rule_seconds = time.perf_counter() - t0
-
-    condition_id = plan.classification_condition_id if plan is not None else None
-    ask = condition_id is not None and condition_id in checked.pending_condition_ids
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
-    requests, responses, errors, items = [], [], [], []
-    decision_seconds = 0.0
-    for item in inputs.items:
-        request_id = f"decision-{job.run_id}-{item['item_id']}"
-        if not ask:
-            items.append({**item, "classification": _not_requested(request_id, ref.policy_version)})
-            continue
-        target = {"kind": "row", **inputs.document.model_dump(), "item_id": item["item_id"]}
-        request = {
-            "schema_version": DECISION_REQUEST_SCHEMA_VERSION, "request_id": request_id,
-            "condition_id": condition_id, "target": target, "documents": [bundle],
-            "policy_version": ref.policy_version, "rule_results": rule_results, "context": {},
-        }
-        t1 = time.perf_counter()
-        try:
-            response = client.decide(request, policy=setup.policy, plan=plan)
-        except ValidationError:
-            # Our request did not pass decision-ai's model. Same every time: kept as not run.
-            response = None
-        decision_seconds += time.perf_counter() - t1
-        # Stored without the bundle: it is the saved extraction result itself.
-        requests.append({**request, "documents": [{"extraction_result_id": data.result_id, **inputs.document.model_dump()}]})
-        responses.append(response)
-        if response is None:
-            errors.append({"item_id": item["item_id"], "code": "DECISION_REQUEST_INVALID"})
-            items.append({**item, "classification": _failed(request_id, ref.policy_version)})
-            continue
-        if response.get("execution_status") == "failed" and client.is_retryable(response):
-            if job.attempt_count < job.max_attempts:
-                raise RetryLater()
-            # Last attempt: keep it as not run instead of losing the rest of the result.
-        try:
-            classification = adapt_item_classification(
-                response, request_id=request_id, condition_id=condition_id, policy=ref,
-                target=target, rule_results=rule_results,
-            ).model_dump(mode="json")
-        except DecisionInputError:
-            errors.append({"item_id": item["item_id"], "code": "DECISION_RESPONSE_MISMATCH"})
-            classification = _failed(request_id, ref.policy_version)
-        if response.get("execution_status") == "failed":
-            error = response.get("error") if isinstance(response.get("error"), dict) else {}
-            errors.append({"item_id": item["item_id"], "code": str(error.get("code") or "DECISION_FAILED"),
-                           "retryable": bool(error.get("retryable"))})
-        items.append({**item, "classification": classification})
+    try:
+        decisions = execute_decisions(
+            initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,
+            client=client, run_id=job.run_id, result_id=data.result_id,
+            attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=setup.contexts,
+        )
+    except DecisionRetry:
+        raise RetryLater() from None
+    inputs.record["decision_execution"] = decisions.execution
+    inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None}
+    requests, responses, errors, items = decisions.requests, decisions.responses, decisions.errors, decisions.items
+    decision_seconds = decisions.seconds
 
     t2 = time.perf_counter()
     calc = CalculationRequestV2.model_validate({
         "request_id": f"calculate-{job.run_id}", "submission_id": submission_id, "policy": ref.model_dump(),
         "initial_check": initial.model_dump(mode="json"), "checks": checked.model_dump(mode="json"),
         "items": items, "items_complete": inputs.items_complete, "facts": {},
-        **inputs.money, "decisions": [],
+        **inputs.money, "decisions": decisions.conditions,
     })
     result = calculate(calc, resolver=setup.resolver)
     rule_seconds += time.perf_counter() - t2
@@ -354,7 +314,7 @@ def main() -> None:
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:
-        setup = load_setup(settings.review_policy_path, settings.review_fixture_path)
+        setup = load_setup(settings.review_policy_path, settings.review_fixture_path, settings.review_decision_context_path)
         client = make_decision_client(settings.decision_client)
     except (ReviewConfigError, DecisionClientError) as e:
         log.error("review-worker not started code=%s reason=%s", e.code, e)

@@ -15,6 +15,7 @@ from app.rule_engine.execution_schemas import CalculationPlan
 from app.rule_engine.policy_loader import LoadedPolicy
 from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
+from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider
 
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
 
@@ -71,6 +72,13 @@ class MockDecisionClient:
     def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
                plan: CalculationPlan | None = None) -> dict[str, Any]:
         target = request["target"]
+        if request["condition_id"] != "item_class":
+            return {"schema_version": RESULT_SCHEMA_VERSION, "request_id": request["request_id"],
+                    "condition_id": request["condition_id"], "target": target,
+                    "execution_status": "skipped", "condition_status": "needs_review",
+                    "judgment": {"value": None, "treatment": None}, "model_result": None,
+                    "policy_version": request["policy_version"], "rule_results": request["rule_results"],
+                    "reasons": ["mock 모드에서는 일반 조건의 의미를 추정하지 않습니다."], "error": None}
         row = _row(request, target)
         raw_label = row.get("raw_label") if row else None
         match = next(((name, t) for name, t in _MOCK_LABELS if isinstance(raw_label, str) and name in raw_label), None)
@@ -141,21 +149,31 @@ class DecisionAiClient:
             import decision_ai
         except ImportError as e:
             raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", "decision-ai is not installed") from e
+        if not hasattr(decision_ai, "ConditionPlan"):
+            raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", "decision-ai does not support runtime condition plans")
         try:
             self._client = decision_ai.JevClient.from_env()  # reads TYPESAFE_API_KEY
         except decision_ai.JevError as e:
             # Only the class name: the message is the library's and is not needed to fix this.
             raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", f"Jev client not created ({type(e).__name__})") from None
         self._lib = decision_ai
-        self.version = f"{_installed_version()}+{ADAPTER_VERSION}"
+        self.version = f"{_installed_version()}+{ADAPTER_VERSION}+{CONDITION_VERSION}"
 
     def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
                plan: CalculationPlan | None = None) -> dict[str, Any]:
-        if policy is None or plan is None:
-            raise PolicyValidationError("판단에는 BE가 선택한 실행 정책과 계산 계획이 필요합니다.")
-        if request.get("policy_version") != policy.ref.policy_version or request.get("condition_id") != plan.classification_condition_id:
+        if policy is None:
+            raise PolicyValidationError("판단에는 BE가 선택한 실행 정책이 필요합니다.")
+        if request.get("policy_version") != policy.ref.policy_version:
             raise PolicyValidationError("판단 요청과 BE 선택 정책의 문맥이 다릅니다.")
-        provider = RuntimePolicyProvider(policy, plan)
+        if request.get("condition_id") == "item_class":
+            if plan is None or request["condition_id"] != plan.classification_condition_id:
+                raise PolicyValidationError("항목 판단과 선택 계산 계획의 문맥이 다릅니다.")
+            provider = RuntimePolicyProvider(policy, plan)
+        else:
+            condition = next((c for c in policy.definition.conditions if c.id == request.get("condition_id")), None)
+            if condition is None or condition.method == "code" or condition.decision is None:
+                raise PolicyValidationError("선택 정책에 요청한 AI 조건 해석이 없습니다.")
+            provider = RuntimeConditionProvider(policy)
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 

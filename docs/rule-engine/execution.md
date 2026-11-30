@@ -105,6 +105,42 @@ python -m pytest --confcutdir=tests/rule_engine \
 
 ## 공개 함수와 BE 호출 순서
 
+### 조건별 워커 인계 (#67)
+
+BE의 `decision_flow.execute_decisions()`는 최초 검사 결과의 pending 중 적용 정책에
+있는 stage 0·1 AI/혼합 조건만 실행한다. 행 분류는 선택된 계산 계획의 조건 ID를,
+일반 판단은 `decision.scope=all_documents|all_items`를 따른다. 일반 조건의 의미
+요청은 기존 `decision-common-request-v2-draft`, J5는 v1 형식을 유지한다.
+대상은 실제 문서·기존 상세 행이며 빈 목록을 가짜 행으로 채우지 않는다.
+
+원본 응답을 개별 요청 ID·조건·정책·대상·rule_results와 대조한다. J5는
+`items[].classification`, 그 외는 `decisions: list[ConditionDecision]`으로 전달한다.
+응답 불일치·실패의 원본과 오류는 저장하되 확정값은 전달하지 않는다. 미제공·미지원
+결과는 null이며 계산기의 pending/review로 남는다. 모델 출력으로 최초 fail/review를
+덮어쓰거나 BE가 금액 계산을 복제하지 않는다. 코드·계산 후 검사는 calculate()가 수행한다.
+
+정책 범위를 표현할 수 있다는 것이 모든 Decision AI 조건이 모든 target kind를
+지원한다는 뜻은 아니다. 소비자가 지원하지 않는 대상·문맥은 미실행/실패로 보존한다.
+J8은 여전히 미지원이며, J10 보완 관계의 실제 이전 제출·독립 재검사·relation 인계와
+계산 후 AI 호출은 이번 워커 확장에서 자동 구성하지 않는다.
+
+Decision AI는 내부 `ConditionProvider`가 공급한 조건 계획을 대조해 사용한다.
+질문 의미는 Decision AI 정의, 업무 pass/fail 해석과 최종 금액은 BE 실행 정책과
+Rule Engine의 책임이다. 다른 패키지 정책 버전으로 요청 이름을 바꾸지 않는다.
+질문 템플릿 버전·BE 정책 참조·구조화 근거를 기록하며 사규 원문을 생성하지 않는다.
+
+검토된 문맥은 `REVIEW_DECISION_CONTEXT_PATH`로 지정한 `be-decision-context-v1`
+파일에서 읽을 수 있다. 각 record는 `condition_id`, `target`, `policy`(전체 PolicyRef),
+`submission_id`, `bundle_sha256`, `context`를 가진다. 제출본·문서/실행·정책·원본 묶음이
+일치하는 record만 사용하며 미일치는 빈 문맥으로 남긴다. 파일은 워커 시작 시 읽고
+해시를 결과 재사용 키에 반영한다. 외부 전송 검토·대상자·보완 사유·이미지를 기본값으로
+주입하지 않는다. 설정하지 않은 텍스트 의미 판단은 기존 입력 방어에 따라 생략된다.
+
+구조화된 두 장학금 열이 확인되면 J6는 decide() 내부의 기존 구조화 경로를 사용해
+모델 없이 후보를 반환할 수 있다. 장학금 차감액을 BE가 추정하는 기능은 아니다.
+현재 연동 샘플에 없는 필수 조건을 자동 추가하지 않으며 운영 기준 합의는 #28이다.
+실제 전송 문맥의 생산 API·검토 UI와 운영 배포는 별도다.
+
 ### review-worker 공개 조회 계약
 
 PR #36의 호출 경계에서 `from app.rule_engine import select_plan, external_fact_keys`를 사용한다. 기존 `app.rule_engine.runtime.select_plan` 경로도 유지하며 별도의 선택 로직을 만들지 않는다.
