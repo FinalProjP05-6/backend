@@ -21,6 +21,7 @@ from app.claim_status import (
     policy_check_status,
     processing_status,
 )
+from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
@@ -141,6 +142,9 @@ class DocumentView(BaseModel):
     reading: Reading | StageStatus
     authenticity: StageStatus
     policy_check: PolicyCheck | PolicyCheckProgress | StageStatus
+    # Replaced by a document uploaded after a supplement request (#60). Kept for the record; the claim's
+    # screen_status, policy_check, policy amount and decision basis leave it out.
+    superseded: bool
 
 
 class DecisionView(BaseModel):
@@ -165,7 +169,8 @@ class DecisionCreate(BaseModel):
     # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
     # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
     reason: str | None = Field(None, max_length=2000)
-    # Who decided, as the HR screen labels it. Not authenticated yet (#54).
+    # Who decided, as the HR screen labels it (#54). Not checked: with demo roles on and this left out,
+    # X-Demo-User is used (#60).
     decided_by: str | None = Field(None, max_length=64)
 
 
@@ -173,6 +178,7 @@ class DocumentSummary(BaseModel):
     id: int
     original_filename: str
     screen_status: ScreenStatus
+    superseded: bool  # see DocumentView
 
 
 class ClaimSummary(BaseModel):
@@ -219,9 +225,14 @@ NOT_AVAILABLE = StageStatus(status="not_available")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ClaimCreated)
-def create_claim(body: Application | None = None, session: Session = Depends(get_session)) -> ClaimCreated:
+def create_claim(
+    body: Application | None = None,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant")),
+) -> ClaimCreated:
     # Without a body the claim has no application (kept for existing callers and tests).
     claim = Claim() if body is None else Claim(program_code=body.program_code, application=stored(body))
+    claim.applicant_id = actor.user if actor is not None else None
     session.add(claim)
     session.commit()
     return ClaimCreated(id=claim.id, status=claim.status)
@@ -299,7 +310,7 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
 
 
 def _document(d: Document, job: Job | None, result: ExtractionResult | None,
-              review_job: Job | None, review: ReviewResult | None) -> DocumentView:
+              review_job: Job | None, review: ReviewResult | None, *, superseded: bool) -> DocumentView:
     if job is None:  # cannot happen today: upload creates the job in the same transaction
         processing: Processing | StageStatus = PENDING
         proc_status: ProcessingStatus = "queued"
@@ -328,6 +339,7 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         reading=reading,
         authenticity=authenticity,
         policy_check=_policy_check(policy, review_job, review),
+        superseded=superseded,
     )
 
 
@@ -340,13 +352,14 @@ def list_claims(
     limit: int = Query(50, ge=1, le=LIST_LIMIT_MAX),
     before_id: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant", "hr")),
 ) -> ClaimList:
     """Newest first. A page looks at the `limit` newest claims below `before_id` and returns those
     whose screen status matches, so a filtered page can be shorter than `limit`: keep going with
     next_before_id. screen_status is computed from jobs and results (not stored), which is why the
     filter runs after building each view. Fine at the expected volume (about 120 claims a round).
-    No access control yet (see #52): the API is only reachable from the campus network."""
-    query = select(Claim).order_by(Claim.id.desc()).limit(limit)
+    HR sees every claim, an applicant only their own (the 내 신청 내역 screen), demo roles (#60)."""
+    query = scope_claims(select(Claim).order_by(Claim.id.desc()).limit(limit), actor)
     if before_id is not None:
         query = query.where(Claim.id < before_id)
     claims = session.scalars(query).all()
@@ -360,19 +373,27 @@ def list_claims(
             application=view.application, screen_status=view.screen_status, policy_check=view.policy_check,
             hr_decision=view.hr_decision,
             documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
-                                       screen_status=d.screen_status) for d in view.documents],
+                                       screen_status=d.screen_status, superseded=d.superseded)
+                       for d in view.documents],
         ))
+    # Same scope: next_before_id must not hint that someone else's older claim exists.
     more = len(claims) == limit and session.scalar(
-        select(Claim.id).where(Claim.id < claims[-1].id).limit(1)) is not None
+        scope_claims(select(Claim.id).where(Claim.id < claims[-1].id).limit(1), actor)) is not None
     return ClaimList(items=items, next_before_id=claims[-1].id if more else None)
 
 
 @router.get("/{claim_id}", response_model=ClaimView)
-def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimView:
-    claim = session.get(Claim, claim_id)
-    if claim is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
-    return _claim_view(session, claim)
+def get_claim(
+    claim_id: int,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant", "hr")),
+) -> ClaimView:
+    return _claim_view(session, visible_claim(session, claim_id, actor))
+
+
+def _effective(documents: list[DocumentView]) -> list[DocumentView]:
+    """The documents the claim stands on: all but the superseded ones (marked in _claim_view)."""
+    return [d for d in documents if not d.superseded]
 
 
 def _claim_view(session: Session, claim: Claim) -> ClaimView:
@@ -421,16 +442,28 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         )
     } if review_jobs else {}
 
+    decisions = [DecisionView.model_validate(d, from_attributes=True) for d in session.scalars(
+        select(ClaimDecision).where(ClaimDecision.claim_id == claim_id).order_by(ClaimDecision.id))]
+    latest = decisions[-1] if decisions else None
+
+    # 유효 문서 (#60): a document uploaded after a supplement request replaces every document before
+    # that request. The cut is the latest supplement request answered by an upload, so a later
+    # policy_inquiry or a second, not yet answered request does not bring the replaced ones back.
+    # created_at is the transaction start time, so "after" is strictly later. This is the only place
+    # that decides it; everything computed for the claim below and in create_decision uses it.
+    cut = next((dec.created_at for dec in reversed(decisions) if dec.decision == "supplement_requested"
+                and any(d.created_at > dec.created_at for d in docs)), None)
     documents = []
     for d in docs:
         job, review_job = jobs.get(d.id), review_jobs.get(d.id)
         documents.append(_document(d, job, results.get(job.id) if job else None,
-                                   review_job, reviews.get(review_job.id) if review_job else None))
-    decisions = [DecisionView.model_validate(d, from_attributes=True) for d in session.scalars(
-        select(ClaimDecision).where(ClaimDecision.claim_id == claim_id).order_by(ClaimDecision.id))]
-    latest = decisions[-1] if decisions else None
-    screen = decided_screen_status(claim_screen_status([d.screen_status for d in documents]),
-                                   latest.decision if latest else None)
+                                   review_job, reviews.get(review_job.id) if review_job else None,
+                                   superseded=cut is not None and d.created_at <= cut))
+    effective = _effective(documents)
+    # The latest decision is a supplement request and something was uploaded after it.
+    answered = latest is not None and cut == latest.created_at
+    screen = decided_screen_status(claim_screen_status([d.screen_status for d in effective]),
+                                   latest.decision if latest else None, uploaded_after_decision=answered)
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,
@@ -438,7 +471,7 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         application=claim.application,
         screen_status=screen,
         documents=documents,
-        policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in documents])),
+        policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in effective])),
         hr_decision=latest or PENDING,
         decisions=decisions,
     )
@@ -452,7 +485,7 @@ def _basis(view: ClaimView) -> dict[str, Any]:
     """What the decision is made on, per document. Only ids, statuses, amounts and the policy ref:
     no extracted values or applicant data (those stay in their own rows)."""
     docs = []
-    for d in view.documents:
+    for d in _effective(view.documents):  # replaced documents are not what the decision is made on
         pc = d.policy_check
         entry: dict[str, Any] = {"document_id": d.id, "screen_status": d.screen_status,
                                  "policy_check_status": pc.status}
@@ -464,26 +497,31 @@ def _basis(view: ClaimView) -> dict[str, Any]:
 
 
 def _policy_amount(view: ClaimView) -> int | None:
-    """The amount the policy check calculated for the whole claim, only when the claim has exactly one
-    document and its check calculated an amount. None (undetermined) otherwise: undetermined, a
-    violation, not checked yet, or two or more documents. Several documents are not added up: the
-    certificate and the receipt of one payment are each calculated, and a sum would count it twice.
-    An approval of such a claim then needs a reason; the basis keeps each document's amount."""
-    if len(view.documents) != 1:
+    """The amount the policy check calculated for the whole claim, only when the claim stands on
+    exactly one effective document (not superseded, #60) and its check calculated an amount. None
+    (undetermined) otherwise: undetermined, a violation, not checked yet, or two or more effective
+    documents. Several documents are not added up: the certificate and the receipt of one payment are
+    each calculated, and a sum would count it twice. An approval of such a claim then needs a reason;
+    the basis keeps each document's amount."""
+    effective = _effective(view.documents)
+    if len(effective) != 1:
         return None
-    pc = view.documents[0].policy_check
+    pc = effective[0].policy_check
     if not (isinstance(pc, PolicyCheck) and pc.calculation_status == "calculated"):
         return None
     return pc.amount
 
 
 @router.post("/{claim_id}/decisions", status_code=status.HTTP_201_CREATED, response_model=DecisionView)
-def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depends(get_session)) -> DecisionView:
+def create_decision(
+    claim_id: int,
+    body: DecisionCreate,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("hr")),
+) -> DecisionView:
     """Append an HR decision. The claim row is locked (SELECT ... FOR UPDATE) for the whole check and
     insert, so two HR screens cannot both close the same claim. The lock is short: no file or model I/O."""
-    claim = session.get(Claim, claim_id, with_for_update=True)
-    if claim is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
+    claim = visible_claim(session, claim_id, actor, for_update=True)
     view = _claim_view(session, claim)
     latest = view.decisions[-1] if view.decisions else None
     if latest is not None and latest.decision in FINAL_DECISIONS:
@@ -496,7 +534,7 @@ def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depe
             raise _decision_error(422, "APPROVED_AMOUNT_REQUIRED", "승인 금액이 필요합니다.")
         if not view.documents:
             raise _decision_error(status.HTTP_409_CONFLICT, "NO_DOCUMENTS", "증빙이 없는 신청은 승인할 수 없습니다.")
-        if any(d.screen_status == "processing" for d in view.documents):
+        if any(d.screen_status == "processing" for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
         requested = (claim.application or {}).get("requested_amount")
@@ -512,8 +550,9 @@ def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depe
         if reason is None:
             raise _decision_error(422, "DECISION_REASON_REQUIRED", "반려·보완 요청·규정 문의에는 사유가 필요합니다.")
 
+    decided_by = body.decided_by if body.decided_by is not None else (actor.user if actor is not None else None)
     row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
-                        reason=reason, decided_by=body.decided_by, basis=_basis(view))
+                        reason=reason, decided_by=decided_by, basis=_basis(view))
     session.add(row)
     session.commit()
     return DecisionView.model_validate(row, from_attributes=True)

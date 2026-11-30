@@ -20,6 +20,8 @@ class Timestamps:
 
 class Claim(Timestamps, Base):
     __tablename__ = "claims"
+    # applicant 목록(GET /claims): 본인 신청을 최근 순으로 (migration 0010).
+    __table_args__ = (Index("ix_claims_applicant_id", "applicant_id", "id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     status: Mapped[str] = mapped_column(String(32), default="submitted")
@@ -27,6 +29,10 @@ class Claim(Timestamps, Base):
     # Null for claims created without a body (before #50).
     program_code: Mapped[str | None] = mapped_column(String(32))
     application: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # 시연용 가상 사용자 ID(X-Demo-User, app/api/demo_actor.py). 신청자가 본인 신청만 보는 데 쓴다.
+    # 이름이 아닌 ID지만 응답(ClaimSummary, ClaimView)에는 넣지 않는다. Null: #60 이전 신청, 또는
+    # DEMO_ROLE_CHECK=false에서 만든 신청(applicant 조회에 나오지 않는다).
+    applicant_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class Document(Base):

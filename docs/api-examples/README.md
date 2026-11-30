@@ -10,13 +10,44 @@
 | `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 3000×4000(12MP) PNG (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
 | `claim-policy-check-completed.json` | `hr_review` | HR 확인 필요 (규정 검사 완료) | 11/17. 실제 OCR(`4d0e2cf`) + review-worker(연동 예제 정책 `TUITION-INTEGRATION-v1-draft`, Decision 목업, 가상 fixture). 입력은 `scripts/make_synthetic_payment_table.py`의 가상 실납입액 표. `--policy-check`로 저장 ([docs/review-worker.md](../review-worker.md)) |
 
-- 위의 11/13 파일 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다. 지금 응답에는 이 키가 있습니다.
+- 위의 11/13 파일 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다. 지금 응답에는 이 키가 있습니다. `documents[].superseded`(#60)도 같은 이유로 예시 파일에는 없습니다.
 
 - 11/13 `4f8af6f` → `4d0e2cf`로 다시 저장. 응답 구조(키)는 바뀌지 않았고 값만 바뀜:
   - `reading.document_ai_version`: `4d0e2cf…`
   - 필드의 정규화 버전 `normalize-20261110-v2-draft` → `v3-draft`(연도 1900~2100 범위 검사 추가)
 - 파일이 손상된 PDF·PNG·JPEG는 대부분 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨). 압축 데이터(IDAT)만 깨진 PNG는 업로드 검사를 통과하고, document-ai가 `INVALID_DOCUMENT`(`category: input`, 재시도 안 함)로 실패해 `system_failed`가 됩니다(11/13 확인).
 - `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
+
+## 시연용 역할 헤더 (#60) — FE 공유 필요
+
+12/2 시연용이다. 첫 화면에서 가상 신청자/HR을 고르면 FE가 요청마다 아래 헤더를 붙이고, BE는 그 값으로 역할별 동작만 나눈다(11/27 팀 합의). **헤더는 누구나 바꿀 수 있어 사용자를 확인하지 않는다.** 정식 로그인은 시연 후 과제다. 헤더 이름은 `app/api/demo_actor.py`의 상수 한 곳에 있다.
+
+| 헤더 | 값 |
+|---|---|
+| `X-Demo-Role` | `applicant` 또는 `hr` (소문자 그대로) |
+| `X-Demo-User` | 가상 사용자 ID, 영문·숫자·`._-` 1~64자(예: `emp-001`). applicant는 필수, hr은 선택(결정자 이름으로 쓴다). 브라우저는 헤더에 한글을 넣지 못하므로 한글 이름은 결정 본문의 `decided_by`로 보낸다 |
+
+| API | applicant | hr |
+|---|---|---|
+| `POST /claims` | 허용. `X-Demo-User`를 신청자로 저장 | 403 |
+| `POST /claims/{id}/documents` | 본인 신청만 | 403 |
+| `GET /claims/{id}` | 본인 신청만 | 허용 |
+| `GET /claims` | 본인 신청만("내 신청 내역") | 전체 |
+| `GET /claims/{id}/documents/{doc}/file` | 본인 신청만 | 허용 |
+| `POST /claims/{id}/decisions` | 403 | 허용. 본문 `decided_by`가 없으면 `X-Demo-User` |
+| `GET /health` | 헤더 불필요 | 헤더 불필요 |
+
+- 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
+- 다른 신청자의 신청은 403이 아니라 없는 신청과 같은 404다(있는지 드러내지 않는다).
+- 신청자 ID는 응답(`GET /claims`, `GET /claims/{id}`)에 나오지 않는다. #60 이전에 만든 신청은 신청자가 없어 applicant 화면에는 보이지 않고 HR 화면에만 보인다.
+- 설정 `DEMO_ROLE_CHECK`(기본 `true`). `false`면 헤더 없이 전부 열린다(로컬 개발·기존 테스트용).
+- 헤더 값은 로그에 남기지 않는다.
+
+FE 예시(모든 API 호출을 거치는 `src/common/api/client.js`의 `request`에 한 번 붙인다):
+
+```js
+fetch(`/api${path}`, { ...options, headers: { ...options.headers, 'X-Demo-Role': role, 'X-Demo-User': userId } })
+```
 
 ## 신청 만들기 (`POST /claims`, #50)
 
@@ -42,7 +73,7 @@ POST /claims
 
 ## HR 신청 목록 (`GET /claims`, #52)
 
-최근 신청부터. 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
+최근 신청부터. HR은 전체, 신청자는 본인 신청만 본다(시연용 역할 헤더, 위 절). 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
 
 ```json
 GET /claims?screen_status=hr_review&limit=50
@@ -50,7 +81,8 @@ GET /claims?screen_status=hr_review&limit=50
               "application": { "beneficiary": "child", "student_name": "홍길동", "academic_year": 2026,
                                "semester": "2", "requested_amount": 2630750 },
               "screen_status": "hr_review", "policy_check": { "status": "completed" },
-              "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review" }] }],
+              "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review",
+                              "superseded": false }] }],
   "next_before_id": null }
 ```
 
@@ -58,7 +90,7 @@ GET /claims?screen_status=hr_review&limit=50
 
 올린 파일을 그대로 내려준다(`Content-Disposition: inline`이라 브라우저가 PDF·이미지를 바로 연다). `Content-Type`은 업로드 때 브라우저가 보낸 값이 아니라 파일 내용으로 정한다(`application/pdf`, `image/png`, `image/jpeg`). 다른 신청의 문서 ID는 404, 저장소에 원본이 없으면 404 `STORED_FILE_MISSING`, 제출 당시와 내용이 다르면 500 `STORED_FILE_MISMATCH`.
 
-> 아직 로그인·권한이 없다. 시연은 캠퍼스 IP에서만 열린 상태로 하고, 권한은 별도 작업으로 붙인다.
+> 신청자는 본인 신청의 원본만, HR은 전부 볼 수 있다(시연용 역할 헤더, 위 절). 정식 로그인 전까지 시연은 캠퍼스 IP에서만 열린 상태로 한다.
 
 ## HR 결정 (`POST /claims/{id}/decisions`, #54)
 
@@ -77,16 +109,22 @@ POST /claims/12/decisions
 
 | `decision` | 의미 | 규칙 | 결정 뒤 `screen_status` |
 |---|---|---|---|
-| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved` |
-| `rejected` | 반려 (최종) | `reason` 필수 | `rejected` |
-| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested` |
+| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
+| `rejected` | 반려 (최종) | `reason` 필수 | `rejected`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
+| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 새 서류의 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
 
+- **보완 요청 뒤 올린 서류가 이전 서류를 대신한다.** 보완 요청 뒤에 서류가 올라오면 그 요청 전에 올린 서류는 `superseded: true`가 되고, 신청의 `screen_status`·`policy_check`, 승인 때 비교하는 규정 검사 금액, 결정 `basis`는 그 뒤에 올린 서류들만으로 계산한다.
+  - 화면 상태는 새 서류가 처리 중이면 `processing`, 검수가 끝나면 `hr_review`다. 이전 서류가 `reupload_candidate`·`system_failed`였어도 남지 않는다.
+  - 대신된 서류도 `documents[]`에 그대로 있다(제출본은 지우지 않는다). 화면은 `superseded`로 흐리게 보이거나 접으면 된다.
+  - `decisions`·`hr_decision`은 그대로 보완 요청을 보여 주고, HR은 다시 결정한다. 다시 보완 요청을 하거나 규정 문의를 해도 이미 대신된 서류는 되살아나지 않는다.
+  - 보완 요청이 없으면 서류를 여러 개 올려도 전부 유효하다(`superseded: false`).
 - 최종 결정(승인·반려) 뒤에는 409 `CLAIM_CLOSED`. 신청 행을 잠그고 검사·저장하므로 두 화면에서 동시에 결정해도 하나만 저장된다.
-- 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409).
-- 승인 때 비교하는 규정 검사 금액은 문서가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
+- 서류 업로드(`POST /claims/{id}/documents`)도 최종 결정 뒤에는 409 `CLAIM_CLOSED`다. 파일을 받기 전에 한 번, 파일을 저장한 뒤 문서를 등록할 때 신청 행을 잠그고 한 번 더 확인한다. 그 사이 닫혔으면 저장한 파일을 지우고 409를 준다. 그래서 업로드와 승인이 동시에 오면 하나만 성공한다(업로드가 먼저면 승인은 409 `REVIEW_IN_PROGRESS`). 보완 요청·규정 문의 뒤에는 올릴 수 있다.
+- 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409). 업로드: `CLAIM_CLOSED`(409, 최종 결정 뒤).
+- 승인 때 비교하는 규정 검사 금액은 유효 문서(`superseded`가 아닌 문서)가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 유효 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
-- `decided_by`는 로그인이 없어 화면이 보내는 이름표일 뿐 인증된 값이 아니다.
+- `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
 
 ## 구조
 
@@ -98,6 +136,7 @@ POST /claims/12/decisions
   documents: [{
     id, original_filename, size_bytes, created_at,
     screen_status,               // 문서별 화면 상태
+    superseded,                  // 보완 요청 뒤 올린 서류로 대신됐으면 true. 신청 단위 계산에서 빠진다(#60)
     processing:   {status, job_id, attempt_count, max_attempts, updated_at, error},  // 시스템 처리 상태
     reading:      {status: "pending" | "not_available"} | {status: "completed", ...}, // 판독 결과
     authenticity: {status},      // 진위 확인: pending / not_available / document-ai 값(not_checked)

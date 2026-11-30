@@ -23,7 +23,8 @@ def test_list_is_newest_first_with_application_and_documents(client, upload):
     newest = body["items"][0]
     assert newest["application"]["student_name"] == "김하늘" and newest["program_code"] == "TUITION"
     assert newest["screen_status"] == "processing"
-    assert newest["documents"] == [{"id": up["document_id"], "original_filename": "a.pdf", "screen_status": "processing"}]
+    assert newest["documents"] == [{"id": up["document_id"], "original_filename": "a.pdf", "screen_status": "processing",
+                                   "superseded": False}]
     assert newest["policy_check"] == {"status": "pending"}
     assert body["next_before_id"] is None
 
