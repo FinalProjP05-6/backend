@@ -11,6 +11,11 @@ import json
 from importlib import metadata
 from typing import Any, Protocol
 
+from app.rule_engine.execution_schemas import CalculationPlan
+from app.rule_engine.policy_loader import LoadedPolicy
+from app.rule_engine.errors import PolicyValidationError
+from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
+
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
 
 # Copied from decision_ai/retry.py RETRYABLE_ERROR_CODES (b60b99d) for the mock only, so tests can
@@ -23,7 +28,8 @@ class DecisionClient(Protocol):
     # result; results are reused only for the same version.
     version: str
 
-    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+    def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
+               plan: CalculationPlan | None = None) -> dict[str, Any]:
         """One condition for one target. Returns the common result JSON; a Jev failure is a result
         with execution_status=failed and error={code, retryable}, not an exception."""
         ...
@@ -62,7 +68,8 @@ class MockDecisionClient:
 
     version = "mock"
 
-    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+    def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
+               plan: CalculationPlan | None = None) -> dict[str, Any]:
         target = request["target"]
         row = _row(request, target)
         raw_label = row.get("raw_label") if row else None
@@ -126,10 +133,8 @@ class DecisionAiClient:
     """decision_ai.decide with JevClient.from_env(), imported in-process. Only with
     DECISION_CLIENT=jev; decision-ai is not a backend dependency yet, so this is code only.
 
-    J5 needs a question provider. ProvidedTuitionPolicyProvider accepts only its own policy version,
-    so with the integration example policy (TUITION-INTEGRATION-v1-draft) every item_class call
-    returns a failed result (not retryable) until the policy version and RAG source are agreed.
-    That keeps the amount undetermined; it is never worked around by renaming versions."""
+    J5 uses the worker's selected runtime policy and calculation plan. No separate
+    packaged policy or version alias is substituted for the selected BE policy."""
 
     def __init__(self) -> None:
         try:
@@ -142,12 +147,17 @@ class DecisionAiClient:
             # Only the class name: the message is the library's and is not needed to fix this.
             raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", f"Jev client not created ({type(e).__name__})") from None
         self._lib = decision_ai
-        self._provider = decision_ai.ProvidedTuitionPolicyProvider()
-        self.version = _installed_version()
+        self.version = f"{_installed_version()}+{ADAPTER_VERSION}"
 
-    def decide(self, request: dict[str, Any]) -> dict[str, Any]:
+    def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
+               plan: CalculationPlan | None = None) -> dict[str, Any]:
+        if policy is None or plan is None:
+            raise PolicyValidationError("판단에는 BE가 선택한 실행 정책과 계산 계획이 필요합니다.")
+        if request.get("policy_version") != policy.ref.policy_version or request.get("condition_id") != plan.classification_condition_id:
+            raise PolicyValidationError("판단 요청과 BE 선택 정책의 문맥이 다릅니다.")
+        provider = RuntimePolicyProvider(policy, plan)
         model = self._lib.CommonDecisionRequest.model_validate(request)
-        return self._lib.decide(model, provider=self._provider, client=self._client).model_dump(mode="json")
+        return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 
     def is_retryable(self, result: dict[str, Any]) -> bool:
         return self._lib.is_retryable_error(_error_code(result))
