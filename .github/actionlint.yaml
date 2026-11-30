@@ -1,0 +1,4 @@
+self-hosted-runner:
+  # 캠퍼스 PC의 self-hosted runner 라벨(Release push job). SKALA 안내문: ECR push는 캠퍼스 IP에서만 된다.
+  labels:
+    - p5-6-campus

@@ -44,7 +44,7 @@ def test_integration_example_includes_selector_and_excludes_engine_outputs():
         "integration.review_status",
         "hr.employee_status",
         "history.couple_duplicate",
-        "hr.school_scope",
+        "registry.school_type",
         "history.terms_including_current",
         "document.school_name",
         "document.student_name",

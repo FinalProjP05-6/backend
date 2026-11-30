@@ -1,0 +1,517 @@
+school_id,school_name,normalized_name,school_type,campus_label,region,establishment,link_status,reference_years,source_providers,sources,is_synthetic,registry_version
+SCH_0091c883582b372f5a86,칼빈대학교,칼빈대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_01cd70f402aab6019a16,명지대학교 자연캠퍼스,명지대학교자연캠퍼스,대학교,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0225b8753dbf2a4b60b8,대구보건대학교,대구보건대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0295bf60fc3246a9ef28,포항공과대학교,포항공과대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_036c8a963b2cd3ba4abb,경일대학교,경일대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_039cc6b99b84080ea3f4,금강대학교,금강대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_04f0473c3bdc75508464,배화여자대학교,배화여자대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_053f88df0a878431c1ce,성신여자대학교,성신여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_058ce9a7dbc825ead945,한국폴리텍 IV 대학 충남캠퍼스,한국폴리텍iv대학충남캠퍼스,기능대학,제1캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_05926a68d60159572c1a,서원대학교,서원대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_059fcd721ec6c2b12d38,국립공주대학교,국립공주대학교,대학교,제2캠퍼스,충남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_06dbd961782d6698a274,경동대학교,경동대학교,대학교,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_06f2d0acbd6ef23144b0,동국대학교 WISE캠퍼스,동국대학교wise캠퍼스,대학교,제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_08c3f049f1e517a6e53e,오산대학교,오산대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0928cfd8bcddf30cfc31,청주교육대학교,청주교육대학교,교육대학,제1캠퍼스,충북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_095ef90627f244b9061b,계명문화대학교,계명문화대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_09bb232c336b7f51c1e0,한국영상대학교,한국영상대학교,전문대학,제1캠퍼스,세종,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0aaa0f38d293d6f3c63e,우송정보대학,우송정보대학,전문대학,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0ad1cf6f5d4a1bec4b6e,서울과학기술대학교,서울과학기술대학교,대학교,제1캠퍼스,서울,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0b6a963c46a4537f73db,동아대학교,동아대학교,대학교,제2캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0ba90c2b539568a62729,국립한국교통대학교,국립한국교통대학교,대학교,제1캠퍼스,충북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0bf723348a43c8fa3bbd,동의과학대학교,동의과학대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0c5a2562d1704146b449,경기대학교,경기대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0c76a92653f51ed4aad2,울산대학교,울산대학교,대학교,제1캠퍼스,울산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0de33c019bc38d860c29,창신대학,창신대학,전문대학,본교,경남,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_0e2e8ca40bf4d4530e83,동아대학교,동아대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0e9020e62cab8e4f6266,광주과학기술원,광주과학기술원,대학교,본교,전남광주,special_corporation,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_0ec73660c1427c96b3af,한국승강기대학교,한국승강기대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_0f26f7ebc73d1f43ae77,적십자간호대학,적십자간호대학,전문대학,본교,서울,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_115a6c0e26f2540ef2f5,안양대학교,안양대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_11bef3fb684c281532fa,중부대학교,중부대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_122484688504a4368bc1,한국교원대학교,한국교원대학교,대학교,본교,충북,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_1237bd3c8bd3ca8d8987,경북전문대학교,경북전문대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_127ec6d2d73be8eeffe5,건국대학교 글로컬캠퍼스,건국대학교글로컬캠퍼스,대학교,제1캠퍼스,충북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_12818f47b11819aab647,영진사이버대학교,영진사이버대학교,사이버대학(전문),제1캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_134de47ca16835f9f67f,충북도립대학교,충북도립대학교,전문대학,제2캠퍼스,충북,public,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_13d09b320da3b1ece596,안동과학대학교,안동과학대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_13db63dbb8be0876d081,동남보건대학교,동남보건대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_13f4244bac2e6f5865c5,인천가톨릭대학교,인천가톨릭대학교,대학교,제1캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1464cd7b745cce42b96d,한국외국어대학교,한국외국어대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_146f2117a4b72c6258bf,전남대학교,전남대학교,대학교,제1캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_158a9502820ef6843c0a,영산대학교(해운대),영산대학교(해운대),대학교,본교,부산,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_16d6f45c274f65543ffa,총신대학교,총신대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1710a281fdd730af75fd,동신대학교,동신대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_172f05dbf5d3cc453895,전주기전대학,전주기전대학,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_174bc09d0535b24f365b,차의과학대학교,차의과학대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_17921842429df68b7e99,대구대학교,대구대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_185a95cb4aaa0fe709de,경복대학교,경복대학교,전문대학,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_18691ca8f542a2cbdab5,연암공과대학교,연암공과대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_18712eb4c57e26ebd36c,한국폴리텍 IV 대학 아산캠퍼스,한국폴리텍iv대학아산캠퍼스,기능대학,제1캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_189a49f0746e1fd43d2c,원광대학교,원광대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_18ac663e58bb69c8ed2f,순천향대학교,순천향대학교,대학교,제2캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_19322a6760b060a8177c,제주관광대학교,제주관광대학교,전문대학,제1캠퍼스,제주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_193947c863b6deda56d3,동양대학교,동양대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1968ba00857e10abdf26,경희대학교,경희대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_19c6cac72975dad2549e,한국폴리텍 VII 대학 부산캠퍼스,한국폴리텍vii대학부산캠퍼스,기능대학,제1캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1ac614e3ed0691785aa4,경북대학교,경북대학교,대학교,제3캠퍼스,경북,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1b0347b8dfdb80b8ac96,대림대학교,대림대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1d45ad0d6c10862b5b22,동부산대학교,동부산대학교,전문대학,본교,부산,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_1e122b3c323a90884690,강남대학교,강남대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1e47d254f33563eab2d7,서정대학교,서정대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1e808d78c840320ca9e5,안산대학교,안산대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1e9cb4d2cc1e4ba1479c,한국폴리텍 I 대학 성남캠퍼스,한국폴리텍i대학성남캠퍼스,기능대학,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1f2f926f7b6158ca4828,대동대학교,대동대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1f702152c84a597c020d,광주여자대학교,광주여자대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1f722153485eaaffb080,대구사이버대학교,대구사이버대학교,사이버대학(대학),제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_1f9ffb38fb88989580e0,한국폴리텍 III 대학 원주캠퍼스,한국폴리텍iii대학원주캠퍼스,기능대학,제1캠퍼스,강원,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_206bbe1b7f07e2105423,이화여자대학교,이화여자대학교,대학교,제2캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2073d64f86578724486a,목원대학교,목원대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_20c9a8007a6a5ef6cbbf,유한대학교,유한대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_20f9b832530b7ab5cfdf,연세대학교,연세대학교,대학교,제2캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2233d4c1f7443ff11113,세한대학교,세한대학교,대학교,제2캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_234fe8a4046c809b317e,상명대학교,상명대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2356187615355a9d1591,탐라대학교,탐라대학교,대학교,본교,제주,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_23ed093e3c9a16a68f96,한경국립대학교,한경국립대학교,대학교,제1캠퍼스,경기,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2428eda45bb6eb352847,대구가톨릭대학교,대구가톨릭대학교,대학교,제2캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_25000654dff9fbc7a087,루터대학교,루터대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2535c836bdbdf5943055,호남신학대학교,호남신학대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_259b1462918725271422,마산대학교,마산대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_26b8f29d45ddc341cd29,영산대학교(양산),영산대학교(양산),대학교,제2캠퍼스,경남,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_26ddf1d235106e26d8f3,국립창원대학교,국립창원대학교,대학교,제1캠퍼스,경남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2735a8f48fe852feee40,세명대학교,세명대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_273a0a7c0a9397313b8a,동국대학교,동국대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2758eb0f6d6f1c28f399,대전가톨릭대학교,대전가톨릭대학교,대학교,제1캠퍼스,세종,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_27cc003e6d5f8f9736ce,계원예술대학교,계원예술대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_28a3f307424f0cbc5083,송호대학교,송호대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_29ebc55d98cd9c59888e,인덕대학교,인덕대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2a6c28ceb3a765d80d40,한국체육대학교,한국체육대학교,대학교,제1캠퍼스,서울,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2c43395b47d2adf88100,한국기술교육대학교,한국기술교육대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2cc5e1bb460291a5640d,수원과학대학교,수원과학대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2d3328b0979e75351be9,부산대학교,부산대학교,대학교,제3캠퍼스,경남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2d79bc4cdf6b19857c7f,한국폴리텍 VII 대학 창원캠퍼스,한국폴리텍vii대학창원캠퍼스,기능대학,제1캠퍼스,경남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2e066b98d1c2aca2b00b,대구과학대학교,대구과학대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2e5d08894af8355c9005,국제대학교,국제대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2e609f7e7f37cf2b52c7,한양사이버대학교,한양사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2ecbc916877b2f124fe9,동강대학교,동강대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2ee0c9c8fd7ddc0789e2,계명대학교,계명대학교,대학교,제2캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2f61321f44f8cdb617de,을지대학교,을지대학교,대학교,제3캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2f8012eda810b012dc97,서울디지털대학교,서울디지털대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_2f83b2469a2ec798980f,경성대학교,경성대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_304bef7cb48e18955c96,부산가톨릭대학교,부산가톨릭대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_315ad3157bce5a3802e5,재능대학교,재능대학교,전문대학,제1캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_330ce4af0eeb7ab4d363,동서대학교,동서대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_335404970ad8d4af9e61,한림대학교,한림대학교,대학교,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_33be939bb3addc1931a1,한국침례신학대학교,한국침례신학대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_33dd26fae7d636618db9,대전과학기술대학교,대전과학기술대학교,전문대학,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_343f67de75f5419a3044,경동대학교,경동대학교,대학교,제3캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_34b1dc9e279077670f24,광신대학교,광신대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_34f8260f0001430a95cb,한국폴리텍 VI 대학 대구캠퍼스,한국폴리텍vi대학대구캠퍼스,기능대학,제1캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_34ff727cda77b0a85ae1,문경대학교,문경대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_352e8776a9a75d894f6d,강원관광대학교,강원관광대학교,전문대학,본교,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_35dba8956c06feee2078,광양보건대학교,광양보건대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3699dfb7c8b2b020cbe5,건양대학교,건양대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_36e27e3c750e1de82f83,성균관대학교,성균관대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_37394e471b6c4e529cfd,경남도립남해대학,경남도립남해대학,전문대학,제1캠퍼스,경남,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3745f0b262609027cde0,한국에너지공과대학교,한국에너지공과대학교,대학교,제1캠퍼스,전남광주,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_37a11c2aefc5a4e0f12e,한국폴리텍 IV 대학 대전캠퍼스,한국폴리텍iv대학대전캠퍼스,기능대학,제1캠퍼스,대전,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_386408c5cba8b570f379,한국예술종합학교,한국예술종합학교,각종대학(대학),제2캠퍼스,서울,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_387feac5d4786ff9a657,부산대학교,부산대학교,대학교,제1캠퍼스,부산,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_388be43130429c887439,두원공과대학교,두원공과대학교,전문대학,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3957220e7e44da380fef,부산경상대학교,부산경상대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_39922985bbb41da653bd,성신여자대학교,성신여자대학교,대학교,제2캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_39984f095ba1b8938539,한국공학대학교,한국공학대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_39c90e5ddf64da5f71dd,부천대학교,부천대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3a063d7fe25da86217dc,대전대학교,대전대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3a1be21939c3fba1e9c6,숭의여자대학교,숭의여자대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3a32dd73fe2a4bb1e666,부산외국어대학교,부산외국어대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3a62426ce09a31c9c96b,경북보건대학교,경북보건대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3b5899704216fe6121ef,전남과학대학교,전남과학대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3b91c5fb8fe543790886,송원대학교,송원대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3bbd5fe19554fc1ef8a7,한신대학교,한신대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3ceb85f9e56bafc402bd,동우대학,동우대학,전문대학,본교,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_3f766a7a49ec5dd9598b,국립경국대학교,국립경국대학교,대학교,제1캠퍼스,경북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_3f8d44a4547bfbdd8269,장안대학교,장안대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_40827310457ba814c8b0,대경대학교,대경대학교,전문대학,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_40ae2e4cbd5792440af4,장로회신학대학교,장로회신학대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_411522cc0c06ccf97057,조선대학교,조선대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4164d042fba401e060b0,경남과학기술대학교,경남과학기술대학교,대학교,본교,경남,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_4359b8627aecdaa8eb76,국립목포해양대학교,국립목포해양대학교,대학교,제1캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4367746726bed35ecf17,중원대학교,중원대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_43c134c2e496bd36610e,호남대학교,호남대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_44740a740974263c1ace,동아보건대학교,동아보건대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4492ade7a30167589d2c,한양대학교 ERICA캠퍼스,한양대학교erica캠퍼스,대학교,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_449d3e2c5ba2354473ad,서울한영대학교,서울한영대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_449f831c8289dede5d43,계명대학교,계명대학교,대학교,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_44b3aad2e82aba19007c,한동대학교,한동대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_44b6155bf8b534d0bd85,협성대학교,협성대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_44d161b9beb184514957,화신사이버대학교,화신사이버대학교,사이버대학(대학),제1캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_452dc69fb56ca8c48289,국제예술대학교,국제예술대학교,전공대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_45fd6df327e048280593,신한대학교,신한대학교,대학교,제2캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_466298ecd12da662abba,한국폴리텍 V 대학 순천캠퍼스,한국폴리텍v대학순천캠퍼스,기능대학,제1캠퍼스,전남광주,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_46e982771bea0e1241d5,국립한국교통대학교,국립한국교통대학교,대학교,제3캠퍼스,경기,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4765a9a9cd87d0362964,강원도립대학교,강원도립대학교,전문대학,제1캠퍼스,강원,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_48a078c5e6d6535b88d3,이화여자대학교,이화여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_492e09555d77558e23c9,진주보건대학교,진주보건대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_494a72a109a534a0d08a,건국대학교,건국대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4956d507b95a912c19fc,한국폴리텍 특성화대학 항공캠퍼스,한국폴리텍특성화대학항공캠퍼스,기능대학,제1캠퍼스,경남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_498a2929c0c6dd0eca81,영산대학교,영산대학교,대학교,제1캠퍼스,경남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_49d32d4160735da57f8b,숭실대학교,숭실대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_49dfb193809aee3f5102,한국전통문화대학교,한국전통문화대학교,대학교,제1캠퍼스,충남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_49e30c1df30885d5c747,나사렛대학교,나사렛대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_49f8b8633f77903dcdbc,구미대학교,구미대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4a6b4830dd77ebcc9bc0,전남대학교,전남대학교,대학교,제2캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4a97c4cc671a275e5979,부산대학교,부산대학교,대학교,제2캠퍼스,경남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4a9ef9ac2730686c501f,국립부경대학교,국립부경대학교,대학교,제1캠퍼스,부산,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4ab59385e53957dfbcde,나주대학교,나주대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4be552b6275aa5d668c3,한국폴리텍 I 대학 서울강서캠퍼스,한국폴리텍i대학서울강서캠퍼스,기능대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4ca410b6c5e4a71f547b,한국폴리텍 VII 대학 동부산캠퍼스,한국폴리텍vii대학동부산캠퍼스,기능대학,제1캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4d24eff4fedd10dd495c,전북대학교,전북대학교,대학교,제2캠퍼스,전북,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4d9904c8f9c7f45a01d8,세종사이버대학교,세종사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4d9df020f15bf5c73d87,동의대학교,동의대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4ecf5f20219beec0f228,남부대학교,남부대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4f198c3f23168d60a208,아주자동차대학교,아주자동차대학교,전문대학,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4f7532e70d85212689f1,경북대학교,경북대학교,대학교,제1캠퍼스,대구,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_4fb9cef5e662a04c9e56,조선간호대학교,조선간호대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5006b670914477922f27,한양대학교(ERICA),한양대학교(erica),대학교,분교,경기,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_50ece334cc9e6ae5ba17,서울대학교,서울대학교,대학교,제2캠퍼스,서울,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5103c785c07efd57077b,제주대학교,제주대학교,대학교,제1캠퍼스,제주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_513dc6d4deac90f3be5f,대구대학교,대구대학교,대학교,제2캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5173dd704936e7284174,대전신학대학교,대전신학대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_51b2b30908454ccfd031,안양대학교,안양대학교,대학교,제2캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5367df041b69c43f6e96,강서대학교,강서대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_536bba45a857612172df,경인교육대학교,경인교육대학교,교육대학,제2캠퍼스,경기,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_54197327ff4a27c5e4c5,연암대학교,연암대학교,전문대학,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5446a5299766921b8ee2,태재대학교,태재대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_551140817fe2282ba2ad,영남이공대학교,영남이공대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5563cfbe7852fef407fd,충남도립대학교,충남도립대학교,전문대학,제1캠퍼스,충남,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_55cd8559f9b3ca88070e,한국과학기술원,한국과학기술원,대학교,제1캠퍼스,대전,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_562a9cc92fed13e3ed51,춘해보건대학교,춘해보건대학교,전문대학,제1캠퍼스,울산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_57190208089e0329bc42,한국과학기술원,한국과학기술원,대학교,본교,대전,special_corporation,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_5733399ec09254692bfa,충남대학교,충남대학교,대학교,제1캠퍼스,대전,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_594b2f8e47b3f36feaf3,한국복지대학교,한국복지대학교,전문대학,본교,경기,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_5a7d54397851e22a0716,가천대학교,가천대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5b33a4f3f3617c8c4ec5,대구가톨릭대학교,대구가톨릭대학교,대학교,제3캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5b63a30536c120506952,가톨릭상지대학교,가톨릭상지대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5b900fa71e95433bdccb,부산여자대학교,부산여자대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5beaec5992099f930ebb,예원예술대학교,예원예술대학교,대학교,제2캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5bf124a57bc575eae34b,호서대학교,호서대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5c557ae46a5f89786f6c,유원대학교,유원대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5c6e6849f0773f3918ed,숙명여자대학교,숙명여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5d0a978e7299c744c6dc,신한대학교,신한대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5dc2a33865920b0e571c,위덕대학교,위덕대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5e06720179c0ca404e55,고려사이버대학교,고려사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5e3398c20d2a7b518194,경복대학교,경복대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5e36714d29cb1951336e,아신대학교,아신대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_5e9aa7600a0a15be0500,울산과학대학교,울산과학대학교,전문대학,제2캠퍼스,울산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6000f1e22e658f53bf33,한국폴리텍 V 대학 전남캠퍼스,한국폴리텍v대학전남캠퍼스,기능대학,제1캠퍼스,전남광주,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_600e849f12d7f56a59c3,신흥대학교,신흥대학교,전문대학,본교,경기,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_605068173918eb62f82f,서울시립대학교,서울시립대학교,대학교,제1캠퍼스,서울,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6076e86a34bdb7c21027,서울교육대학교,서울교육대학교,교육대학,제1캠퍼스,서울,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_607e308ff0347d118f3a,배재대학교,배재대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_60d7959b4e80f7bf28ce,인하대학교,인하대학교,대학교,제1캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_60faa8ffef06e6174a44,강원대학교,강원대학교,대학교,제1캠퍼스,강원,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_61183ae2c53bf4e9dbf0,세한대학교,세한대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_618529e529ebda960557,국립공주대학교,국립공주대학교,대학교,제1캠퍼스,충남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_61d62cabb254225a0c10,한국복지사이버대학교,한국복지사이버대학교,사이버대학(전문),제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_631eece36c50dcde9ad2,선린대학교,선린대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6324b594c1e8326cd33d,제주한라대학교,제주한라대학교,전문대학,제1캠퍼스,제주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_63f388900ca59a53b7a4,한국폴리텍 VI 대학 영남융합기술캠퍼스,한국폴리텍vi대학영남융합기술캠퍼스,기능대학,제1캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_63fdf0cfa026093f2197,대전보건대학교,대전보건대학교,전문대학,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_64577b32415c93ecb6b8,수성대학교,수성대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6475ef4b67d3f5195113,강릉영동대학교,강릉영동대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_665da4b73f3dc6190f46,전북대학교,전북대학교,대학교,제1캠퍼스,전북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_66b5bc8e258dfc7c6cc4,김해대학교,김해대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6777652e39d2a0a2eaa0,한국폴리텍 I 대학 제주캠퍼스,한국폴리텍i대학제주캠퍼스,기능대학,제1캠퍼스,제주,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_67c532adb72d5f89b7e4,가톨릭대학교,가톨릭대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_67dd1699ed858bcbf5ef,한양여자대학교,한양여자대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_693e87a7104ab90b0fd5,서라벌대학교,서라벌대학교,전문대학,본교,경북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_699beef6c0c83cb79e77,가천대학교,가천대학교,대학교,제2캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6a281131617fe1273168,공주교육대학교,공주교육대학교,교육대학,제1캠퍼스,충남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6a73747b3abd591aca8f,서일대학교,서일대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6ac2e916794e83187ba3,백석문화대학교,백석문화대학교,전문대학,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6af2dcb1bc94c5436f2a,국제사이버대학교,국제사이버대학교,사이버대학(대학),제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6c18b6d13b9466520e6c,경남도립거창대학,경남도립거창대학,전문대학,제1캠퍼스,경남,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6cf322c051e7e8f5666d,가야대학교(고령),가야대학교(고령),대학교,제2캠퍼스,경북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_6d328a36d366928b739b,중앙승가대학교,중앙승가대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6d826dc91cde17029dd8,서강대학교,서강대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_6d90d173760d06f85ccf,한국방송통신대학교,한국방송통신대학교,방송통신대학교,제1캠퍼스,서울,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_72380776f9e2bf58f6b8,부산보건대학교,부산보건대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_724a782c2d1c62c48cbc,광주가톨릭대학교,광주가톨릭대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_728a460034e9d21b4ed0,창신대학교,창신대학교,대학교,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_72ca41db612f34367415,우석대학교,우석대학교,대학교,제2캠퍼스,충북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_731e15ef572401f1d1be,연세대학교(미래),연세대학교(미래),대학교,분교,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_73da6a09963ef110f5ff,한국폴리텍 V 대학 전북캠퍼스,한국폴리텍v대학전북캠퍼스,기능대학,제1캠퍼스,전북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_73ed7423e67776cffbe5,울산과학대학교,울산과학대학교,전문대학,제1캠퍼스,울산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_740b641b2ed3af00ec36,대경대학교,대경대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_74cbeefa236b1bd3015f,선문대학교,선문대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7613d79935e3734a03e3,부산디지털대학교,부산디지털대학교,사이버대학(대학),제1캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_764c74496ed78ff47280,경희대학교,경희대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_76df79a862cf3b0073ee,동덕여자대학교,동덕여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_77700941eb2ada73620a,경북과학대학교,경북과학대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7773ece3cd12f65551e7,대구경북과학기술원,대구경북과학기술원,대학교,제1캠퍼스,대구,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_779ae9e229aff925f4c2,농협대학교,농협대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_779d08823fbc1e766053,영남외국어대학,영남외국어대학,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_77fcc674eab302b34733,영남신학대학교,영남신학대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7884a7236decaf3bd63f,인천가톨릭대학교,인천가톨릭대학교,대학교,제2캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_78deee98f403e960c871,단국대학교,단국대학교,대학교,제2캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_790b6f4f2c47147ca834,예원예술대학교,예원예술대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_79393db92bc59b9e7cb6,포스코기술대학,포스코기술대학,사내대학(전문),제2캠퍼스,전남광주,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_795de2e6b669cba3999e,홍익대학교,홍익대학교,대학교,제2캠퍼스,세종,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_795fa6c707c36dc8d886,울산과학기술원,울산과학기술원,대학교,제1캠퍼스,울산,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7c1ba6804f7a3b0873d1,가톨릭관동대학교,가톨릭관동대학교,대학교,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7c81c7a31fb1314ed223,원광보건대학교,원광보건대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7c891be090907df02643,정화예술대학교,정화예술대학교,전공대학,제2캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7cc327663247401981d9,대덕대학교,대덕대학교,전문대학,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7d60890eece5cd36b695,성공회대학교,성공회대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7ee3f77f163ab3a2f314,우송대학교,우송대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7f3031b486756b2a2155,제주국제대학교,제주국제대학교,대학교,제1캠퍼스,제주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7f56993fd6cf10257120,정석대학,정석대학,기술대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_7fc6697447fee6e4be91,세경대학교,세경대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8032db928e278a6f12fd,명지대학교 인문캠퍼스,명지대학교인문캠퍼스,대학교,제2캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_803e7afc79f5f6e0ba93,경상국립대학교,경상국립대학교,대학교,제2캠퍼스,경남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_805c3a01ef04b0f8b253,순천향대학교,순천향대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_80cd678eaf6795f3f4f4,서울여자간호대학교,서울여자간호대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_81ecfe64c6ad664d98cb,동국대학교(WISE),동국대학교(wise),대학교,분교,경북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_820d518d0108aa4083c8,정화예술대학교,정화예술대학교,전공대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8253415cb1f0c99c8b5a,덕성여자대학교,덕성여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_83e5ea79ac3f3ed467e2,중앙대학교,중앙대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_843b95daa892fd9878d2,경동대학교,경동대학교,대학교,제4캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_84e598e04538031d49b9,김포대학교,김포대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_84e97b1e80975473191d,진주교육대학교,진주교육대학교,교육대학,제1캠퍼스,경남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_858f1d6cf07f75f69840,한국열린사이버대학교,한국열린사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_861a47ac2e555b9f82f1,제주산업정보대학,제주산업정보대학,전문대학,본교,제주,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_864ee31a45566e4c0d50,한국폴리텍 VI 대학 영주캠퍼스,한국폴리텍vi대학영주캠퍼스,기능대학,제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_86b273d9730e528133fa,동양대학교,동양대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_86e55ed1a44e8960b874,포항대학교,포항대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_873345a505f0efccb136,서남대학교,서남대학교,대학교,본교,전북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_879ef0b0cf86bf067d0d,영남대학교,영남대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_88b48e4a882cd7dd0b15,영진전문대학교,영진전문대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_88e24f45fde394a00de8,가톨릭꽃동네대학교,가톨릭꽃동네대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_89326c03b2fb4d0e572d,고려대학교,고려대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8a8a03196f1338279596,명지대학교,명지대학교,대학교,제2캠퍼스,서울,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_8ab5e0027f7fa9541a9a,전남도립대학교,전남도립대학교,전문대학,제1캠퍼스,전남광주,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8adb57d3b1f995c335fa,전주비전대학교,전주비전대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8b88703bdab1e5c99048,경북대학교,경북대학교,대학교,제2캠퍼스,대구,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8bd9f44061a2a5b26525,경인교육대학교,경인교육대학교,교육대학,제1캠퍼스,인천,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8d15f318c9fbddbc5c4a,전주대학교,전주대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8dc170566d8ef3c1d105,한세대학교,한세대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8edbb000c7fce3dc1e2d,한국폴리텍 V 대학 광주캠퍼스,한국폴리텍v대학광주캠퍼스,기능대학,제1캠퍼스,전남광주,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_8f573933d0404f968c87,한남대학교,한남대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_90043a20d8049d8c2af8,가톨릭대학교,가톨릭대학교,대학교,제3캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_905eca42e98b89c39b5c,경남정보대학교,경남정보대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_90a8c9a1c4e36993478a,영남대학교,영남대학교,대학교,제2캠퍼스,대구,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_918ec4afbb17e5dd144c,혜전대학교,혜전대학교,전문대학,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9397a296575a5f906ee5,국립순천대학교,국립순천대학교,대학교,제1캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_93f304a261269248ac84,연세대학교 미래캠퍼스,연세대학교미래캠퍼스,대학교,제1캠퍼스,강원,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_946663ca13317ca4a1a1,국립강릉원주대학교,국립강릉원주대학교,대학교,제2캠퍼스,강원,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_94b8766c6477917639a7,경동대학교,경동대학교,대학교,제2캠퍼스,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_953124938d1d42bb5d94,대구공업대학교,대구공업대학교,전문대학,제1캠퍼스,대구,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_96222c4b1d7faffe5907,동서울대학교,동서울대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9650beeea4bf0f7128b3,사이버한국외국어대학교,사이버한국외국어대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_96df3b85f71853c48037,춘천교육대학교,춘천교육대학교,교육대학,제1캠퍼스,강원,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_97a311b669a68fc69c4d,상명대학교,상명대학교,대학교,제2캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_97e348f2a2349366b740,목포가톨릭대학교,목포가톨릭대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9804864a1171a7fb5d82,고신대학교,고신대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_98a12deca208dee09ec0,한라대학교,한라대학교,대학교,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_98a8bfffae38e265933d,청강문화산업대학교,청강문화산업대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9946fdcddfebdd5bbb06,강동대학교,강동대학교,전문대학,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_997eb0b7b043dfd2e7b2,순복음총회신학교,순복음총회신학교,각종대학(대학),제1캠퍼스,충북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_99ab3fda382d478e58a8,청주대학교,청주대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9a1051afe85d2443a07d,군장대학교,군장대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9a88eb5ac613e9498979,수원여자대학교,수원여자대학교,전문대학,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9b1bd6a999374880eb7f,김천대학교,김천대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9bd8c43202e8ce7c7ecc,동서대학교,동서대학교,대학교,제2캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9be780b6749b166b0c73,전주교육대학교,전주교육대학교,교육대학,제1캠퍼스,전북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9c46de085931db2fda6c,한국폴리텍 V 대학 익산캠퍼스,한국폴리텍v대학익산캠퍼스,기능대학,제1캠퍼스,전북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9ceec04a4c376f6fd42a,성심외국어대학,성심외국어대학,전문대학,본교,부산,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_9cfcf9e63657c3fa0d19,가야대학교,가야대학교,대학교,제1캠퍼스,경남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9d6a7cf744f0dd57711a,울산과학기술원,울산과학기술원,대학교,본교,울산,special_corporation,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_9d7e96d8776013ba30c1,한림성심대학교,한림성심대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9d9e23f861a33cfd8266,경남대학교,경남대학교,대학교,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9e42e7536fbbafdb90ab,두원공과대학교,두원공과대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9e54450e4e432138c156,경상국립대학교,경상국립대학교,대학교,제3캠퍼스,경남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9e89f8235d87b9b72246,수원대학교,수원대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_9ebb8afb8721f81ccdf6,한국예술종합학교,한국예술종합학교,각종대학(대학),제1캠퍼스,서울,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a02bb9fb7031cb60192f,한양대학교,한양대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a20833b8a54278175980,경운대학교,경운대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a24ab63bec32b2af03e4,동명대학교,동명대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a2b1770a8c10f71411ec,우석대학교,우석대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a357f7ee202ef1cfc0aa,국립창원대학교(남해캠퍼스),국립창원대학교(남해캠퍼스),대학교,제3캠퍼스,경남,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_a3c97802eac869b13e0a,유원대학교,유원대학교,대학교,제2캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a599cf0607fec57a6905,한국에너지공과대학교,한국에너지공과대학교,대학교,본교,전남광주,special_corporation,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_a81f324e46cdb3ddc32e,청운대학교,청운대학교,대학교,제1캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a825ca88e47eb082ec5d,아주대학교,아주대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_a8e6aaa3acafb932430b,한국폴리텍 VII 대학 진주캠퍼스,한국폴리텍vii대학진주캠퍼스,기능대학,제1캠퍼스,경남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_aac054608999506331a7,대구미래대학교,대구미래대학교,전문대학,본교,경북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_aadef8c8fe74ca45a62b,조선이공대학교,조선이공대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ab6e3283db7ff87bda90,호서대학교,호서대학교,대학교,제3캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ad3fe2e4f929ea1cbe59,서남대학교,서남대학교,대학교,제2캠퍼스,충남,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_ad7bcf62403d6612fbca,국립군산대학교,국립군산대학교,대학교,제1캠퍼스,전북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_adcfe1bbf62f64b4d8ec,가야대학교(김해),가야대학교(김해),대학교,본교,경남,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_addfd42a003222fb6528,성운대학교,성운대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ae006c1b02ab0292ca7a,서울장신대학교,서울장신대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ae44d7cf3ccc9615d4ab,원광디지털대학교,원광디지털대학교,사이버대학(대학),제1캠퍼스,전북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ae9515b87571465daeed,한국교원대학교,한국교원대학교,교육대학,제1캠퍼스,충북,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_aef1fea098c106a9a28b,고신대학교,고신대학교,대학교,제2캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_af404f16321976fbd5ce,인제대학교,인제대학교,대학교,제2캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_af6b1717d4208669b273,디지털서울문화예술대학교,디지털서울문화예술대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b025e3daf8f84443e476,대원대학교,대원대학교,전문대학,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b0c1232006bfbeb0e906,추계예술대학교,추계예술대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b10cee5d9ec4faefffce,서울신학대학교,서울신학대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b198d89b81669d660cd7,상지영서대학교,상지영서대학교,전문대학,본교,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_b1d4c835402761547027,서울사이버대학교,서울사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b20c43b94fc8556556e8,수원가톨릭대학교,수원가톨릭대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b2c4a366faf393b2c666,한서대학교,한서대학교,대학교,제2캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b2ff2ddda83809b362f8,명지전문대학,명지전문대학,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b3be47e9164979e331c6,서해대학,서해대학,전문대학,본교,전북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_b4d852e1f7c5e6aa3d24,한영대학교,한영대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b53d88f096685fb64351,연성대학교,연성대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b5b7a885c55a29a664c7,국립금오공과대학교,국립금오공과대학교,대학교,제1캠퍼스,경북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b5ca1bc1233b265febef,동아방송예술대학교,동아방송예술대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b5dc20618262634504bb,대구한의대학교,대구한의대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b60de66531773799ca9e,웅지세무대학교,웅지세무대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b624a344c46b1d5d9d53,백석대학교,백석대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b6a283ef992c105bf180,감리교신학대학교,감리교신학대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b759a1ca2a4dec3f7f93,충북보건과학대학교,충북보건과학대학교,전문대학,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b7a7b392cab6deba9d65,서영대학교,서영대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b7c6b5bd430d69d388f5,한국골프과학기술대학교,한국골프과학기술대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b83f1108d75494f7353e,한국농수산대학교,한국농수산대학교,전문대학,제1캠퍼스,전북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b84f34521822631ee063,전북과학대학교,전북과학대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b8aa8e78704fe8af8938,국립목포대학교,국립목포대학교,대학교,제1캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b90e85137f788a48d5d3,대구가톨릭대학교,대구가톨릭대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_b91b84df10ad0bbac447,한국폴리텍 II 대학 남인천캠퍼스,한국폴리텍ii대학남인천캠퍼스,기능대학,제1캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ba005e235f2c5661e2d1,을지대학교,을지대학교,대학교,제1캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ba1a70c4a3230d6099a0,동양미래대학교,동양미래대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_baff59bb2b496d682baa,한국폴리텍 VII 대학 울산캠퍼스,한국폴리텍vii대학울산캠퍼스,기능대학,제1캠퍼스,울산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bb76bd2964dd1d7ea912,한국외국어대학교,한국외국어대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bc16ae6a84e52050777c,청주대학교,청주대학교,대학교,제2캠퍼스,충북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bc312049225b3c1581f6,경인여자대학교,경인여자대학교,전문대학,제1캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bc4b62258f14d76c242b,충청대학교,충청대학교,전문대학,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bcc2585cf96c932d3f61,인천대학교,인천대학교,대학교,제1캠퍼스,인천,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bd2f1490419112b637f9,명지대학교,명지대학교,대학교,본교,경기,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_bd573eda11c1eeeb96c0,대구예술대학교,대구예술대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_be48ef8f7dd9281ae734,신라대학교,신라대학교,대학교,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bf3335cf4d27fd5a897c,극동대학교,극동대학교,대학교,제1캠퍼스,충북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bfd82efc7996737c09da,대신대학교,대신대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bfe06940b732c8df9415,경기대학교,경기대학교,대학교,제2캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_bfe13cd7173662a0a71a,청운대학교,청운대학교,대학교,제2캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c15c90f8c7dd8eb0d7ff,남서울대학교,남서울대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c185a1ca93b7e5981177,한일장신대학교,한일장신대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c1e15954e59e707d4444,백석예술대학교,백석예술대학교,전공대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c3536a785acc00a8fe51,충북도립대학교,충북도립대학교,전문대학,제1캠퍼스,충북,public,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c354dc03e5769ecd774a,신안산대학교,신안산대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c3581c4c81075979eafb,국립공주대학교,국립공주대학교,대학교,제3캠퍼스,충남,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c38d552f659e416542d3,기독간호대학교,기독간호대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c40b7a7661c1ef8c6501,ICT폴리텍대학,ict폴리텍대학,기능대학,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c4ec7f0aa3c28c36ef9c,가톨릭대학교,가톨릭대학교,대학교,제2캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c57bd086921b14f46142,서영대학교,서영대학교,전문대학,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c6af28d4960e768db035,군산간호대학교,군산간호대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c6e941335c791cbf8478,화성의과학대학교,화성의과학대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c76a778faa572c7b6792,동국대학교,동국대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c96c1a57d3c5f6efb2f8,호원대학교,호원대학교,산업대학,제1캠퍼스,전북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_c9eff7dff0cfcacc4ebc,예수대학교,예수대학교,대학교,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ca31ddc6d84ef63600cc,경상국립대학교,경상국립대학교,대학교,제1캠퍼스,경남,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cb90499602965c02e3a0,용인대학교,용인대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cb9e786fd5da0bec3e88,한국폴리텍 VI 대학 구미캠퍼스,한국폴리텍vi대학구미캠퍼스,기능대학,제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cbe9fcc644db59ef997d,삼육보건대학교,삼육보건대학교,전문대학,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cc5f45c700c6061c8a51,부산장신대학교,부산장신대학교,대학교,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cd0e6c94c990f40b25cb,경남정보대학교,경남정보대학교,전문대학,제2캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_cd2ba1a4b2907804b89a,국립창원대학교(거창캠퍼스),국립창원대학교(거창캠퍼스),대학교,제2캠퍼스,경남,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_ce7498bc33b841b7e1ba,건국대학교(글로컬),건국대학교(글로컬),대학교,분교,충북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_cf84f469e9e9c616b5f7,목포과학대학교,목포과학대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d1352aad24238cd067fe,세종대학교,세종대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d26549935bbbdcc0487e,건양사이버대학교,건양사이버대학교,사이버대학(대학),제1캠퍼스,대전,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d34039eed06c530c14de,서울예술대학교,서울예술대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d35d0282825b4d0dd3bc,창원문성대학교,창원문성대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d467060a353df5bacb3c,신구대학교,신구대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d4f090a3c35499affac4,인하공업전문대학,인하공업전문대학,전문대학,제1캠퍼스,인천,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d57fbf60aa1f38939138,한려대학교,한려대학교,대학교,본교,전남광주,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_d5a11e9653eaa6529559,한국폴리텍 II 대학 화성캠퍼스,한국폴리텍ii대학화성캠퍼스,기능대학,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d5e9c2c5554b25b9e3ac,백제예술대학교,백제예술대학교,전문대학,제1캠퍼스,전북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d72338fe42d17f94ff41,숭실사이버대학교,숭실사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d727ba9d9ab7c81a3762,신경주대학교,신경주대학교,대학교,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d72c1728127b818e8aa8,삼성전자공과대학교,삼성전자공과대학교,사내대학(대학),제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d86bfd372474cc6fc5cf,을지대학교,을지대학교,대학교,제2캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d88434c48ff081269c98,국립한밭대학교,국립한밭대학교,대학교,제1캠퍼스,대전,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_d93c9beeb9be4fbb1f54,한국항공대학교,한국항공대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_da5f94ea8740bafe4b34,여주대학교,여주대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dbb5c5dda61514ccee55,광주교육대학교,광주교육대학교,교육대학,제1캠퍼스,전남광주,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dc2d8977a4121778248d,청암대학교,청암대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dcae2f20a429cd9a586c,한국폴리텍 특성화대학 바이오캠퍼스,한국폴리텍특성화대학바이오캠퍼스,기능대학,제1캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dcc01618c36b7d895842,세계사이버대학,세계사이버대학,원격대학(전문),제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ddfc716f2c66c684823b,서경대학교,서경대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dec3dc242ce800f741ec,SPC식품과학대학,spc식품과학대학,사내대학(전문),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dedfdea0fbfeb3b13e19,서울여자대학교,서울여자대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_dee5a03871513bcd894b,한국폴리텍 특성화대학 로봇캠퍼스,한국폴리텍특성화대학로봇캠퍼스,기능대학,제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_df1000c1a19df6eda0a8,고려대학교(세종),고려대학교(세종),대학교,분교,세종,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_df6a4b52114b87518eb0,호산대학교,호산대학교,전문대학,제1캠퍼스,경북,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e020a476dc23335d98a2,한국성서대학교,한국성서대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e024be268df7245c0d64,국립강릉원주대학교,국립강릉원주대학교,대학교,본교,강원,national,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_e046ec3366afdbbbaead,인제대학교,인제대학교,대학교,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e297639724f3e1a30596,용인예술과학대학교,용인예술과학대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e2deed39280e4e0806ee,홍익대학교 세종캠퍼스,홍익대학교세종캠퍼스,대학교,제2캠퍼스,세종,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e2f30c29326073171467,경민대학교,경민대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e3097e0d3d8374b64c4c,한국폴리텍 I 대학 서울정수캠퍼스,한국폴리텍i대학서울정수캠퍼스,기능대학,제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e4178b2b1b6a2aa3ebcb,상지대학교,상지대학교,대학교,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e427c46fbd73fe379fe5,중앙대학교,중앙대학교,대학교,제2캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e486a207041d29cb68aa,평택대학교,평택대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e4acceb8ac684a584c88,광주과학기술원,광주과학기술원,대학교,제1캠퍼스,전남광주,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e7e5719e5aa29c258080,한서대학교,한서대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e8a8bbbcb04ceca48227,동원과학기술대학교,동원과학기술대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e8eb7879b70b7ab0ee8b,수원여자대학교,수원여자대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e90cec5e49547f978fd7,재능대학교,재능대학교,전문대학,제2캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_e97ef805b21affda2ca2,경북도립대학교,경북도립대학교,전문대학,본교,경북,public,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_e9c5315f39aa6dac17d9,글로벌사이버대학교,글로벌사이버대학교,사이버대학(대학),제1캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_eb4ed41bc14a1b1c3123,강원대학교,강원대학교,대학교,제2캠퍼스,강원,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_eb97b579c08592b10c5a,삼육대학교,삼육대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ebb894cfebfa9b0d7d53,광운대학교,광운대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ebc6034b4ff7a5e47e62,국립한국교통대학교,국립한국교통대학교,대학교,제2캠퍼스,충북,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ec05f91f6a11e47f25f0,신성대학교,신성대학교,전문대학,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ec7cbf13d98ab9f267a9,국립한국해양대학교,국립한국해양대학교,대학교,제1캠퍼스,부산,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ecaf317226a8a174862f,경기과학기술대학교,경기과학기술대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ece081cce78e47924a22,한중대학교,한중대학교,대학교,본교,강원,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_ed65e684f3e714fa54fb,경희사이버대학교,경희사이버대학교,사이버대학(대학),제1캠퍼스,서울,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_edd562b1d1d3f2a8c68f,국민대학교,국민대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_edf042b7ffe45fdf381e,영산선학대학교,영산선학대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_edf83269e5116093b1fc,대구경북과학기술원,대구경북과학기술원,대학교,본교,대구,special_corporation,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_ee3a997714864283b8fa,중부대학교,중부대학교,대학교,제1캠퍼스,충남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ee6f5e54295a58efe57a,홍익대학교,홍익대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_eec7afa9de616682e159,서울대학교,서울대학교,대학교,제1캠퍼스,서울,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_eef094c8515fcfa13f57,초당대학교,초당대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ef382735c9658f9d3d88,영남사이버대학교,영남사이버대학교,원격대학(대학),제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f0748fc4d8d29db6910d,순천제일대학교,순천제일대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f0d5c7931bab59a6653d,단국대학교,단국대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f11b27e8cb02ed197bb1,대진대학교,대진대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f1c218e2f17fb160c201,거제대학교,거제대학교,전문대학,제1캠퍼스,경남,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f2dfe6bf9ee923d27894,LH토지주택대학교,lh토지주택대학교,사내대학(대학),제1캠퍼스,대전,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f331ef6c3518e5e94b3b,한국관광대학교,한국관광대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f3d1fb0a80d1b5f37387,한국폴리텍 특성화대학 반도체융합캠퍼스,한국폴리텍특성화대학반도체융합캠퍼스,기능대학,제1캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f4523a3e57ccb6954f42,충북대학교,충북대학교,대학교,제1캠퍼스,충북,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f52b5c8cf3cd0e380bf8,광주보건대학교,광주보건대학교,전문대학,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f5d3ac4fbc33032ee112,포스코기술대학,포스코기술대학,사내대학(전문),제1캠퍼스,경북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f6342163ab0e57e686d4,부산예술대학교,부산예술대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f676bda58335338ba87b,연세대학교,연세대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f68ad7b6efa2a2a51a05,송곡대학교,송곡대학교,전문대학,제1캠퍼스,강원,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f73be5d637ccc3a9de04,호서대학교,호서대학교,대학교,제2캠퍼스,충남,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f7c4858b450dcf2e8965,동원대학교,동원대학교,전문대학,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f7f17e29bafc9407e534,성균관대학교,성균관대학교,대학교,제2캠퍼스,경기,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f7f4cde6ba39bae380d1,광주대학교,광주대학교,대학교,제1캠퍼스,전남광주,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f839fd08e84078450263,한국폴리텍 III 대학 춘천캠퍼스,한국폴리텍iii대학춘천캠퍼스,기능대학,제1캠퍼스,강원,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_f86da5ab3dc02f0a995a,대구외국어대학교,대구외국어대학교,대학교,본교,경북,private,source_only,"[""2025""]","[""academyinfo""]","[""DATASET_ACADEMYINFO""]",false,school-registry-20261106_v1
+SCH_f9fe21616148a2f392dc,한경국립대학교,한경국립대학교,대학교,제2캠퍼스,경기,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fa97fd0c9b0ebe99d2ad,대구교육대학교,대구교육대학교,교육대학,제1캠퍼스,대구,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_faeabe81797cbc3a6b0f,국립경국대학교,국립경국대학교,대학교,제2캠퍼스,경북,national,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fb98c588f1122672e7ce,한남대학교,한남대학교,대학교,제2캠퍼스,대전,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fba673ae58ca374276ad,한성대학교,한성대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fba8307251272d7f9d95,성결대학교,성결대학교,대학교,제1캠퍼스,경기,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fbc2f4e9a5aad291fad3,고려대학교 세종캠퍼스,고려대학교세종캠퍼스,대학교,제1캠퍼스,세종,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fbe6243b605e11b02126,한국폴리텍 IV 대학 청주캠퍼스,한국폴리텍iv대학청주캠퍼스,기능대학,제1캠퍼스,충북,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fc44bed9da2f8d68df6e,부산교육대학교,부산교육대학교,교육대학,제1캠퍼스,부산,national,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fc62f40bfa530e7c020e,한국폴리텍 II 대학 인천캠퍼스,한국폴리텍ii대학인천캠퍼스,기능대학,제1캠퍼스,인천,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fc7ca2b60e575e05665d,서울기독대학교,서울기독대학교,대학교,제1캠퍼스,서울,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fca9a1113d02e774bfb8,건양대학교,건양대학교,대학교,제2캠퍼스,대전,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_fde70f901b794e586608,영산대학교,영산대학교,대학교,제2캠퍼스,부산,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ff3401fd6d026a11cd13,부산과학기술대학교,부산과학기술대학교,전문대학,제1캠퍼스,부산,private,auto_linked_unreviewed,"[""2025""]","[""academyinfo"", ""careernet""]","[""DATASET_ACADEMYINFO"", ""DATASET_CAREERNET""]",false,school-registry-20261106_v1
+SCH_ff3a83596a9bb0ae42de,한국폴리텍 III 대학 강릉캠퍼스,한국폴리텍iii대학강릉캠퍼스,기능대학,제1캠퍼스,강원,private,source_only,[],"[""careernet""]","[""DATASET_CAREERNET""]",false,school-registry-20261106_v1

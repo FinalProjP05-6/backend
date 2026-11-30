@@ -2,8 +2,7 @@
 result, saves review_results.
 
 Order (docs/rule-engine/execution.md "공개 함수와 BE 호출 순서"):
-  check() -> policy-scoped document/row decisions -> original-response adapters -> calculate().
-Money and policy decisions are the Rule Engine's; this module only wires inputs.
+  school registry -> check() -> policy-scoped conditions/rows -> response adapters -> calculate(). Money and policy decisions are the Rule Engine's; this module only wires inputs.
 Like extract-worker: short transaction to claim, short read, the work outside any transaction,
 then one transaction (complete, lease checked) to save.
 """
@@ -28,23 +27,28 @@ from app.db import SessionLocal
 from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
-from app.models import ExtractionResult, ReviewResult
+from app.application import application_sha256
+from app.logging_config import configure_logging
+from app.models import Claim, Document, ExtractionResult, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
 from app.rule_engine.execution_schemas import CalculationRequestV2
 from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_file
+from app.rule_engine.runtime import select_plan
 from app.rule_engine.schemas import CheckRequest
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
-from app.worker.review_inputs import Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys
+from app.worker.review_inputs import (
+    INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
+)
+from app.worker.school_review import SCHOOL_FACT, SchoolReview, SchoolRegistryError
 from app.worker.decision_flow import DecisionRetry, execute_decisions
 from app.worker.decision_context import DecisionContexts, DecisionContextError
 
 log = logging.getLogger("review-worker")
-
 
 
 class ReviewConfigError(Exception):
@@ -71,6 +75,7 @@ class ReviewSetup:
     resolver: PolicyResolver
     input_keys: tuple[str, ...]
     fixture: Fixture | None
+    school_registry: SchoolReview | None = None
     contexts: DecisionContexts | None = None
 
 
@@ -93,13 +98,19 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             fixture = load_fixture(fixture_path, input_keys=keys)
         except FixtureError as e:
             raise ReviewConfigError(error_codes.REVIEW_FIXTURE_INVALID, str(e)) from None
+    school_registry = None
+    if SCHOOL_FACT in keys:
+        try:
+            school_registry = SchoolReview()
+        except SchoolRegistryError as e:
+            raise ReviewConfigError(error_codes.SCHOOL_REGISTRY_INVALID, str(e)) from None
     contexts = None
     if context_path is not None:
         try:
             contexts = DecisionContexts(context_path)
         except DecisionContextError as e:
             raise ReviewConfigError(error_codes.REVIEW_CONTEXT_INVALID, str(e)) from None
-    return ReviewSetup(loaded, resolver, keys, fixture, contexts)
+    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts)
 
 
 @dataclass
@@ -109,21 +120,32 @@ class _Loaded:
     extraction: dict[str, Any]
     review: dict[str, Any]
     timing: dict[str, Any]
+    # The claim's application as submitted (never edited), or None for a claim without one.
+    application: dict[str, Any] | None
+    reuse_key: str
     prior: ReviewResult | None
 
 
-def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient) -> str:
+def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
+               application: dict[str, Any] | None) -> str:
+    # The application is an input too (requested_amount): the same file under another claim with a
+    # different application must not reuse this result.
     return canonical_sha256({
         "input_sha256": job.input_sha256,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
+        "application_sha256": application_sha256(application),
+        "input_rules": INPUT_RULES_VERSION,
         "decision_client_version": client.version,
+        "school_registry_version": setup.school_registry.version if setup.school_registry else None,
         "decision_context_version": setup.contexts.version if setup.contexts else None,
     })
 
 
-def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session]) -> _Loaded:
-    """Short read-only session: the extraction result this job was queued for, and a reusable result."""
+def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
+          session_factory: Callable[[], Session]) -> _Loaded:
+    """Short read-only session: the extraction result this job was queued for, the claim's
+    application, and a reusable result."""
     with session_factory() as session:
         candidates = session.scalars(
             select(ExtractionResult)
@@ -135,11 +157,16 @@ def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
         if row is None:
             raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
+        application = session.scalar(
+            select(Claim.application).join(Document, Document.claim_id == Claim.id)
+            .where(Document.id == job.document_id))
+        reuse_key = _reuse_key(job, setup, client, application)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
-        return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing, prior)
+        return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
+                       application, reuse_key, prior)
 
 
 @dataclass
@@ -161,14 +188,60 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
     problem, RetryLater on a retryable Decision AI error before the last attempt."""
     t0 = time.perf_counter()
     ref = setup.policy.ref
-    inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture)
+    inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture,
+                          application=data.application)
+    school_record = None
+    school_requests, school_responses = [], []
+    if SCHOOL_FACT in setup.input_keys:
+        if setup.school_registry is None:
+            raise PermanentError(error_codes.SCHOOL_REGISTRY_INVALID)
+        school_initial = CheckRequest.model_validate({
+            "request_id": f"school-input-{job.run_id}", "submission_id": f"document-{job.document_id}",
+            "policy": ref.model_dump(), "documents": [inputs.document.model_dump()], "facts": inputs.facts,
+        })
+        _, applicable = select_plan(setup.policy.definition, school_initial.facts)
+        value, school_record = setup.school_registry.prepare(
+            school_initial.facts,
+            conditions=applicable, school_field=data.review.get("fields", {}).get("school_name"),
+            evidence_ids={e["id"] for e in data.extraction.get("evidence", [])},
+        )
+        inputs.facts[SCHOOL_FACT] = value.model_dump(mode="json")
+        inputs.record["facts"][SCHOOL_FACT] = {"source": "rag_school_registry", "value": inputs.facts[SCHOOL_FACT]}
+        inputs.record["school_review"] = school_record
     submission_id = f"document-{job.document_id}"
     initial = CheckRequest.model_validate({
         "request_id": f"check-{job.run_id}", "submission_id": submission_id, "policy": ref.model_dump(),
         "documents": [inputs.document.model_dump()], "facts": inputs.facts,
     })
     checked = check(initial, resolver=setup.resolver)
+    plan, _ = select_plan(setup.policy.definition, initial.facts)
+    rule_results = [row.to_decision_rule() for row in checked.results]
     rule_seconds = time.perf_counter() - t0
+
+    # J3는 조회 불확실성을 보충하는 별도 기관 유형 후보다. 값·정책 위반을 덮어쓰지 않는다.
+    school_decision_seconds = 0.0
+    if school_record and school_record["j3_request"] is not None and plan is not None:
+        school_request = {
+            **school_record["j3_request"], "request_id": f"school-{job.run_id}",
+            "target": {"kind": "document", **inputs.document.model_dump()},
+            "policy": ref.model_dump(), "rule_results": rule_results,
+        }
+        followup = data.review.get("followup", {}).get("action")
+        if any(row.status == "fail" for row in checked.results) or followup == "reject_and_request_reupload":
+            school_response = {"execution_status": "skipped", "condition_status": "needs_review",
+                               "model_result": None, "reason": "기존 규칙 위반 또는 문서 보완 권고를 유지합니다."}
+        else:
+            started = time.perf_counter()
+            school_response = client.classify_school(school_request)
+            school_decision_seconds = time.perf_counter() - started
+            if school_response.get("execution_status") == "failed" and client.is_retryable(school_response):
+                if job.attempt_count < job.max_attempts:
+                    raise RetryLater()
+        school_record["j3_request"] = school_request
+        school_record["j3_response"] = school_response
+        school_requests.append(school_request)
+        school_responses.append(school_response)
+
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
     try:
         decisions = execute_decisions(
@@ -180,8 +253,13 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         raise RetryLater() from None
     inputs.record["decision_execution"] = decisions.execution
     inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None}
-    requests, responses, errors, items = decisions.requests, decisions.responses, decisions.errors, decisions.items
-    decision_seconds = decisions.seconds
+    requests = school_requests + decisions.requests
+    responses = school_responses + decisions.responses
+    errors, items = decisions.errors, decisions.items
+    if school_responses and school_responses[0].get("execution_status") == "failed":
+        errors.insert(0, {"condition_id": "school_official",
+            "code": school_responses[0].get("error", {}).get("code", "DECISION_FAILED")})
+    decision_seconds = school_decision_seconds + decisions.seconds
 
     t2 = time.perf_counter()
     calc = CalculationRequestV2.model_validate({
@@ -196,10 +274,11 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
                     calc.model_dump(mode="json"), result.model_dump(mode="json"), errors, rule_seconds, decision_seconds)
 
 
-def _record(job: ClaimedJob, data: _Loaded, reuse_key: str, client: DecisionClient, setup: ReviewSetup,
+def _record(job: ClaimedJob, data: _Loaded, client: DecisionClient, setup: ReviewSetup,
             outcome: _Outcome | None) -> ReviewResult:
     common = dict(document_id=job.document_id, job_id=job.id, extraction_result_id=data.result_id,
-                  extraction_run_id=data.extraction_run_id, input_sha256=job.input_sha256, reuse_key=reuse_key)
+                  extraction_run_id=data.extraction_run_id, input_sha256=job.input_sha256,
+                  reuse_key=data.reuse_key)
     if outcome is None:  # reuse: copy, pointing at the row that actually ran
         p = data.prior
         return ReviewResult(
@@ -238,15 +317,14 @@ def run_once(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
 def _process(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
              session_factory: Callable[[], Session], job: ClaimedJob, claim_ms: float) -> None:
     t1 = time.perf_counter()
-    reuse_key = _reuse_key(job, setup, client)
     outcome: _Outcome | None = None
     record: ReviewResult | None = None
     error_code: str | None = None
     try:
-        data = _load(job, reuse_key, session_factory)
+        data = _load(job, setup, client, session_factory)
         if data.prior is None:
             outcome = _review(job, data, setup, client)
-        record = _record(job, data, reuse_key, client, setup, outcome)
+        record = _record(job, data, client, setup, outcome)
     except PermanentError as e:
         error_code = e.code
         result = queue.fail(job.id, job.lease_token, error=e.code, code=e.code, retryable=False)
@@ -310,7 +388,7 @@ def _emit(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient, outcome: 
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:

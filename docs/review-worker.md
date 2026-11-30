@@ -4,13 +4,14 @@
 
 저장된 추출 결과를 Rule Engine과 Decision AI에 넘기고, 그 결과를 저장해 `GET /claims/{id}`에서 보여 줍니다. 1차 목표는 **업로드 → 추출 → review 작업 → check → Decision(목업) → calculate → 저장 → 조회**가 한 번 끝까지 도는 것입니다.
 
-> 1차에서 쓰는 정책은 `policies/examples/tuition_integration_*.yaml`(`TUITION-INTEGRATION-v1-draft`)입니다. 사규 4.4.의 국내 일반 4년제 대학 실비 일부만 쓰는 **연동 검증용 예제**이고, 실제 사규 검사나 운영 정책이 아닙니다. 실제 `policies/drafts/tuition_v1.yaml`은 여전히 실행할 수 없습니다.
+> 현재 연동 정책은 `policies/examples/tuition_integration_*.yaml`(`TUITION-INTEGRATION-v2-draft`)입니다. 학교 입력을 fixture에서 명부 조회로 바꿔 v1과 구분합니다. 사규 4.4.의 국내 일반 4년제 대학 실비 일부만 쓰는 **연동 검증용 예제**이고, 실제 사규 검사나 운영 정책이 아닙니다. 실제 `policies/drafts/tuition_v1.yaml`은 여전히 실행할 수 없습니다.
 
 ## 처리 순서
 
 ### 조건별 판단 인계 확장 (#67, 구현 브랜치)
 
-선행 PR #63 위에 쌓는 변경이다. `check()`의 적용 정책·미실행 조건에서 stage 0·1의
+main `b913ee1`(PR #63·#66 병합)을 반영한 확장이다. 신청 정보·입력 규칙·학교 명부의
+출처와 재사용 키를 유지하며 `check()`의 적용 정책·미실행 조건에서 stage 0·1의
 AI/혼합 조건만 실행한다. J5는 선택 계획의 행별 분류, 일반 조건은 정책의
 `decision.scope`에 따라 문서별/행별 요청으로 만든다. 코드 및 stage 2 조건을
 모델 호출로 대체하지 않는다. 정책에 없는 J1~J10을 임의 추가하지 않는다.
@@ -24,27 +25,34 @@ AI/혼합 조건만 실행한다. J5는 선택 계획의 행별 분류, 일반 �
 실행·bundle 해시에 연결해 제공하고, 없으면 Decision AI의 기존 생략 경로를 따른다.
 가족관계·보완 이력·이미지 등의 미구현 입력과 외부 모델 검증은 별도다.
 
-일반 조건은 Decision AI 후속 브랜치 `feature/66-runtime-condition-provider`의
+일반 조건은 [Decision AI PR #67](https://github.com/FinalProjP05-6/decision-ai/pull/67)의
+`feature/66-runtime-condition-provider` 브랜치(검증 커밋 `2ba7075`)에 추가된
 `ConditionPlan` 계약을 함께 사용한다. 구버전 라이브러리는 실제 모드 시작 시
 `DECISION_CLIENT_UNAVAILABLE`로 거부하고 mock 모드는 패키지 없이 유지한다.
 정책에 필수로 등록하지 않은 J4/J6/J7 등을 자동으로 추가하지 않는다. 실행 범위와
 문맥 파일 형식은 [조건별 워커 인계](rule-engine/execution.md#조건별-워커-인계-67)를 따른다.
 
-2026-11-30 로컬 검증: 별도 PostgreSQL 테스트 DB의 backend **1,027 passed**.
+2026-11-30 초기 로컬 검증: 당시 별도 PostgreSQL 테스트 DB의 backend **1,027 passed**.
 동반 Decision AI 브랜치는 **327 passed, 880 subtests passed**. 합성 실행 정책에
 J4·J6·J7을 추가하고 실제 `decide()`/`JevClient`와 고정 SDK 응답을 연결해
 3,000,000원 산정, 입력 누락의 pending·미납 위반·혼합 코드 위반 보존을 확인했다.
 실제 큐 → 원본·판단·계산 결과 저장 → API 조회도 검증했다. 외부 Jev API·모델 정확도·
-운영 사규·실제 인사/보완 관계·배포 검증 수치는 아니다. 기존 PR #63/#66은 수정하지 않았다.
+운영 사규·실제 인사/보완 관계·배포 검증 수치는 아니다.
+최신 main 통합 후에는 backend 전체 **1,230 passed**, 동반 Decision AI **327 passed /
+880 subtests passed**를 확인했다. 학교 조회 → check → 기존 선택적 J3 → 조건별 decide →
+원본 대조 → calculate 순서를 유지한다. 신청액은 실제 신청 정보가 fixture보다 우선하고,
+재사용 키에는 신청 정보·입력 규칙·명부·조건 문맥 버전이 모두 포함된다.
+HTML 작업 화면(#72)은 이 변경에 포함하지 않는다.
 
 ```
 claim(kind=review)                                  ← 짧은 트랜잭션 (큐 인터페이스)
 읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행(다시 계산해 확인) + 재사용할 이전 결과  ← 짧은 세션
 ── 트랜잭션 밖 ─────────────────────────────────────
-입력 조립(값마다 출처) → check()
-  → 선택 정책의 classification_condition_id(item_class)가 미실행이면, 상세 행마다 Decision AI
-  → adapt_item_classification(..., condition_id=선택 정책의 classification_condition_id)
-  → calculate()
+입력 조립(신청 정보와 값별 출처) → 학교 명부 확인 → check()
+  → 기존 선택적 J3(학교 동일성 보류 유지)
+  → 정책의 미판단 AI/혼합 조건별·대상별 Decision AI
+  → 항목 분류와 일반 ConditionDecision을 원본 요청과 대조
+  → calculate(items.classification + decisions)
 ────────────────────────────────────────────────
 complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 ```
@@ -64,14 +72,14 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `facts["integration.review_status"]` | (c) | fixture | 연동 전제 검토자. **기본값으로 넣지 않고** 결과에 `source: fixture`로 남김 |
 | `facts["hr.employee_status"]` | (c) | fixture | 인사 자료 없음 |
 | `facts["history.couple_duplicate"]` | (c) | fixture | 지원 이력 없음 |
-| `facts["hr.school_scope"]` | (c) | fixture | 기관 적격성 확인 출처 없음. OCR 학교명으로 만들지 않음 |
+| `facts["registry.school_type"]` | 명부 | RAG 고정 명부 조회 | 단일 비가상 후보·정책 범위 확인. 모호하면 J3 후보를 기록하고 review 유지 |
 | `facts["history.terms_including_current"]` | (c) | fixture | 이력 없음 |
 | `facts["document.school_name/student_name/academic_year/semester"]` | (a) | document | `review.fields.<id>` → `to_rule_value()` |
 | `items[].amount` | (a) | document | `extraction.tables[kind=detail].cells.paid_amount`. `tuition_payment_table` 양식에만 있음 |
 | `paid_amount` | (a) | document | `review.fields.paid_amount` |
-| `requested_amount` | (b) | fixture | 신청 API에 신청액 없음 |
+| `requested_amount` | (a) | application → fixture | `POST /claims`의 신청 내용(`claims.application.requested_amount`)이 있으면 그 값(`source: application`), 없으면 fixture (#50) |
 | `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
-| `items_complete` | (c) | fixture | 행 목록이 완전한지 확인하는 주체가 없음 |
+| `items_complete` | (a)+(c) | 문서 → fixture → 문서 합계 | 행을 읽지 못했거나 미지원 양식이면 fixture 값과 상관없이 `unknown`. 그다음 fixture 값, fixture 값이 없으면 항목 합계가 실납입액과 맞을 때만 `complete`(#49). 아래 "행 목록 완전성" 참고 |
 | `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |
 
 - `facts` 키는 점이 들어간 문자열 키입니다(`facts["document.semester"]`). 금액은 `CalculationRequestV2`의 전용 필드로 넘깁니다.
@@ -86,15 +94,42 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `integration.review_status` | `연동 전제 확인` |
 | `hr.employee_status` | `재직 정사원` |
 | `history.couple_duplicate` | `false` |
-| `hr.school_scope` | `적격 국내 일반 4년제 대학` |
 | `history.terms_including_current` | `3` |
 | `requested_amount` | `4,000,000` (가상 PDF의 수업료 실제 납입액과 같음. 정책이 `requested_mode: exact`) |
 | `deductible_amount` | `1,000,000` (가상 PDF의 학비감면. `deduction_mode: already_reflected`라 다시 빼지 않음) |
-| `items_complete` | `complete` |
+| `items_complete` | `complete` (지원 양식이고 상세 행이 1개 이상일 때만 적용. 아래 "행 목록 완전성" 참고) |
 
 fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).`로 들어갑니다. 시작할 때 다음 경우는 거부합니다: 정책이 읽지 않는 키(오타), `document.*` 키(문서 값은 fixture로 덮어쓰지 않음), 음수·정수가 아닌 금액, `items_complete`가 `complete/unknown`이 아닌 값.
 
+## 행 목록 완전성 (`items_complete`)
+
+"상세 행이 문서의 전부인가"는 fixture가 아니라 문서가 먼저 정합니다. 행을 하나도 읽지 못했는데 `complete`가 넘어가면, 엔진이 `item_class`를 "전체 항목의 분류가 완료되었습니다"로 분류 대상 없이 통과시키기 때문입니다(11/17 클러스터 E2E, 신청 1번). 엔진 쪽은 #44에서 행이 0개면 `items_complete`와 상관없이 통과시키지 않게 고쳤습니다. 이 규칙은 그와 별개로, 저장되는 입력이 문서와 모순되게(행이 없는데 `complete`로) 남지 않게 합니다.
+
+판단에는 저장된 추출 결과(`extraction`)에서 document-ai 계약(`document-result-v1-draft`)이 정의한 값만 씁니다.
+
+| 순서 | 조건 | `items_complete` | 저장되는 `inputs.items_complete` |
+|---|---|---|---|
+| 1 | `document_type`이 `education_tax_certificate`·`tuition_payment_table`·`tuition_receipt`가 아님(`unknown` 포함), 또는 `issues[].code == "unsupported_document_layout"` | `unknown` | `{"source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}` |
+| 2 | 지원 양식인데 `tables`에 `kind=detail` 행이 0개 | `unknown` | `{"source": "document", "value": "unknown", "reason": "no_rows"}` (+ `fixture_value`) |
+| 3 | 지원 양식이고 상세 행이 1개 이상 | fixture 값 | `{"source": "fixture", "value": "complete"}` |
+| 4 | 3번인데 fixture가 없거나 `items_complete`가 없고, 상세 행의 실납입액과 문서의 실납입액이 모두 확보(`available`)됐으며 합이 정확히 같음 | `complete` | `{"source": "document", "value": "complete", "basis": "items_sum_equals_paid_amount"}` |
+| 5 | 4번 조건이 아님(값 하나라도 미확보, 합이 다름) | `unknown` | `{"source": "none", "value": "unknown"}` |
+
+- `fixture_value`는 fixture에 값이 있었는데 문서 때문에 덮어쓴 경우에만 들어갑니다. fixture 값이 무시되었다는 사실이 결과에서 보이게 하려는 것입니다.
+- 1번은 `unknown` 양식만 보지 않고, 계약에 없는 `document_type`도 미지원으로 봅니다. document-ai가 새 양식을 추가하면 이 목록에 넣을 때까지 금액이 보류됩니다(보수적인 쪽).
+- 엔진은 `items_complete=unknown`이면 `item_class`를 통과시키지 않고 금액을 `undetermined`로 둡니다(행이 있으면 `pending_condition_ids`에 두고, 행이 0개면 #44부터 `review`와 "분류할 항목이 없습니다."). 승인·금액이 늘어나는 변경이 아니라 확인 필요가 늘어나는 변경입니다.
+- 가상 실납입액 표 PDF(`scripts/make_synthetic_payment_table.py`)는 3번이라 지금처럼 `calculated` 4,000,000원까지 갑니다. 영수증 목업(`tuition_receipt`, `tables == []`)은 2번입니다.
+- 4번은 `kind=detail` 행만 더합니다. 합계 행(`kind=total`)은 항목이 아닙니다. 집계 행이 상세 행과 함께 detail로 오면 같은 돈이 두 번 더해져 합이 맞지 않으므로 `unknown`입니다. 지원·제외 분류와 장학금 차감은 이 판단과 별개로 금액 계산 단계에서 다룹니다.
+- 이 순서를 바꾸면 이전 규칙으로 만든 검수 결과가 재사용되지 않도록 `INPUT_RULES_VERSION`을 올립니다(#49에서 `review-inputs-v3`).
+- "행 0개 + complete"를 막는 것은 Rule Engine(#44)의 몫이고, BE는 입력만 바르게 넘깁니다.
+
 ## 정책 로딩
+
+학교 조건은 [학교 검수 처리 정의](school-review.md)를 따른다. fixture가 학교
+적격성을 대신하지 않으며 명부 미일치·미확보는 지급액 확정을 보류한다. J3는 기존
+RAG의 기관 유형 Choice 질문을 Decision AI의 `JevClient`로 호출한다. 공통 `decide()`의
+J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바꾸지 않는다.
+질문 공급자·명부 버전과 BE 실행 정책 버전을 각각 보존한다.
 
 - 이미지 빌드 중에 `policy_review ... --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable`로 컴파일합니다(`Dockerfile`의 `review-worker` 단계). 실행할 수 없는 정책이면 빌드가 실패합니다. 예제 정책이므로 운영 경로가 아니라 `examples/` 아래에 둡니다.
 - 경로는 `REVIEW_POLICY_PATH`로만 정합니다(compose에 명시). 기본값은 없습니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.
@@ -113,7 +148,7 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 
 - **한 번만 반영**: `complete()`가 `lease_token`을 확인하고, 결과 행을 같은 트랜잭션에서 넣습니다. 리스를 잃으면 아무것도 저장하지 않습니다. `job_id` unique 제약이 한 번 더 막습니다.
 - **추출 결과와의 연결**: `extraction_results.bundle_sha256`(0007, 기존 행은 저장된 JSON으로 채움)과 review 작업·결과의 `input_sha256`이 같은 값입니다. 해시는 `-0.0`을 `0.0`으로 바꾼 뒤 계산합니다. JSONB(numeric)는 음의 0을 보존하지 않아서, 그대로 두면 저장 후 다시 계산한 해시가 달라지기 때문입니다.
-- **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`).
+- **재사용**: `reuse_key = sha256(input_sha256, PolicyRef, fixture sha256, Decision 클라이언트 버전, 입력 규칙 버전)`이 같고 오류가 없던 이전 결과가 있으면, Decision을 다시 부르지 않고 복사합니다(`reused_from_id`). 입력 규칙 버전(`INPUT_RULES_VERSION`, `app/worker/review_inputs.py`)은 같은 추출 결과에서 만드는 입력이 바뀔 때 올립니다. 올리지 않으면 이전 규칙으로 만든 결과가 그대로 복사됩니다(같은 파일을 다시 올리면 추출 결과도 재사용되어 `input_sha256`이 같기 때문입니다).
 - `decision_requests`에는 문서 묶음 대신 `{extraction_result_id, document_id, extraction_run_id}`를 저장합니다. 묶음 자체가 `extraction_results` 행이기 때문입니다.
 
 ## 오류와 재시도
@@ -173,6 +208,36 @@ Decision AI 로컬 소스 `4473ea1`과 typesafe-sdk 0.7.6을 사용했다.
 지급 구분별 분리, 잘못된 버전·조건·계획의 호출 차단, 기존 fail·불확실 분류
 보존을 검증했다. Decision AI 미설치 환경에서는 5개 통과·통합 모듈 1개 skip이다.
 DB·큐 전체 통합, 실제 Jev API, 운영 사규·학교 적격성 검증 수치가 아니다.
+
+2026-11-30 PR #63 후속: main의 신청 정보 전달(`application`)과 입력 규칙 버전을
+보존한 상태로 재검증한다. 워커 통합 테스트는 신청 정보가 없는 이전 제출본과, fixture보다
+실제 신청액을 우선하는 제출본을 모두 포함한다. 선택적 Decision AI 모듈은 기본 CI에서
+skip될 수 있으므로 CI 성공과 실제 라이브러리 연결 검증을 구분한다.
+### PR #63의 검증 소스와 후속 작업 구분 (2026-11-30)
+
+**PR #63은 미공개 runtime-condition 변경에 의존하지 않는다.** 공식 Decision AI main
+`765ad21d329ea0cea011e70c75c1e9694cbc0ed9`의 수정 없는 소스로 정책 연결 전용
+**15 passed**를 별도 확인했다. `ALLOWED_FEE_NAMES`, `PROVIDED_POLICY_FEE_NAMES`,
+`build_outbound_item`, `LABEL_PATTERN`도 이 공식 커밋에 있다.
+
+이전 main `2af6688`을 반영할 당시 전체 **1,169 passed**를 확인한 환경에는
+`765ad21` 기반의 로컬 runtime-condition 변경이 들어 있었다. 이 수치는 당시 실험 기록이며
+PR #63에 해당 로컬 변경이 필요하다는 뜻이 아니다. 전용 15건의 공식 소스 재검증 기록을
+기존 문서에서 구분하지 못해 이번에 명시했다.
+
+미공개 변경은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)의
+`feature/66-runtime-condition-provider` 브랜치에서 추적한다. 이는 **이슈 번호이며 PR 번호가
+아니다**. 현재 커밋·푸시·PR 등록 전이다. J5 외의 조건 기준 주입을 위한 후속 작업으로,
+[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과 함께 별도 PR로
+올릴 범위다. PR #63과 학교 명부 PR #66의 병합 선행 조건으로 두지 않는다.
+
+공식 소스 재검증 시에는 editable 설치된 다른 로컬 소스가 아니라 위 커밋의 `git archive`
+추출본을 PYTHONPATH 맨 앞에 지정하고 실제 `decision_ai.__file__` 위치도 확인한다.
+고정 SDK 응답을 사용하며 실제 Jev API·모델 정답률·운영 배포 검증과 구분한다.
+이번 재리뷰에서는 main `52a4ffc`(#49·#59 포함)을 반영하고 공식 커밋 추출본의
+166개 파일이 원본과 같은지 대조한 뒤 전체 **1,179 passed**, 전용 **15 passed**를
+확인했다. 미공개 ConditionPlan이 import되지 않는 것도 확인했다.
+
 
 ## 키 분리
 

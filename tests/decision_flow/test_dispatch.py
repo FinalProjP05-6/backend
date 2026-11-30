@@ -101,7 +101,7 @@ def test_mixed_condition_code_failure_is_not_overridden_by_model(policy, data):
     from app.rule_engine.policy_loader import load_policy_bytes
     raw = policy.definition.model_dump(mode="json")
     mixed = next(c for c in raw["conditions"] if c["id"] == "payment_status")
-    mixed.update(method="code+jev", checks=[{"kind":"allowed_values", "field":"hr.school_scope", "values":["다른 범위"]}])
+    mixed.update(method="code+jev", checks=[{"kind":"allowed_values", "field":"hr.employee_status", "values":["다른 재직 구분"]}])
     changed = load_policy_bytes(json.dumps(raw, ensure_ascii=False).encode())
     initial = data[2].model_copy(update={"policy":changed.ref})
     checked = check(initial, resolver=PolicyResolver([changed]))

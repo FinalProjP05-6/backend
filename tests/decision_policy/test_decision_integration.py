@@ -69,6 +69,13 @@ def request_for(loaded, label="수업료"):
     inputs = build_inputs(bundle["extraction"], bundle["review"], input_keys=keys, fixture=fixture)
     initial = CheckRequest(request_id="check-demo", submission_id="submission-demo", policy=loaded.ref,
                            documents=[inputs.document], facts=inputs.facts)
+    from app.worker.school_review import SCHOOL_FACT, SchoolReview
+    if SCHOOL_FACT in inputs.facts:
+        value, _ = SchoolReview().prepare(initial.facts, conditions=loaded.definition.conditions,
+            school_field=bundle["review"]["fields"]["school_name"],
+            evidence_ids={e["id"] for e in bundle["extraction"]["evidence"]})
+        inputs.facts[SCHOOL_FACT] = value.model_dump(mode="json")
+        initial.facts[SCHOOL_FACT] = value
     checked = check(initial, resolver=PolicyResolver([loaded]))
     request = {"schema_version": "decision-common-request-v1-draft", "request_id": "decision-demo",
         "condition_id": "item_class", "target": {"kind": "row", **inputs.document.model_dump(), "item_id": "detail-1"},
@@ -163,21 +170,25 @@ def test_provider_keeps_version_and_uses_only_policy_options(loaded, plan):
         provider.build({"raw_name": "수업료"}, "OTHER")
 
 
-def test_worker_passes_its_selected_policy_to_real_decision(loaded, monkeypatch):
+@pytest.mark.parametrize("application,fixture_requested", [(None, 3_000_000), ({"requested_amount": 3_000_000}, 4_000_000)])
+def test_worker_passes_its_selected_policy_to_real_decision(loaded, monkeypatch, application, fixture_requested):
     # 엔진 생성까지만 하며 DB 세션·큐·네트워크는 사용하지 않는다.
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test@localhost/test")
     from app.worker.review import ReviewSetup, _review
 
     keys = policy_input_keys(loaded.definition)
     fixture = load_fixture(ROOT / "app/worker/review_fixtures/tuition_integration_demo.json", input_keys=keys)
-    fixture = replace(fixture, money={**fixture.money, "requested_amount": 3_000_000})
-    setup = ReviewSetup(loaded, PolicyResolver([loaded]), keys, fixture)
+    fixture = replace(fixture, money={**fixture.money, "requested_amount": fixture_requested})
+    from app.worker.school_review import SchoolReview
+    setup = ReviewSetup(loaded, PolicyResolver([loaded]), keys, fixture, school_registry=SchoolReview())
     bundle = document()
-    data = SimpleNamespace(**bundle, result_id=1)
+    data = SimpleNamespace(**bundle, result_id=1, application=application)
     job = SimpleNamespace(document_id=1, run_id="demo-run", attempt_count=1, max_attempts=3)
     client, sdk = client_for(monkeypatch, "수업료")
     outcome = _review(job, data, setup, client)
     assert outcome.calculation_result["amount"] == 3_000_000
+    assert outcome.calculation_request["requested_amount"]["value"] == 3_000_000
+    assert outcome.inputs.record["money"]["requested_amount"]["source"] == ("application" if application else "fixture")
     assert outcome.decision_responses[0]["policy_version"] == loaded.ref.policy_version
     assert outcome.decision_requests[0]["policy_version"] == loaded.ref.policy_version
     assert len(sdk.calls) == 1

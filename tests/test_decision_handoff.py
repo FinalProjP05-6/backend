@@ -34,7 +34,9 @@ def test_generic_decisions_are_saved_and_returned(client, upload, policy, data, 
     keys = policy_input_keys(policy.definition)
     inputs = build_inputs(bundle["extraction"], bundle["review"], input_keys=keys, fixture=data[4])
     contexts = contexts_for(policy, (bundle, inputs), tmp_path, submission_id=f"document-{up['document_id']}")
-    setup = ReviewSetup(policy, PolicyResolver([policy]), keys, data[4], contexts)
+    from app.worker.school_review import SchoolReview
+    setup = ReviewSetup(policy, PolicyResolver([policy]), keys, data[4],
+                        school_registry=SchoolReview(), contexts=contexts)
     sdk = SDK()
     assert run_once(PostgresJobQueue(), setup, decision_client(sdk))
     [stored] = _rows()

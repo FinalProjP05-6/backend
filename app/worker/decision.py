@@ -17,6 +17,7 @@ from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
 from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider
 
+
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
 
 # Copied from decision_ai/retry.py RETRYABLE_ERROR_CODES (b60b99d) for the mock only, so tests can
@@ -40,6 +41,8 @@ class DecisionClient(Protocol):
         ...
 
     def close(self) -> None: ...
+
+    def classify_school(self, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
 class DecisionClientError(Exception):
@@ -115,6 +118,11 @@ class MockDecisionClient:
     def close(self) -> None:
         pass
 
+    def classify_school(self, request: dict[str, Any]) -> dict[str, Any]:
+        return {"request_id": request["request_id"], "condition_id": "school_official",
+                "execution_status": "skipped", "condition_status": "needs_review",
+                "model_result": None, "reason": "mock 모드에서는 모호한 기관 유형을 추정하지 않습니다."}
+
 
 def _row(request: dict[str, Any], target: dict[str, Any]) -> dict[str, Any] | None:
     for bundle in request.get("documents", []):
@@ -174,6 +182,7 @@ class DecisionAiClient:
             if condition is None or condition.method == "code" or condition.decision is None:
                 raise PolicyValidationError("선택 정책에 요청한 AI 조건 해석이 없습니다.")
             provider = RuntimeConditionProvider(policy)
+
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 
@@ -182,6 +191,29 @@ class DecisionAiClient:
 
     def close(self) -> None:
         self._client.close()
+
+    def classify_school(self, request: dict[str, Any]) -> dict[str, Any]:
+        """RAG에 정의된 J3 Choice를 기존 Decision AI JevClient로 실행한다.
+
+        공통 decide()의 J5 정책 공급자와 분리하며 학교 동일성이나 적격성을 확정하지 않는다.
+        """
+        base = {"request_id": request["request_id"], "condition_id": "school_official",
+                "target": request["target"], "policy": request["policy"],
+                "criteria_version": request["criteria_version"]}
+        try:
+            answer = self._client.classify(
+                state=request["state"], instructions=request["instructions"],
+                options=request["options"], question_id="school_official",
+            )
+        except self._lib.JevError as e:
+            return {**base, "execution_status": "failed", "condition_status": "error", "model_result": None,
+                    "error": {"code": e.code, "retryable": self._lib.is_retryable_error(e.code)}}
+        uncertain = (answer.confidence is None or answer.confidence < request["confidence_threshold"]
+                     or answer.choice == request["unknown_option"])
+        return {**base, "execution_status": "completed", "condition_status": "needs_review" if uncertain else "classified",
+                "judgment": {"value": None if uncertain else answer.choice},
+                "model_result": {"kind": "choice", **answer.model_dump(mode="json")},
+                "reason": "기관 유형 후보입니다. 학교 동일성·최종 지원 적격성은 확정하지 않습니다."}
 
 
 def make_decision_client(kind: str) -> DecisionClient:

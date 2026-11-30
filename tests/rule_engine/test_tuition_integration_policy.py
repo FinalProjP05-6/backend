@@ -48,7 +48,7 @@ def request_for(loaded, *, support_amount=120000, exclude_amount=20000):
         "integration.review_status": value("연동 전제 확인"),
         "hr.employee_status": value("재직 정사원"),
         "history.couple_duplicate": value(False),
-        "hr.school_scope": value("적격 국내 일반 4년제 대학"),
+        "registry.school_type": value("대학교"),
         "history.terms_including_current": value(8),
     }
     # Document AI의 정규화 필드 형식을 사용한다. 실제 OCR은 호출하지 않는다.

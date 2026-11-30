@@ -56,5 +56,13 @@ def data(policy):
     inputs = build_inputs(extraction, review, input_keys=keys, fixture=fixture)
     initial = CheckRequest(request_id="check-test", submission_id="submission-test", policy=policy.ref,
         documents=[inputs.document], facts=inputs.facts)
+    from app.worker.school_review import SCHOOL_FACT, SchoolReview
+    if SCHOOL_FACT in inputs.facts:
+        value, record = SchoolReview().prepare(initial.facts, conditions=policy.definition.conditions,
+            school_field=review["fields"]["school_name"], evidence_ids={e["id"] for e in extraction["evidence"]})
+        inputs.facts[SCHOOL_FACT] = value.model_dump(mode="json")
+        initial.facts[SCHOOL_FACT] = value
+        inputs.record["facts"][SCHOOL_FACT] = {"source":"rag_school_registry", "value":inputs.facts[SCHOOL_FACT]}
+        inputs.record["school_review"] = record
     checked = check(initial, resolver=PolicyResolver([policy]))
     return bundle, inputs, initial, checked, fixture

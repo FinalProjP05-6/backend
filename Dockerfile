@@ -53,7 +53,7 @@ FROM base AS review-worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY app ./app
 COPY policies ./policies
-# The integration example policy (TUITION-INTEGRATION-v1-draft), compiled at build time with the
+# The integration example policy (TUITION-INTEGRATION-v2-draft), compiled at build time with the
 # same command as docs/rule-engine/execution.md. --require-executable: a policy that cannot run fails
 # the build. It is an integration example, not the company policy, so it goes to examples/ and not
 # to an operational runtime directory. The worker reads it only via REVIEW_POLICY_PATH (compose).

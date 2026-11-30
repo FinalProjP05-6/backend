@@ -19,7 +19,7 @@ class UploadRejected(Exception):
         self.http_status = http_status
 
 
-def _kind(head: bytes) -> str | None:
+def file_kind(head: bytes) -> str | None:
     if head.startswith(b"%PDF-"):
         return "pdf"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -32,7 +32,7 @@ def _kind(head: bytes) -> str | None:
 def check_document(path: Path) -> int:
     """Return the page count, or raise UploadRejected."""
     with path.open("rb") as f:
-        kind = _kind(f.read(8))
+        kind = file_kind(f.read(8))
     if kind is None:
         raise UploadRejected("UNSUPPORTED_FILE", "PDF, PNG, JPEG 파일만 지원합니다.", 415)
     if kind != "pdf":

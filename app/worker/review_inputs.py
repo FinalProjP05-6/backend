@@ -6,9 +6,15 @@ Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" 
   paid_amount <- review.fields.paid_amount, items <- extraction.tables rows of kind=detail with their
   cells.paid_amount. Each value goes through the Rule Engine's to_rule_value(), so not_found stays
   unavailable and is never turned into 0 or "미기재".
+- application: what the applicant entered with the claim (claims.application). Today only
+  requested_amount, which wins over the fixture.
 - fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
-  (HR records, application history, requested amount, scholarship review, list completeness).
+  (HR records, application history, requested amount, scholarship review).
 - none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
+
+items_complete (is the list of detail rows complete?) is decided by the document first. The fixture's
+value is used only when the document gave rows in a layout document-ai supports; otherwise it is
+"unknown" whatever the fixture says, and the saved record says why (see _items_complete).
 
 No value is guessed. A missing input is never filled with a default.
 """
@@ -25,6 +31,14 @@ from app.rule_engine.policy_schemas import PolicyDefinition
 from app.rule_engine.schemas import DocumentRef, Money
 
 FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
+# How inputs are derived from the saved results. Part of the review reuse key (app/worker/review.py):
+# change it whenever this module starts producing different inputs for the same extraction, so results
+# computed with the old rule are not copied.
+INPUT_RULES_VERSION = "review-inputs-v3"
+# document-ai document-result-v1-draft (docs/contract.md): the document types it recognizes. `unknown`
+# is the unsupported layout; it always comes with the issue code below (document_ai/contracts.py).
+SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_payment_table", "tuition_receipt"})
+UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 MONEY_FIELDS = ("requested_amount", "deductible_amount")  # paid_amount comes from the document only
 _BE = "be_review_worker"
@@ -87,8 +101,8 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     unknown = sorted(set(facts) - set(input_keys))
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
-    if any(k.startswith(DOCUMENT_PREFIX) for k in facts):
-        raise FixtureError("document.* values come from the extraction result, not the fixture")
+    if any(k.startswith((DOCUMENT_PREFIX, "registry.")) for k in facts):
+        raise FixtureError("document.* and registry.* values come from verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
         raise FixtureError("fixture facts must be strings, integers or booleans")
     if any(type(v) is not int or v < 0 for v in money.values()):
@@ -117,8 +131,60 @@ def _money(value: dict[str, Any]) -> dict[str, Any]:
     return Money.model_validate(value).model_dump(mode="json")
 
 
+def _items_add_up(items: list[dict[str, Any]], paid: dict[str, Any]) -> bool:
+    """True only when every item amount and the paid amount are available and the items sum to it."""
+    amounts = [i["amount"] for i in items]
+    return (bool(amounts) and paid.get("state") == "available"
+            and all(a.get("state") == "available" for a in amounts)
+            and sum(a["value"] for a in amounts) == paid["value"])
+
+
+def _application_value(amount: int) -> dict[str, Any]:
+    return {"state": "available", "value": amount, "reason": "신청자가 입력한 금액입니다.",
+            "method": "claim_application", "evidence_refs": []}
+
+
+def _unsupported_layout(extraction: dict[str, Any]) -> bool:
+    """True unless document-ai recognized the layout. Either signal is enough: document_type is not one
+    of the recognized types (`unknown`, or anything the contract does not list), or the result carries
+    the unsupported_document_layout issue."""
+    if extraction.get("document_type") not in SUPPORTED_DOCUMENT_TYPES:
+        return True
+    return any(isinstance(i, dict) and i.get("code") == UNSUPPORTED_LAYOUT_ISSUE for i in extraction.get("issues") or [])
+
+
+def _items_complete(extraction: dict[str, Any], fixture: Fixture | None, items: list[dict[str, Any]],
+                    paid: dict[str, Any]) -> tuple[Literal["complete", "unknown"], dict[str, Any]]:
+    """Whether the detail rows are the whole list, and where that answer came from.
+
+    The document decides before the fixture does. Rows that were never read cannot be "complete":
+    - layout not recognized by document-ai  -> unknown, reason unsupported_layout
+    - recognized, but 0 detail rows         -> unknown, reason no_rows
+    - recognized with 1+ detail rows        -> the fixture's value when it has one
+    - no fixture value, and every per-item paid amount and the total paid amount are available and
+      the items add up to the total exactly -> complete, basis items_sum_equals_paid_amount
+    - otherwise                             -> unknown with source none
+    When the document made it unknown, the record keeps the fixture's value as `fixture_value`, so it
+    shows that the fixture said something else and was overruled.
+    """
+    fixture_value = fixture.items_complete if fixture is not None else None
+    reason = "unsupported_layout" if _unsupported_layout(extraction) else "no_rows" if not items else None
+    if reason is not None:
+        source = {"source": "document", "reason": reason}
+        if fixture_value is not None:
+            source["fixture_value"] = fixture_value
+        return "unknown", source
+    if fixture_value is not None:
+        return fixture_value, {"source": "fixture"}
+    if _items_add_up(items, paid):
+        # Per-item paid amounts that add up exactly to the document's total paid amount leave no paid
+        # item off the list. Anything less (a missing, unconfirmed or extra amount) stays unknown.
+        return "complete", {"source": "document", "basis": "items_sum_equals_paid_amount"}
+    return "unknown", {"source": "none"}
+
+
 def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_keys: tuple[str, ...],
-                 fixture: Fixture | None) -> ReviewInputs:
+                 fixture: Fixture | None, application: dict[str, Any] | None = None) -> ReviewInputs:
     # The ids inside the saved JSON. A reused extraction keeps the ids of the run that produced it,
     # and Decision AI checks targets and evidence against exactly these.
     document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
@@ -130,6 +196,9 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
             field_id = key.removeprefix(DOCUMENT_PREFIX)
             facts[key] = _document_value(fields.get(field_id), document, "문서 결과에 해당 필드가 없습니다.")
             sources[key] = {"source": "document", "field": f"review.fields.{field_id}"}
+        elif key.startswith("registry."):
+            facts[key] = _unavailable("학교 명부 조회 전입니다.")
+            sources[key] = {"source": "none"}
         elif fixture is not None and key in fixture.facts:
             facts[key] = _fixture_value(fixture, fixture.facts[key])
             sources[key] = {"source": "fixture"}
@@ -142,7 +211,11 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
     }
     money_sources: dict[str, dict[str, Any]] = {"paid_amount": {"source": "document", "field": "review.fields.paid_amount"}}
     for name in MONEY_FIELDS:
-        if fixture is not None and name in fixture.money:
+        # requested_amount: what the applicant entered wins over the fixture (app/application.py).
+        if name == "requested_amount" and application is not None and "requested_amount" in application:
+            money[name] = _money(_application_value(application["requested_amount"]))
+            money_sources[name] = {"source": "application", "field": "claims.application.requested_amount"}
+        elif fixture is not None and name in fixture.money:
             money[name] = _money(_fixture_value(fixture, fixture.money[name]))
             money_sources[name] = {"source": "fixture"}
         else:
@@ -160,10 +233,7 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
         item_records.append({"item_id": row["id"], "amount": amount, "amount_basis": "paid_amount",
                              "source": "document", "field": f"extraction.tables[{row['id']}].cells.paid_amount"})
 
-    if fixture is not None and fixture.items_complete is not None:
-        items_complete, complete_source = fixture.items_complete, {"source": "fixture"}
-    else:
-        items_complete, complete_source = "unknown", {"source": "none"}
+    items_complete, complete_source = _items_complete(extraction, fixture, items, money["paid_amount"])
 
     record = {
         "document": document.model_dump(),

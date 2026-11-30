@@ -18,6 +18,7 @@ from app.worker import extract, job_log, review
 from app.worker.decision import MockDecisionClient
 from app.worker.extract_mock import MockExtractor
 from app.worker.review import ReviewConfigError, load_setup, run_once
+from app.worker.review_inputs import Fixture, _items_complete
 from tests.conftest import make_pdf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,26 @@ class TableExtractor(MockExtractor):
         return result
 
 
+UNSUPPORTED_ISSUE = {"code": "unsupported_document_layout",
+                     "reason": "지원 중인 교육비 공제용 표를 확인하지 못했습니다. 원문은 보존합니다."}
+ONE_ROW = (("수업료(2026학년도 2학기)", 3_000_000),)
+
+
+class LayoutExtractor(TableExtractor):
+    """TableExtractor with the layout signals (document_type, issues) and the rows chosen by the test."""
+
+    def __init__(self, *, document_type, rows=ONE_ROW, issues=()) -> None:
+        super().__init__(rows)
+        self._document_type, self._issues = document_type, list(issues)
+
+    def extract(self, path, *, document_id, extraction_run_id):
+        result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
+        extraction = result["extraction"]
+        extraction["document_type"] = self._document_type
+        extraction["issues"] = [*extraction.get("issues", []), *self._issues]
+        return result
+
+
 class Recording(MockDecisionClient):
     def __init__(self, respond=None) -> None:
         self.calls = []
@@ -79,6 +100,29 @@ class Recording(MockDecisionClient):
         return self._respond(response) if self._respond else response
 
 
+@pytest.mark.parametrize("name", ["가상대학교", "서울대학교 평생교육원"])
+def test_unverified_school_is_saved_and_returned_for_hr(client, upload, setup, name):
+    class SchoolTable(TableExtractor):
+        def extract(self, path, **ids):
+            result = super().extract(path, **ids)
+            for part in (result["extraction"], result["review"]):
+                part["fields"]["school_name"].update(raw_value=name, normalized_value=name)
+            return result
+    up = _extract(upload, SchoolTable())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [saved] = _rows()
+    assert saved.calculation_result["amount"] is None
+    assert saved.inputs["school_review"]["status"] == "review"
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    pc = body["documents"][0]["policy_check"]
+    assert pc["amount"] is None
+    assert next(row for row in pc["condition_results"] if row["condition_id"] == "school_official")["status"] == "review"
+    assert pc["inputs"]["school_review"]["provenance"]["snapshot_sha256"]
+    if "평생교육원" in name:
+        assert saved.decision_requests[0]["condition_id"] == "school_official"
+        assert saved.decision_responses[0]["execution_status"] == "skipped"
+
+
 def _error(code, retryable):
     def respond(r):
         r.update(execution_status="failed", condition_status="error", model_result=None,
@@ -87,8 +131,8 @@ def _error(code, retryable):
     return respond
 
 
-def _extract(upload, extractor=None, content=None):
-    up = upload(content)
+def _extract(upload, extractor=None, content=None, application=None):
+    up = upload(content, application)
     assert extract.run_once(PostgresJobQueue(), extractor or MockExtractor(sleep=lambda _: None))
     return up
 
@@ -128,7 +172,7 @@ def test_payment_table_is_checked_classified_and_calculated(client, upload, setu
     assert decision.calls[0]["documents"][0]["extraction"]["tables"]  # the full bundle was sent
     assert decision.calls[0]["condition_id"] == "item_class"
     assert row.policy_ref == setup.policy.ref.model_dump()
-    assert row.policy_ref["policy_version"] == "TUITION-INTEGRATION-v1-draft"
+    assert row.policy_ref["policy_version"] == "TUITION-INTEGRATION-v2-draft"
     assert row.error is None and row.reused_from_id is None
 
 
@@ -145,6 +189,11 @@ def test_exact_request_is_calculated_and_shown_with_sources(client, upload, setu
     assert pc["policy"]["policy_sha256"] == setup.policy.ref.policy_sha256
     assert pc["items"][0]["classification"]["label"] == "수업료"
     facts = pc["inputs"]["facts"]
+    assert facts["registry.school_type"]["source"] == "rag_school_registry"
+    school = pc["inputs"]["school_review"]
+    assert school["status"] == "verified_candidate"
+    assert school["provenance"]["revision"] == "8825faed512a7f7805530d45fef80cb1f912446e"
+    assert school["lookup"]["candidates"][0]["school_id"]
     assert facts["document.semester"]["source"] == "document"
     assert facts["document.semester"]["field"] == "review.fields.semester"
     # integration_review is visible as a fixture value, never a silent default.
@@ -169,6 +218,124 @@ def test_receipt_without_detail_rows_makes_no_fake_items(client, upload, setup):
     assert pc["calculation_status"] == "undetermined" and pc["reasons"]
 
 
+# --- items_complete: the document decides before the fixture ------------------------------------------
+
+def _policy_check(client, up) -> dict:
+    return client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+
+
+def _item_class(pc) -> str:
+    """item_class as shown to the reader: its result when the engine ran it, `pending` when it did not."""
+    if "item_class" in pc["pending_condition_ids"]:
+        assert all(c["condition_id"] != "item_class" for c in pc["condition_results"])
+        return "pending"
+    return next(c["status"] for c in pc["condition_results"] if c["condition_id"] == "item_class")
+
+
+def test_supported_layout_with_rows_keeps_the_fixture_value_and_is_calculated(client, upload, setup):
+    up = _extract(upload, TableExtractor())  # tuition_payment_table, one detail row
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"] == {"source": "fixture", "value": "complete"}
+    assert (pc["calculation_status"], pc["amount"]) == ("calculated", 3_000_000)
+    assert _item_class(pc) == "pass"
+
+
+@pytest.mark.parametrize("document_type", ["education_tax_certificate", "tuition_payment_table", "tuition_receipt"])
+def test_every_recognized_document_type_with_rows_uses_the_fixture_value(client, upload, setup, document_type):
+    up = _extract(upload, LayoutExtractor(document_type=document_type))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {"source": "fixture", "value": "complete"}
+
+
+def test_no_detail_rows_is_unknown_even_if_the_fixture_says_complete(client, upload, setup):
+    up = _extract(upload, LayoutExtractor(document_type="tuition_payment_table", rows=()))
+    decision = Recording()
+    assert run_once(PostgresJobQueue(), setup, decision)
+    pc = _policy_check(client, up)
+    # The overruled fixture value stays visible in the saved inputs.
+    assert pc["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "no_rows", "fixture_value": "complete"}
+    # Nothing to classify is not "all classified". Which of pending/review the engine uses for it is the
+    # Rule Engine's (#44), so only "not pass" is asserted here.
+    assert _item_class(pc) != "pass"
+    assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
+    assert decision.calls == []
+    [row] = _rows()
+    assert row.calculation_request["items_complete"] == "unknown" and row.calculation_request["items"] == []
+
+
+@pytest.mark.parametrize(("document_type", "issues", "rows"), [
+    ("unknown", [UNSUPPORTED_ISSUE], ()),  # what document-ai returns for a layout it does not recognize
+    ("unknown", [], ONE_ROW),  # the type alone
+    ("tuition_payment_table", [UNSUPPORTED_ISSUE], ONE_ROW),  # the issue alone
+    ("not_in_the_contract", [], ONE_ROW),  # a type the contract does not list
+], ids=["unknown+issue+no_rows", "unknown_type_only", "issue_only", "type_not_in_contract"])
+def test_unsupported_layout_is_unknown_even_if_the_fixture_says_complete(client, upload, setup, document_type, issues, rows):
+    up = _extract(upload, LayoutExtractor(document_type=document_type, rows=rows, issues=issues))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}
+    assert _item_class(pc) != "pass"
+    assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
+
+
+def test_mock_receipt_without_rows_is_unknown_with_a_reason(client, upload, setup):
+    up = _extract(upload)  # tuition_receipt, tables == []
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    pc = _policy_check(client, up)
+    assert pc["inputs"]["items_complete"]["reason"] == "no_rows"
+    assert _item_class(pc) != "pass"
+
+
+def test_no_fixture_and_no_rows_is_unknown_from_the_document(client, upload, policy_path):
+    up = _extract(upload, LayoutExtractor(document_type="tuition_payment_table", rows=()))
+    assert run_once(PostgresJobQueue(), load_setup(policy_path, None), MockDecisionClient())
+    # No fixture value, so there is nothing overruled to show.
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {
+        "source": "document", "value": "unknown", "reason": "no_rows"}
+
+
+def test_fixture_without_items_complete_falls_back_to_the_items_sum(client, upload, policy_path, tmp_path):
+    data = json.loads(DEMO_FIXTURE.read_text(encoding="utf-8"))
+    del data["items_complete"]
+    path = tmp_path / "no_items_complete.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    up = _extract(upload, TableExtractor())
+    assert run_once(PostgresJobQueue(), load_setup(policy_path, path), MockDecisionClient())
+    # No fixture value, so the document decides: the synthetic rows add up to the paid amount.
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {
+        "source": "document", "basis": "items_sum_equals_paid_amount", "value": "complete"}
+
+
+def test_items_complete_rule_handles_missing_keys_in_the_saved_result():
+    fixture = Fixture("f", "sha", {}, {}, "complete")
+    items = [{"amount": {"state": "available", "value": 100}}]
+    paid = {"state": "available", "value": 100}
+    # No document_type at all: layout not established, so not "complete".
+    assert _items_complete({}, fixture, items, paid) == (
+        "unknown", {"source": "document", "reason": "unsupported_layout", "fixture_value": "complete"})
+    # Recognized type; `issues` missing or null, or holding something that is not an issue object.
+    for extraction in ({"document_type": "tuition_receipt"}, {"document_type": "tuition_receipt", "issues": None},
+                       {"document_type": "tuition_receipt", "issues": ["text", {"no_code": 1}]}):
+        assert _items_complete(extraction, fixture, items, paid) == ("complete", {"source": "fixture"})
+
+
+def test_results_made_with_older_input_rules_are_not_reused(client, upload, setup, monkeypatch):
+    content = make_pdf()
+    decision = Recording()
+    _extract(upload, TableExtractor(), content=content)
+    assert run_once(PostgresJobQueue(), setup, decision)
+    # Same file, so the extraction is reused and the review would be too, unless the input rules changed.
+    monkeypatch.setattr(review, "INPUT_RULES_VERSION", "review-inputs-next")
+    _extract(upload, TableExtractor(), content=content)
+    assert run_once(PostgresJobQueue(), setup, decision)
+    first, second = _rows()
+    assert second.reused_from_id is None and second.reuse_key != first.reuse_key
+    assert len(decision.calls) == 2
+
+
 def test_without_fixture_unknown_inputs_stay_unavailable(client, upload, policy_path):
     setup = load_setup(policy_path, None)
     _extract(upload, TableExtractor())
@@ -178,7 +345,9 @@ def test_without_fixture_unknown_inputs_stay_unavailable(client, upload, policy_
     assert facts["integration.review_status"]["source"] == "none"
     assert facts["integration.review_status"]["value"]["state"] == "unavailable"
     assert row.inputs["money"]["requested_amount"]["value"]["state"] == "unavailable"
-    assert row.inputs["items_complete"] == {"source": "none", "value": "unknown"}
+    # The synthetic rows add up to the document's paid amount, so the list is complete from the document.
+    assert row.inputs["items_complete"] == {"source": "document", "basis": "items_sum_equals_paid_amount",
+                                            "value": "complete"}
     assert row.inputs["fixture"] is None
     assert row.status == "undetermined" and row.calculation_result["amount"] is None
 
@@ -493,3 +662,37 @@ def test_failed_latest_extract_hides_the_earlier_review(client, upload, setup):
     assert extract.run_once(PostgresJobQueue(), failing)
     body, pc = _pc(client, up)
     assert pc == {"status": "not_available"} and body["screen_status"] == "system_failed"
+
+
+def _application(amount: int) -> dict:
+    return {"program_code": "TUITION", "beneficiary": "child", "student_name": STUDENT,
+            "academic_year": 2026, "semester": "2", "requested_amount": amount}
+
+
+def test_application_amount_wins_over_the_fixture(client, upload, setup):
+    # The fixture asks 3,000,000; the applicant asks 2,800,000 for a 3,000,000 table: exact mode -> violation.
+    up = _extract(upload, TableExtractor(), application=_application(2_800_000))
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [row] = _rows()
+    requested = row.inputs["money"]["requested_amount"]
+    assert (requested["source"], requested["field"]) == ("application", "claims.application.requested_amount")
+    assert {k: requested["value"][k] for k in ("state", "value", "unit", "method")} == {
+        "state": "available", "value": 2_800_000, "unit": "KRW", "method": "claim_application"}
+    assert row.inputs["money"]["deductible_amount"]["source"] == "fixture"  # not entered by the applicant
+    assert row.status == "policy_violation"
+    pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    assert pc["inputs"]["money"]["requested_amount"]["source"] == "application"
+
+
+def test_same_file_with_another_application_is_not_reused(client, upload, setup):
+    content = make_pdf()
+    decision = Recording()
+    _extract(upload, TableExtractor(), content=content, application=_application(3_000_000))
+    _extract(upload, TableExtractor(), content=content, application=_application(2_800_000))
+    _extract(upload, TableExtractor(), content=content, application=_application(3_000_000))
+    for _ in range(3):
+        assert run_once(PostgresJobQueue(), setup, decision)
+    first, other, same = _rows()
+    assert other.reused_from_id is None and other.reuse_key != first.reuse_key
+    assert (first.status, other.status) == ("calculated", "policy_violation")
+    assert same.reused_from_id == first.id  # same file and same application: reused

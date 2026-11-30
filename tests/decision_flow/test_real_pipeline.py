@@ -84,9 +84,11 @@ def test_worker_forwards_general_condition_results_to_calculator(policy, data, t
     from app.worker.review import ReviewSetup, _review
     from app.worker.review_inputs import policy_input_keys
     contexts = contexts_for(policy, data, tmp_path, submission_id="document-1")
-    setup = ReviewSetup(policy, PolicyResolver([policy]), policy_input_keys(policy.definition), data[4], contexts)
+    from app.worker.school_review import SchoolReview
+    setup = ReviewSetup(policy, PolicyResolver([policy]), policy_input_keys(policy.definition), data[4],
+                        school_registry=SchoolReview(), contexts=contexts)
     outcome = _review(SimpleNamespace(document_id=1, run_id="worker-test", attempt_count=1, max_attempts=2),
-                      SimpleNamespace(**data[0], result_id=1), setup, client(SDK()))
+                      SimpleNamespace(**data[0], result_id=1, application=None), setup, client(SDK()))
     assert len(outcome.calculation_request["decisions"]) == 3
     assert outcome.calculation_result["amount"] == 3_000_000
     assert outcome.inputs.record["decision_context_source"]["version"] == contexts.version

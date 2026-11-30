@@ -3,34 +3,34 @@
 # 사규/RAG의 공식 조건·조항 버전 합의가 아닌 로컬 연동 식별자입니다.
 schema_version: rule-execution-bindings-v3-draft
 program_code: TUITION
-policy_version: TUITION-INTEGRATION-v1-draft
-authoring_sha256: 0a7d3a11a3140b27c8ef489b19e44b9c675c82c57fe61a09dd03e4b95405a79e
+policy_version: TUITION-INTEGRATION-v2-draft
+authoring_sha256: fb49e5eb6744fe32024b9fab3406ee82ace20428464f208c8d5c24c5c3c58abe
 # 이 연동 설정의 형식 검토 표시이며 현업 승인·운영 배포 승인과 다릅니다.
 reviewed: true
 clauses:
   - chunk_id: INTEGRATION-TU-441-2
     clause_label: 사규 4.4.1. 2) 대상
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [REAL_POLICY]
   - chunk_id: INTEGRATION-TU-442-1-2
     clause_label: 사규 4.4.2. 1) 대상 교육기관 및 2) 제외 대상
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [REAL_POLICY]
   - chunk_id: INTEGRATION-TU-442-3
     clause_label: 사규 4.4.2. 3) 지원 대상 학비
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [REAL_POLICY]
   - chunk_id: INTEGRATION-TU-443-2
     clause_label: 사규 4.4.3. 2) 실비 지급 기준 표 비고
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [REAL_POLICY]
   - chunk_id: INTEGRATION-TU-444-2
     clause_label: 사규 4.4.4. 2) 실비 지급 절차
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [REAL_POLICY]
   - chunk_id: INTEGRATION-ASSUMPTIONS
     clause_label: 연동 전제 확인 — 사규 조항이 아님
-    policy_version: TUITION-INTEGRATION-v1-draft
+    policy_version: TUITION-INTEGRATION-v2-draft
     sources: [TEAM_ASSUMPTION]
 conditions:
   - id: integration_review
