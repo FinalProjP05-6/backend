@@ -132,13 +132,19 @@ def test_user_length_bounds(client, roles_on):
     assert client.post("/claims", headers={ROLE_HEADER: "employee", USER_HEADER: "e" * 64}).status_code == 201
 
 
-def test_create_stores_the_applicant_but_responses_do_not_show_it(client, claims):
+def test_create_stores_the_applicant_and_responses_show_it(client, claims):
+    """#70: HR shows whose claim it is. The demo user ID, never a name."""
     own_id = claims["own"][0]
     with SessionLocal() as s:
         assert s.scalar(select(Claim.applicant_id).where(Claim.id == own_id)) == "emp-001"
     for headers in (A, HR):
-        assert "applicant_id" not in client.get(f"/claims/{own_id}", headers=headers).json()
-        assert all("applicant_id" not in c for c in client.get("/claims", headers=headers).json()["items"])
+        assert client.get(f"/claims/{own_id}", headers=headers).json()["applicant_id"] == "emp-001"
+        listed = {c["id"]: c["applicant_id"] for c in client.get("/claims", headers=headers).json()["items"]}
+        assert listed[own_id] == "emp-001"
+    # HR also sees the other employee's claim with its own ID; the employee never does (scope unchanged).
+    other_id = claims["other"][0]
+    assert {c["id"]: c["applicant_id"] for c in client.get("/claims", headers=HR).json()["items"]}[other_id] == "emp-002"
+    assert other_id not in [c["id"] for c in client.get("/claims", headers=A).json()["items"]]
 
 
 def test_applicant_lists_only_own_claims_hr_lists_all(client, claims, monkeypatch):

@@ -435,3 +435,14 @@ def test_a_failed_check_on_the_replaced_document_no_longer_counts(client, upload
     body = client.get(f"/claims/{claim_id}").json()
     assert (body["screen_status"], body["policy_check"]) == ("hr_review", {"status": "completed"})
     assert body["documents"][0]["policy_check"]["status"] == "failed"  # still shown, as it was
+
+
+def test_list_carries_the_policy_check_summary_and_claim_amount(client, reviewed):
+    """#70: the HR list can sort claims without loading each one. Same values as the detail."""
+    detail = client.get(f"/claims/{reviewed}").json()
+    row = next(c for c in client.get("/claims").json()["items"] if c["id"] == reviewed)
+    full = detail["documents"][0]["policy_check"]
+    assert full["status"] == "completed"
+    assert row["documents"][0]["policy_check"] == {k: full[k] for k in (
+        "status", "calculation_status", "result_code", "amount", "eligible_amount", "reasons")}
+    assert row["policy_amount"] == detail["policy_amount"] == _claim_policy_amount(reviewed) == 3_000_000

@@ -39,7 +39,7 @@
 
 - 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
 - 다른 신청자의 신청은 403이 아니라 없는 신청과 같은 404다(있는지 드러내지 않는다).
-- 신청자 ID는 응답(`GET /claims`, `GET /claims/{id}`)에 나오지 않는다. #60 이전에 만든 신청은 신청자가 없어 employee 화면에는 보이지 않고 HR 화면에만 보인다.
+- 신청자 ID(`applicant_id`, 시연용 `X-Demo-User` 값)는 `GET /claims`·`GET /claims/{id}` 응답에 나온다(#70). 사번이 아니라 시연용 ID다. #60 이전에 만든 신청은 `null`이라 employee 화면에는 보이지 않고 HR 화면에만 보인다.
 - 설정 `DEMO_ROLE_CHECK`(기본 `true`). `false`면 헤더 없이 전부 열린다(로컬 개발·기존 테스트용).
 - 헤더 값은 로그에 남기지 않는다.
 
@@ -77,14 +77,21 @@ POST /claims
 
 ```json
 GET /claims?screen_status=hr_review&limit=50
-{ "items": [{ "id": 12, "created_at": "...", "program_code": "TUITION",
+{ "items": [{ "id": 12, "created_at": "...", "applicant_id": "1001", "program_code": "TUITION",
               "application": { "beneficiary": "child", "student_name": "홍길동", "academic_year": 2026,
                                "semester": "2", "requested_amount": 2630750 },
-              "screen_status": "hr_review", "policy_check": { "status": "completed" },
+              "screen_status": "hr_review", "policy_check": { "status": "completed" }, "policy_amount": 2630750,
+              "hr_decision": { "status": "pending" },
               "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review",
-                              "superseded": false }] }],
+                              "superseded": false,
+                              "policy_check": { "status": "completed", "calculation_status": "calculated",
+                                                "result_code": "NORMAL", "amount": 2630750,
+                                                "eligible_amount": 2630750, "reasons": [] } }] }],
   "next_before_id": null }
 ```
+
+- `documents[].policy_check`(#70): 규정 검사가 끝난 문서는 요약(`status`, `calculation_status`, `result_code`, `amount`, `eligible_amount`, `reasons`)이 오고, 진행 중·실패면 상세와 같은 진행 상태(`pending`/`running`/`failed` + `job_id` 등), 아직 없거나 진행 안 함이면 `{"status": "pending"}`/`{"status": "not_available"}`이다. 조건별 결과·항목·입력 같은 전체 결과는 `GET /claims/{id}`에 있다.
+- `policy_amount`(#70, 목록·상세 둘 다): 결정 API가 승인 금액과 비교하는 신청 단위 규정 금액이다. 유효 문서가 1개이고 그 계산이 `calculated`일 때만 그 금액, 아니면 `null`이다(문서가 여럿이면 합산하지 않는다). 이 값과 다른 금액으로 승인하면 사유가 필요하다.
 
 ## 서류 원본 (`GET /claims/{claim_id}/documents/{document_id}/file`, #52)
 
@@ -131,6 +138,7 @@ POST /claims/12/decisions
 ```
 {
   id, created_at,
+  applicant_id,                  // 시연용 신청자 ID(X-Demo-User, #70). #60 이전 신청은 null
   program_code, application,     // 신청 내용(#50). 본문 없이 만든 신청은 둘 다 null. 아래 예시 파일들은 #50 이전이라 이 키가 없다
   screen_status,                 // 화면 상태. FE는 이 값만으로 4가지 화면을 고른다
   documents: [{
@@ -143,6 +151,7 @@ POST /claims/12/decisions
     policy_check: {status, ...}  // 규정 검사(review-worker): pending / running / failed / completed / not_available
   }],
   policy_check: {status},        // 문서들의 규정 검사 상태를 모은 값 (docs/review-worker.md)
+  policy_amount,                 // 신청 단위 규정 금액(#70). 유효 문서 1개 + calculated일 때만, 아니면 null
   hr_decision:  {status}         // HR 결정: 아직 없음 → pending
 }
 ```
