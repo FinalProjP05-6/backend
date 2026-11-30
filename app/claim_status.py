@@ -93,8 +93,9 @@ def decided_screen_status(base: ScreenStatus, latest_decision: str | None, *,
     or whatever the documents say), since nothing was decided for the applicant yet.
 
     supplement_requested holds only until the applicant uploads again: with a document uploaded after
-    that decision the documents decide (processing, then hr_review), so the claim goes back through
-    the pipeline to HR. The decision history is unchanged and HR decides again."""
+    that decision, base (computed from the documents that replaced the earlier ones, see _claim_view in
+    app/api/claims.py) decides: processing, then hr_review. The decision history is unchanged and HR
+    decides again."""
     if latest_decision in FINAL_DECISIONS:
         return latest_decision  # type: ignore[return-value]
     if latest_decision == "supplement_requested" and not uploaded_after_decision:

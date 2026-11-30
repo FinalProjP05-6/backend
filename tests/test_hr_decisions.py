@@ -168,59 +168,112 @@ def test_new_claim_has_no_decision(client):
     assert body["hr_decision"] == {"status": "pending"} and body["decisions"] == []
 
 
-def _reupload(client, claim_id):
-    r = client.post(f"/claims/{claim_id}/documents", files={"file": ("b.pdf", make_pdf(), "application/pdf")})
+
+def _reupload(client, claim_id, content=None):
+    r = client.post(f"/claims/{claim_id}/documents",
+                    files={"file": ("b.pdf", content or make_pdf(), "application/pdf")})
     assert r.status_code == 202
+    return r.json()["document_id"]
+
+
+def _review_all(setup):  # noqa: F811
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
 
 
 def _listed(client, screen_status):
     return [c["id"] for c in client.get("/claims", params={"screen_status": screen_status}).json()["items"]]
 
 
-def test_reupload_after_supplement_request_goes_back_through_review(client, reviewed, setup):  # noqa: F811
+def _superseded(body):
+    return {d["id"]: d["superseded"] for d in body["documents"]}
+
+
+def test_reupload_after_supplement_request_replaces_the_old_document(client, reviewed, setup):  # noqa: F811
+    [old] = [d["id"] for d in client.get(f"/claims/{reviewed}").json()["documents"]]
     request = _decide(client, reviewed, decision="supplement_requested", reason="세부 항목이 있는 납입영수증을 올려 주세요.")
     assert request.status_code == 201
     assert _listed(client, "hr_review") == []
 
-    _reupload(client, reviewed)
+    new = _reupload(client, reviewed)
     body = client.get(f"/claims/{reviewed}").json()
-    assert body["screen_status"] == "processing"
-    # The history and the latest decision stay as they were; only the screen status moves.
+    # Only the new document counts: processing, and the claim's policy check is the new one's (pending).
+    assert body["screen_status"] == "processing" and body["policy_check"] == {"status": "pending"}
+    assert _superseded(body) == {old: True, new: False}
+    # The history and the latest decision stay as they were; only what the claim stands on moves.
     assert body["hr_decision"]["id"] == request.json()["id"]
     assert [d["decision"] for d in body["decisions"]] == ["supplement_requested"]
     assert _listed(client, "processing") == [reviewed] and _listed(client, "supplement_requested") == []
+    [row] = client.get("/claims").json()["items"]
+    assert {d["id"]: d["superseded"] for d in row["documents"]} == {old: True, new: False}
 
-    assert extract.run_once(PostgresJobQueue(), TableExtractor())
-    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    _review_all(setup)
     body = client.get(f"/claims/{reviewed}").json()
-    assert body["screen_status"] == "hr_review" and body["hr_decision"]["decision"] == "supplement_requested"
+    assert body["screen_status"] == "hr_review" and body["policy_check"] == {"status": "completed"}
     assert _listed(client, "hr_review") == [reviewed]
 
-    # The policy amount still adds up every document (old 3,000,000 + re-uploaded 3,000,000), so an
-    # approval of the requested amount needs a reason. Whether a re-upload replaces the old document is
-    # a separate question, not settled here.
-    approved = _decide(client, reviewed, decision="approved", approved_amount=3_000_000, reason="다시 올린 영수증 기준")
+    # The requested amount is the new document's policy amount (not old + new): no reason needed.
+    approved = _decide(client, reviewed, decision="approved", approved_amount=3_000_000)
     assert approved.status_code == 201, approved.text
+    assert [d["document_id"] for d in approved.json()["basis"]["documents"]] == [new]
     body = client.get(f"/claims/{reviewed}").json()
     assert body["screen_status"] == "approved"
     assert [d["decision"] for d in body["decisions"]] == ["supplement_requested", "approved"]
 
 
-def test_supplement_request_holds_without_a_new_document(client, reviewed):
-    _reupload(client, reviewed)  # uploaded before the request: does not count
-    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+def test_reupload_replaces_a_reupload_candidate(client, upload, setup):  # noqa: F811
+    claim_id = upload(make_pdf(marker="MOCK-UNREADABLE"), application=APPLICATION)["claim_id"]
+    _review_all(setup)
+    assert client.get(f"/claims/{claim_id}").json()["screen_status"] == "reupload_candidate"
+    assert _decide(client, claim_id, decision="supplement_requested", reason="다시 찍어 주세요.").status_code == 201
+
+    _reupload(client, claim_id)
+    _review_all(setup)
+    # Without the replacement, the old reupload_candidate would outrank hr_review.
+    assert client.get(f"/claims/{claim_id}").json()["screen_status"] == "hr_review"
+    assert _decide(client, claim_id, decision="approved", approved_amount=3_000_000).status_code == 201
+
+
+def test_documents_before_the_request_stay_effective_until_a_new_upload(client, reviewed, setup):  # noqa: F811
+    _reupload(client, reviewed)  # uploaded before the request: not a replacement
+    _review_all(setup)
     assert _decide(client, reviewed, decision="supplement_requested", reason="x").status_code == 201
-    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "supplement_requested"
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "supplement_requested"
+    assert set(_superseded(body).values()) == {False}
     assert _listed(client, "supplement_requested") == [reviewed] and _listed(client, "hr_review") == []
 
 
-def test_a_second_supplement_request_after_the_reupload_holds_again(client, reviewed):
+def test_a_second_request_holds_and_keeps_the_first_replacement(client, reviewed, setup):  # noqa: F811
+    [old] = [d["id"] for d in client.get(f"/claims/{reviewed}").json()["documents"]]
     assert _decide(client, reviewed, decision="supplement_requested", reason="1차").status_code == 201
-    _reupload(client, reviewed)
-    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "processing"
-    # HR can ask again (not final); the new request is later than every document.
+    second = _reupload(client, reviewed)
+    _review_all(setup)
+    # HR can ask again (not final). The new request holds, and the first document stays replaced.
     assert _decide(client, reviewed, decision="supplement_requested", reason="2차").status_code == 201
-    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == "supplement_requested"
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "supplement_requested" and _superseded(body) == {old: True, second: False}
+
+    third = _reupload(client, reviewed)
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "processing"
+    assert _superseded(body) == {old: True, second: True, third: False}
+
+
+def test_policy_inquiry_after_a_reupload_keeps_the_replacement(client, reviewed, setup):  # noqa: F811
+    [old] = [d["id"] for d in client.get(f"/claims/{reviewed}").json()["documents"]]
+    assert _decide(client, reviewed, decision="supplement_requested", reason="x").status_code == 201
+    new = _reupload(client, reviewed)
+    _review_all(setup)
+    assert _decide(client, reviewed, decision="policy_inquiry", reason="규정 확인").status_code == 201
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == "hr_review" and _superseded(body) == {old: True, new: False}
+    assert _decide(client, reviewed, decision="approved", approved_amount=3_000_000).status_code == 201
+
+
+def test_no_document_is_superseded_without_a_supplement_request(client, reviewed):
+    _reupload(client, reviewed)
+    assert set(_superseded(client.get(f"/claims/{reviewed}").json()).values()) == {False}
 
 
 @pytest.mark.parametrize("final", ["approved", "rejected"])
@@ -229,3 +282,25 @@ def test_final_decisions_ignore_later_uploads(client, reviewed, final):
     assert _decide(client, reviewed, **body).status_code == 201
     _reupload(client, reviewed)
     assert client.get(f"/claims/{reviewed}").json()["screen_status"] == final
+
+
+def test_a_failed_check_on_the_replaced_document_no_longer_counts(client, upload, setup):  # noqa: F811
+    class Negative(TableExtractor):  # the rule engine refuses it: policy check failed
+        def extract(self, path, **ids):
+            result = super().extract(path, **ids)
+            result["review"]["fields"]["paid_amount"]["normalized_value"] = -3_000_000
+            return result
+
+    # Two pages: other bytes than the re-upload, so its extraction is not reused (input_sha256).
+    claim_id = upload(make_pdf(pages=2), application=APPLICATION)["claim_id"]
+    assert extract.run_once(PostgresJobQueue(), Negative())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    body = client.get(f"/claims/{claim_id}").json()
+    assert (body["screen_status"], body["policy_check"]) == ("system_failed", {"status": "failed"})
+    assert _decide(client, claim_id, decision="supplement_requested", reason="다시 올려 주세요.").status_code == 201
+
+    _reupload(client, claim_id)
+    _review_all(setup)
+    body = client.get(f"/claims/{claim_id}").json()
+    assert (body["screen_status"], body["policy_check"]) == ("hr_review", {"status": "completed"})
+    assert body["documents"][0]["policy_check"]["status"] == "failed"  # still shown, as it was

@@ -10,7 +10,7 @@
 | `claim-system-failed.json` | `system_failed` | 시스템 실패 | 실제 OCR, 3000×4000(12MP) PNG (`IMAGE_TOO_LARGE`, `category: input`, 재시도 안 함) |
 | `claim-policy-check-completed.json` | `hr_review` | HR 확인 필요 (규정 검사 완료) | 11/17. 실제 OCR(`4d0e2cf`) + review-worker(연동 예제 정책 `TUITION-INTEGRATION-v1-draft`, Decision 목업, 가상 fixture). 입력은 `scripts/make_synthetic_payment_table.py`의 가상 실납입액 표. `--policy-check`로 저장 ([docs/review-worker.md](../review-worker.md)) |
 
-- 위의 11/13 파일 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다. 지금 응답에는 이 키가 있습니다.
+- 위의 11/13 파일 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다. 지금 응답에는 이 키가 있습니다. `documents[].superseded`(#60)도 같은 이유로 예시 파일에는 없습니다.
 
 - 11/13 `4f8af6f` → `4d0e2cf`로 다시 저장. 응답 구조(키)는 바뀌지 않았고 값만 바뀜:
   - `reading.document_ai_version`: `4d0e2cf…`
@@ -81,7 +81,8 @@ GET /claims?screen_status=hr_review&limit=50
               "application": { "beneficiary": "child", "student_name": "홍길동", "academic_year": 2026,
                                "semester": "2", "requested_amount": 2630750 },
               "screen_status": "hr_review", "policy_check": { "status": "completed" },
-              "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review" }] }],
+              "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review",
+                              "superseded": false }] }],
   "next_before_id": null }
 ```
 
@@ -110,13 +111,17 @@ POST /claims/12/decisions
 |---|---|---|---|
 | `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved` |
 | `rejected` | 반려 (최종) | `reason` 필수 | `rejected` |
-| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 문서 상태로 돌아감(`processing` → `hr_review`) |
+| `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 새 서류의 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
 
-- 보완 요청 뒤 다시 올린 서류가 있으면 `screen_status`는 결정 대신 모든 문서로 계산한 값이다(처리 중이면 `processing`, 검수가 끝나면 `hr_review`). `decisions`·`hr_decision`은 그대로 보완 요청을 보여 주고, HR은 다시 결정한다. 이전 문서가 `reupload_candidate`이면 문서 우선순위대로 그 값이 남을 수 있다.
+- **보완 요청 뒤 올린 서류가 이전 서류를 대신한다.** 보완 요청 뒤에 서류가 올라오면 그 요청 전에 올린 서류는 `superseded: true`가 되고, 신청의 `screen_status`·`policy_check`, 승인 때 비교하는 규정 검사 금액, 결정 `basis`는 그 뒤에 올린 서류들만으로 계산한다.
+  - 화면 상태는 새 서류가 처리 중이면 `processing`, 검수가 끝나면 `hr_review`다. 이전 서류가 `reupload_candidate`·`system_failed`였어도 남지 않는다.
+  - 대신된 서류도 `documents[]`에 그대로 있다(제출본은 지우지 않는다). 화면은 `superseded`로 흐리게 보이거나 접으면 된다.
+  - `decisions`·`hr_decision`은 그대로 보완 요청을 보여 주고, HR은 다시 결정한다. 다시 보완 요청을 하거나 규정 문의를 해도 이미 대신된 서류는 되살아나지 않는다.
+  - 보완 요청이 없으면 서류를 여러 개 올려도 전부 유효하다(`superseded: false`).
 - 최종 결정(승인·반려) 뒤에는 409 `CLAIM_CLOSED`. 신청 행을 잠그고 검사·저장하므로 두 화면에서 동시에 결정해도 하나만 저장된다.
 - 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409).
-- 승인 때 비교하는 규정 검사 금액은 문서가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
+- 승인 때 비교하는 규정 검사 금액은 유효 문서(`superseded`가 아닌 문서)가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 유효 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
 - `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
 
@@ -130,6 +135,7 @@ POST /claims/12/decisions
   documents: [{
     id, original_filename, size_bytes, created_at,
     screen_status,               // 문서별 화면 상태
+    superseded,                  // 보완 요청 뒤 올린 서류로 대신됐으면 true. 신청 단위 계산에서 빠진다(#60)
     processing:   {status, job_id, attempt_count, max_attempts, updated_at, error},  // 시스템 처리 상태
     reading:      {status: "pending" | "not_available"} | {status: "completed", ...}, // 판독 결과
     authenticity: {status},      // 진위 확인: pending / not_available / document-ai 값(not_checked)
