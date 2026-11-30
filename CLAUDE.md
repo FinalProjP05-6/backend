@@ -22,15 +22,21 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 ## 기술 결정 (상태 포함)
 | 항목 | 결정 | 상태 |
 |---|---|---|
-| BE | Python + FastAPI | 시험 구현(4시간) 후 확정. 실패하면 NestJS |
+| BE | Python + FastAPI | 확정 |
 | ORM·마이그레이션 | SQLAlchemy 2 (동기) + Alembic | 제안 |
 | DB | PostgreSQL + pgvector (RDS) | 확정 |
 | 작업 큐 | PostgreSQL 테이블 큐 (SKIP LOCKED + lease) | 1주차 확정, 측정 결과로 재검토 |
 | 파일 | S3 (로컬은 디스크 또는 MinIO) | 확정 |
 | 실행 환경 | 로컬 docker compose → 11/16부터 EKS | 확정 |
-| CI | GitHub Actions + CodeRabbit | 확정 |
+| CI | GitHub Actions + ~~CodeRabbit~~ (구독이 끊겨 자동 리뷰가 돌지 않음. PR에 "Review limit reached"가 뜸) | 확정 |
 
 메시지 브로커(Redis, RabbitMQ, SQS)는 지금 쓰지 않는다. 현업 업무량은 회차당 약 120건이라 몰려도 초당 0.03건이다. 부하 측정에서 DB 큐가 한계에 닿거나 한 이벤트를 여러 소비자가 받아야 할 때만 "DB가 원본, 브로커는 알림 전달" 하이브리드로 붙인다.
+
+## 실행 환경·배포
+- 11/24부터 클러스터는 `skala-pg`이고 네임스페이스는 `p5-6`이다. 이전 `skala-2026`은 삭제됐다.
+- 11/19 학교 조치로 ArgoCD를 쓸 수 없다. 배포는 deploy 레포 main 기준으로 사람이 캠퍼스에서 kubectl로 반영한다. kubeconfig 토큰은 매일 바뀌어 CI는 클러스터에 접속하지 않는다.
+- Harbor는 없어졌다. 이미지는 학교 ECR `teams/p5-6/app` 한 저장소에 `backend-<target>-<SHA>` 태그로 올린다. GitHub Actions는 OIDC 역할(`vars.AWS_ROLE_ARN`)로 push한다. Release는 main에서 수동 실행만 한다(#45, #46).
+- 도메인은 `p5-6.skala-ai.com/api`이고 Ingress가 `/api`를 뗀다. 캠퍼스 IP에서만 열린다.
 
 ## 코드 규칙
 - 엔드포인트는 `async def`가 아니라 `def`로 쓰고 동기 SQLAlchemy를 쓴다(FastAPI가 스레드풀에서 실행).
@@ -59,6 +65,8 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 - frontend: FE (P5)
 - document-ai: 문서 추출 라이브러리. 결과 계약은 `docs/contract.md`
 - decision-ai: Jev 판단 라이브러리
+- rag: 규정 조항·판정 사례에서 근거를 찾는 라이브러리. backend가 import하는 구성이지만(deploy README) 아직 의존성에는 없다
+- deploy: 배포 설정, 수동 반영 절차
 
 ## Git
 - 작업 흐름: Issue 작성(Assignees·유형 라벨 지정) → 최신 `main`에서 브랜치 → 커밋 → PR → 사람 1명 이상 승인 → squash 머지. 팀 규칙 원본은 Slack 캔버스 "Github 협업 규칙"이다.
@@ -72,4 +80,5 @@ FE (P5) ──HTTP──▶ api (이 레포, FastAPI) ──▶ PostgreSQL (RDS,
 ## 일정
 - 11/11(수) 공통 DB·신청 API, 11/12(목) 1차 통합, 11/13(금) 학자금 E2E 시연
 - 11/16 EKS 네임스페이스 수령, 11/19 13:00 중간점검 자료 제출, 11/20 중간점검
-- 12/16 최종평가 예선, 12/17~18 본선. 클라우드는 평일 09:00~19:00에만 동작한다.
+- 12/2 시연: 신청 → 검수 → HR 결정까지 학교 도메인에서 시연
+- 12/16 최종평가 예선, 12/17~18 본선. 쓰지 않는 시간에는 포털 자원 관리에서 끈다(비용은 requests 기준). 포털에서 끄면 Deployment가 0개가 되고, 다음 kubectl apply에서 Git의 replicas로 다시 올라간다.
