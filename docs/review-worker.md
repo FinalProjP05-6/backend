@@ -225,11 +225,12 @@ skip될 수 있으므로 CI 성공과 실제 라이브러리 연결 검증을 �
 PR #63에 해당 로컬 변경이 필요하다는 뜻이 아니다. 전용 15건의 공식 소스 재검증 기록을
 기존 문서에서 구분하지 못해 이번에 명시했다.
 
-미공개 변경은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)의
-`feature/66-runtime-condition-provider` 브랜치에서 추적한다. 이는 **이슈 번호이며 PR 번호가
-아니다**. 현재 커밋·푸시·PR 등록 전이다. J5 외의 조건 기준 주입을 위한 후속 작업으로,
-[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과 함께 별도 PR로
-올릴 범위다. PR #63과 학교 명부 PR #66의 병합 선행 조건으로 두지 않는다.
+당시 미공개였던 조건 기준 주입은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)에서
+추적하며, 이후 [Decision AI PR #67](https://github.com/FinalProjP05-6/decision-ai/pull/67)
+(`feature/66-runtime-condition-provider`, `2ba7075`)로 공유했다. BE 인계는
+[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과
+[PR #73](https://github.com/FinalProjP05-6/backend/pull/73)에서 진행한다.
+이미 병합된 BE PR #63·#66에는 필요하지 않았고, 새 일반 조건 인계 경로가 이 계약을 사용한다.
 
 공식 소스 재검증 시에는 editable 설치된 다른 로컬 소스가 아니라 위 커밋의 `git archive`
 추출본을 PYTHONPATH 맨 앞에 지정하고 실제 `decision_ai.__file__` 위치도 확인한다.
