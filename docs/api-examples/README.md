@@ -18,6 +18,37 @@
 - 파일이 손상된 PDF·PNG·JPEG는 대부분 이 화면까지 오지 않고 업로드 API가 422 `INVALID_DOCUMENT`로 거절합니다(문서·작업 등록 안 됨). 압축 데이터(IDAT)만 깨진 PNG는 업로드 검사를 통과하고, document-ai가 `INVALID_DOCUMENT`(`category: input`, 재시도 안 함)로 실패해 `system_failed`가 됩니다(11/13 확인).
 - `reupload_candidate`는 document-ai가 followup `reject_and_request_reupload`를 낼 때만 나옵니다. 11/12 합의로 BE는 `document_quality`를 넘기지 않으므로 실제 OCR에서는 나오지 않고, 보완 요청은 HR이 확정합니다([docs/real-ocr.md](../real-ocr.md)). 화면 상태 값은 남겨 둡니다.
 
+## 시연용 역할 헤더 (#60) — FE 공유 필요
+
+12/2 시연용이다. 첫 화면에서 가상 신청자/HR을 고르면 FE가 요청마다 아래 헤더를 붙이고, BE는 그 값으로 역할별 동작만 나눈다(11/27 팀 합의). **헤더는 누구나 바꿀 수 있어 사용자를 확인하지 않는다.** 정식 로그인은 시연 후 과제다. 헤더 이름은 `app/api/demo_actor.py`의 상수 한 곳에 있다.
+
+| 헤더 | 값 |
+|---|---|
+| `X-Demo-Role` | `applicant` 또는 `hr` (소문자 그대로) |
+| `X-Demo-User` | 가상 사용자 ID, 영문·숫자·`._-` 1~64자(예: `emp-001`). applicant는 필수, hr은 선택(결정자 이름으로 쓴다). 브라우저는 헤더에 한글을 넣지 못하므로 한글 이름은 결정 본문의 `decided_by`로 보낸다 |
+
+| API | applicant | hr |
+|---|---|---|
+| `POST /claims` | 허용. `X-Demo-User`를 신청자로 저장 | 403 |
+| `POST /claims/{id}/documents` | 본인 신청만 | 403 |
+| `GET /claims/{id}` | 본인 신청만 | 허용 |
+| `GET /claims` | 본인 신청만("내 신청 내역") | 전체 |
+| `GET /claims/{id}/documents/{doc}/file` | 본인 신청만 | 허용 |
+| `POST /claims/{id}/decisions` | 403 | 허용. 본문 `decided_by`가 없으면 `X-Demo-User` |
+| `GET /health` | 헤더 불필요 | 헤더 불필요 |
+
+- 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
+- 다른 신청자의 신청은 403이 아니라 없는 신청과 같은 404다(있는지 드러내지 않는다).
+- 신청자 ID는 응답(`GET /claims`, `GET /claims/{id}`)에 나오지 않는다. #60 이전에 만든 신청은 신청자가 없어 applicant 화면에는 보이지 않고 HR 화면에만 보인다.
+- 설정 `DEMO_ROLE_CHECK`(기본 `true`). `false`면 헤더 없이 전부 열린다(로컬 개발·기존 테스트용).
+- 헤더 값은 로그에 남기지 않는다.
+
+FE 예시(모든 API 호출을 거치는 `src/common/api/client.js`의 `request`에 한 번 붙인다):
+
+```js
+fetch(`/api${path}`, { ...options, headers: { ...options.headers, 'X-Demo-Role': role, 'X-Demo-User': userId } })
+```
+
 ## 신청 만들기 (`POST /claims`, #50)
 
 신청 내용을 JSON으로 보내면 `claims.application`에 그대로 저장한다. 수정 API는 없다(고칠 때는 새 신청). 본문 없이 보내면 신청 내용 없는 신청이 만들어진다(기존 호출 호환).
@@ -42,7 +73,7 @@ POST /claims
 
 ## HR 신청 목록 (`GET /claims`, #52)
 
-최근 신청부터. 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
+최근 신청부터. HR은 전체, 신청자는 본인 신청만 본다(시연용 역할 헤더, 위 절). 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
 
 ```json
 GET /claims?screen_status=hr_review&limit=50
@@ -58,7 +89,7 @@ GET /claims?screen_status=hr_review&limit=50
 
 올린 파일을 그대로 내려준다(`Content-Disposition: inline`이라 브라우저가 PDF·이미지를 바로 연다). `Content-Type`은 업로드 때 브라우저가 보낸 값이 아니라 파일 내용으로 정한다(`application/pdf`, `image/png`, `image/jpeg`). 다른 신청의 문서 ID는 404, 저장소에 원본이 없으면 404 `STORED_FILE_MISSING`, 제출 당시와 내용이 다르면 500 `STORED_FILE_MISMATCH`.
 
-> 아직 로그인·권한이 없다. 시연은 캠퍼스 IP에서만 열린 상태로 하고, 권한은 별도 작업으로 붙인다.
+> 신청자는 본인 신청의 원본만, HR은 전부 볼 수 있다(시연용 역할 헤더, 위 절). 정식 로그인 전까지 시연은 캠퍼스 IP에서만 열린 상태로 한다.
 
 ## HR 결정 (`POST /claims/{id}/decisions`, #54)
 
@@ -86,7 +117,7 @@ POST /claims/12/decisions
 - 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409).
 - 승인 때 비교하는 규정 검사 금액은 문서가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
-- `decided_by`는 로그인이 없어 화면이 보내는 이름표일 뿐 인증된 값이 아니다.
+- `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
 
 ## 구조
 
