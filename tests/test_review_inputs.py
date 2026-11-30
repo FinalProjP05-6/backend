@@ -1,4 +1,5 @@
-"""build_inputs() is pure: items_complete from the document when no fixture value is given."""
+"""build_inputs() is pure. items_complete is decided in this order: unsupported layout -> no detail rows
+-> the fixture's value -> the items adding up to the document's paid amount."""
 from app.worker.review_inputs import Fixture, build_inputs
 
 KEYS = ("document.school_name",)
@@ -10,8 +11,9 @@ def _field(value, status="extracted"):
             "evidence_refs": ["e1"], "reason": "" if status == "extracted" else "확인 필요"}
 
 
-def _doc(paid, rows, paid_status="extracted"):
-    extraction = {"document_id": "doc-1", "extraction_run_id": "run-1", "tables": [
+def _doc(paid, rows, paid_status="extracted", document_type="tuition_receipt"):
+    extraction = {"document_id": "doc-1", "extraction_run_id": "run-1", "document_type": document_type,
+                  "issues": [], "tables": [
         {"id": f"detail-{n}", "kind": "detail", "raw_label": label, "cells": {"paid_amount": _field(amount, status)}}
         for n, (label, amount, status) in enumerate(rows, 1)]}
     review = {"fields": {"paid_amount": _field(paid, paid_status),
@@ -42,7 +44,37 @@ def test_unconfirmed_item_or_paid_amount_stays_unknown():
 
 
 def test_no_items_stay_unknown():
-    assert build_inputs(*_doc(4_000_000, []), input_keys=KEYS, fixture=None).items_complete == "unknown"
+    inputs = build_inputs(*_doc(4_000_000, []), input_keys=KEYS, fixture=None)
+    assert inputs.items_complete == "unknown"
+    assert inputs.record["items_complete"] == {"source": "document", "reason": "no_rows", "value": "unknown"}
+
+
+def test_unsupported_layout_stays_unknown_even_when_items_add_up():
+    rows = [("수업료", 4_000_000, "extracted")]
+    for extraction, review in (_doc(4_000_000, rows, document_type="unknown"),
+                               _doc(4_000_000, rows)):
+        if extraction["document_type"] != "unknown":
+            extraction["issues"] = [{"code": "unsupported_document_layout"}]
+        inputs = build_inputs(extraction, review, input_keys=KEYS, fixture=None)
+        assert inputs.items_complete == "unknown"
+        assert inputs.record["items_complete"] == {"source": "document", "reason": "unsupported_layout",
+                                                   "value": "unknown"}
+
+
+def test_order_layout_then_rows_then_fixture_then_sum():
+    complete = Fixture("f", "0" * 64, {}, {}, "complete")
+    adds_up = [("수업료", 4_000_000, "extracted")]
+    # A fixture saying complete does not override an unsupported layout or a list with no rows.
+    record = build_inputs(*_doc(4_000_000, adds_up, document_type="unknown"), input_keys=KEYS,
+                          fixture=complete).record["items_complete"]
+    assert record == {"source": "document", "reason": "unsupported_layout", "fixture_value": "complete",
+                      "value": "unknown"}
+    record = build_inputs(*_doc(4_000_000, []), input_keys=KEYS, fixture=complete).record["items_complete"]
+    assert record == {"source": "document", "reason": "no_rows", "fixture_value": "complete", "value": "unknown"}
+    # Supported layout with rows: the fixture's value comes before the sum check.
+    short = [("수업료", 3_000_000, "extracted")]
+    record = build_inputs(*_doc(4_000_000, short), input_keys=KEYS, fixture=complete).record["items_complete"]
+    assert record == {"source": "fixture", "value": "complete"}
 
 
 def test_fixture_value_wins():

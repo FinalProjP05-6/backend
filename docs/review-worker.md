@@ -42,7 +42,7 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `paid_amount` | (a) | document | `review.fields.paid_amount` |
 | `requested_amount` | (a) | application → fixture | `POST /claims`의 신청 내용(`claims.application.requested_amount`)이 있으면 그 값(`source: application`), 없으면 fixture (#50) |
 | `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
-| `items_complete` | (a)+(c) | 문서가 먼저, 그다음 fixture | 행 목록이 완전한지 확인하는 주체는 아직 없음. 행을 읽지 못했거나 미지원 양식이면 fixture 값과 상관없이 `unknown`. 아래 "행 목록 완전성" 참고 |
+| `items_complete` | (a)+(c) | 문서 → fixture → 문서 합계 | 행을 읽지 못했거나 미지원 양식이면 fixture 값과 상관없이 `unknown`. 그다음 fixture 값, fixture 값이 없으면 항목 합계가 실납입액과 맞을 때만 `complete`(#49). 아래 "행 목록 완전성" 참고 |
 | `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |
 
 - `facts` 키는 점이 들어간 문자열 키입니다(`facts["document.semester"]`). 금액은 `CalculationRequestV2`의 전용 필드로 넘깁니다.
@@ -76,12 +76,15 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 | 1 | `document_type`이 `education_tax_certificate`·`tuition_payment_table`·`tuition_receipt`가 아님(`unknown` 포함), 또는 `issues[].code == "unsupported_document_layout"` | `unknown` | `{"source": "document", "value": "unknown", "reason": "unsupported_layout", "fixture_value": "complete"}` |
 | 2 | 지원 양식인데 `tables`에 `kind=detail` 행이 0개 | `unknown` | `{"source": "document", "value": "unknown", "reason": "no_rows"}` (+ `fixture_value`) |
 | 3 | 지원 양식이고 상세 행이 1개 이상 | fixture 값 | `{"source": "fixture", "value": "complete"}` |
-| 4 | 3번인데 fixture가 없거나 `items_complete`가 없음 | `unknown` | `{"source": "none", "value": "unknown"}` |
+| 4 | 3번인데 fixture가 없거나 `items_complete`가 없고, 상세 행의 실납입액과 문서의 실납입액이 모두 확보(`available`)됐으며 합이 정확히 같음 | `complete` | `{"source": "document", "value": "complete", "basis": "items_sum_equals_paid_amount"}` |
+| 5 | 4번 조건이 아님(값 하나라도 미확보, 합이 다름) | `unknown` | `{"source": "none", "value": "unknown"}` |
 
 - `fixture_value`는 fixture에 값이 있었는데 문서 때문에 덮어쓴 경우에만 들어갑니다. fixture 값이 무시되었다는 사실이 결과에서 보이게 하려는 것입니다.
 - 1번은 `unknown` 양식만 보지 않고, 계약에 없는 `document_type`도 미지원으로 봅니다. document-ai가 새 양식을 추가하면 이 목록에 넣을 때까지 금액이 보류됩니다(보수적인 쪽).
 - 엔진은 `items_complete=unknown`이면 `item_class`를 통과시키지 않고 금액을 `undetermined`로 둡니다(행이 있으면 `pending_condition_ids`에 두고, 행이 0개면 #44부터 `review`와 "분류할 항목이 없습니다."). 승인·금액이 늘어나는 변경이 아니라 확인 필요가 늘어나는 변경입니다.
 - 가상 실납입액 표 PDF(`scripts/make_synthetic_payment_table.py`)는 3번이라 지금처럼 `calculated` 4,000,000원까지 갑니다. 영수증 목업(`tuition_receipt`, `tables == []`)은 2번입니다.
+- 4번은 `kind=detail` 행만 더합니다. 합계 행(`kind=total`)은 항목이 아닙니다. 집계 행이 상세 행과 함께 detail로 오면 같은 돈이 두 번 더해져 합이 맞지 않으므로 `unknown`입니다. 지원·제외 분류와 장학금 차감은 이 판단과 별개로 금액 계산 단계에서 다룹니다.
+- 이 순서를 바꾸면 이전 규칙으로 만든 검수 결과가 재사용되지 않도록 `INPUT_RULES_VERSION`을 올립니다(#49에서 `review-inputs-v3`).
 - "행 0개 + complete"를 막는 것은 Rule Engine(#44)의 몫이고, BE는 입력만 바르게 넘깁니다.
 
 ## 정책 로딩
