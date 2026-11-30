@@ -1,12 +1,16 @@
 """POST /claims/{id}/decisions: HR decisions, append-only, with the basis fixed at decision time.
 Synthetic documents only (mock extractor, test policy)."""
 import threading
+import time
 
 import pytest
 
+from app import storage
+from app.api import documents
 from app.api.claims import _claim_view, _policy_amount
 from app.db import SessionLocal
 from app.jobs.postgres import PostgresJobQueue
+from app.main import app
 from app.models import Claim
 from app.worker import extract
 from app.worker.decision import MockDecisionClient
@@ -276,13 +280,140 @@ def test_no_document_is_superseded_without_a_supplement_request(client, reviewed
     assert set(_superseded(client.get(f"/claims/{reviewed}").json()).values()) == {False}
 
 
-@pytest.mark.parametrize("final", ["approved", "rejected"])
-def test_final_decisions_ignore_later_uploads(client, reviewed, final):
-    body = {"decision": final, "approved_amount": 3_000_000} if final == "approved" else {"decision": final, "reason": "x"}
-    assert _decide(client, reviewed, **body).status_code == 201
-    _reupload(client, reviewed)
-    assert client.get(f"/claims/{reviewed}").json()["screen_status"] == final
+def _post_file(client, claim_id, content=None):
+    return client.post(f"/claims/{claim_id}/documents",
+                       files={"file": ("late.pdf", content or make_pdf(pages=3), "application/pdf")})
 
+
+def _stored(tmp_upload_dir, claim_id):
+    """Objects in local storage for the claim (keys are <claim_id>/<uuid>)."""
+    folder = tmp_upload_dir / str(claim_id)
+    return sorted(folder.iterdir()) if folder.exists() else []
+
+
+def _final(kind):
+    return {"decision": kind, "approved_amount": 3_000_000} if kind == "approved" else {"decision": kind, "reason": "x"}
+
+
+class _CountPuts(storage.LocalStorage):
+    def __init__(self):
+        self.puts = 0
+
+    def put(self, src, key):
+        self.puts += 1
+        super().put(src, key)
+
+
+@pytest.mark.parametrize("final", ["approved", "rejected"])
+def test_upload_after_a_final_decision_is_409(client, reviewed, final, tmp_upload_dir):
+    assert _decide(client, reviewed, **_final(final)).status_code == 201
+    spy = _CountPuts()
+    app.dependency_overrides[storage.get_storage] = lambda: spy
+    before = _stored(tmp_upload_dir, reviewed)
+    r = _post_file(client, reviewed)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "CLAIM_CLOSED"
+    # Refused before any file I/O: nothing was stored, so nothing is left.
+    assert spy.puts == 0 and _stored(tmp_upload_dir, reviewed) == before
+    body = client.get(f"/claims/{reviewed}").json()
+    assert body["screen_status"] == final and len(body["documents"]) == 1
+
+
+def test_upload_after_a_supplement_request_is_accepted(client, reviewed):
+    assert _decide(client, reviewed, decision="supplement_requested", reason="x").status_code == 201
+    assert _post_file(client, reviewed).status_code == 202
+
+
+class _HoldPut:
+    """Local storage whose put() waits until released, after saying it has started."""
+
+    def __init__(self):
+        self.inner, self.started, self.release = storage.LocalStorage(), threading.Event(), threading.Event()
+        self.name = self.inner.name
+
+    def put(self, src, key):
+        self.started.set()
+        assert self.release.wait(10)
+        self.inner.put(src, key)
+
+    def local_copy(self, key):
+        return self.inner.local_copy(key)
+
+    def delete(self, key):
+        self.inner.delete(key)
+
+
+def test_claim_closed_while_the_file_is_stored_is_409_and_the_file_removed(client, reviewed, tmp_upload_dir):
+    # The first check passes, HR approves while the file is being stored, the second check (under
+    # the row lock) refuses it and the stored object is removed.
+    held = _HoldPut()
+    app.dependency_overrides[storage.get_storage] = lambda: held
+    before, result = _stored(tmp_upload_dir, reviewed), {}
+    t = threading.Thread(target=lambda: result.setdefault("upload", _post_file(client, reviewed)))
+    t.start()
+    assert held.started.wait(10)
+    assert _decide(client, reviewed, decision="approved", approved_amount=3_000_000).status_code == 201
+    held.release.set()
+    t.join(10)
+    r = result["upload"]
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "CLAIM_CLOSED"
+    assert _stored(tmp_upload_dir, reviewed) == before
+    assert len(client.get(f"/claims/{reviewed}").json()["documents"]) == 1
+
+
+def test_an_approval_waits_for_an_upload_holding_the_claim_lock(client, reviewed, monkeypatch):
+    # Hold the upload right after its second check (claim row locked, document not added yet). The
+    # approval waits on the same row lock, then sees a document still in review and is refused.
+    # Without the lock it would approve, and the upload would add a document to a closed claim.
+    checked, release, calls = threading.Event(), threading.Event(), []
+    original = documents._refuse_if_closed
+
+    def hold_after_second_check(session, claim_id):
+        original(session, claim_id)
+        calls.append(claim_id)
+        if len(calls) == 2:
+            checked.set()
+            assert release.wait(10)
+
+    monkeypatch.setattr(documents, "_refuse_if_closed", hold_after_second_check)
+    result = {}
+    up = threading.Thread(target=lambda: result.setdefault("upload", _post_file(client, reviewed)))
+    up.start()
+    assert checked.wait(10)
+    approve = threading.Thread(target=lambda: result.setdefault(
+        "approve", _decide(client, reviewed, decision="approved", approved_amount=3_000_000)))
+    approve.start()
+    time.sleep(0.3)
+    blocked = approve.is_alive()
+    release.set()
+    up.join(10)
+    approve.join(10)
+    assert blocked, "the approval did not wait for the claim row lock"
+    assert result["upload"].status_code == 202
+    assert result["approve"].status_code == 409 and result["approve"].json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+
+def test_concurrent_upload_and_approval_one_succeeds(client, reviewed, tmp_upload_dir):
+    barrier, result = threading.Barrier(2), {}
+    before = _stored(tmp_upload_dir, reviewed)
+
+    def run(name, call):
+        barrier.wait()
+        result[name] = call()
+
+    threads = [threading.Thread(target=run, args=("upload", lambda: _post_file(client, reviewed))),
+               threading.Thread(target=run, args=("approve", lambda: _decide(
+                   client, reviewed, decision="approved", approved_amount=3_000_000)))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    upload, approve = result["upload"], result["approve"]
+    assert [upload.status_code == 202, approve.status_code == 201].count(True) == 1, (upload.text, approve.text)
+    if approve.status_code == 201:
+        assert upload.status_code == 409 and upload.json()["detail"]["code"] == "CLAIM_CLOSED"
+        assert _stored(tmp_upload_dir, reviewed) == before
+    else:
+        assert approve.status_code == 409 and approve.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
 
 def test_a_failed_check_on_the_replaced_document_no_longer_counts(client, upload, setup):  # noqa: F811
     class Negative(TableExtractor):  # the rule engine refuses it: policy check failed

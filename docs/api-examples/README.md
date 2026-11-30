@@ -109,8 +109,8 @@ POST /claims/12/decisions
 
 | `decision` | 의미 | 규칙 | 결정 뒤 `screen_status` |
 |---|---|---|---|
-| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved` |
-| `rejected` | 반려 (최종) | `reason` 필수 | `rejected` |
+| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
+| `rejected` | 반려 (최종) | `reason` 필수 | `rejected`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
 | `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 새 서류의 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
 
@@ -120,7 +120,8 @@ POST /claims/12/decisions
   - `decisions`·`hr_decision`은 그대로 보완 요청을 보여 주고, HR은 다시 결정한다. 다시 보완 요청을 하거나 규정 문의를 해도 이미 대신된 서류는 되살아나지 않는다.
   - 보완 요청이 없으면 서류를 여러 개 올려도 전부 유효하다(`superseded: false`).
 - 최종 결정(승인·반려) 뒤에는 409 `CLAIM_CLOSED`. 신청 행을 잠그고 검사·저장하므로 두 화면에서 동시에 결정해도 하나만 저장된다.
-- 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409).
+- 서류 업로드(`POST /claims/{id}/documents`)도 최종 결정 뒤에는 409 `CLAIM_CLOSED`다. 파일을 받기 전에 한 번, 파일을 저장한 뒤 문서를 등록할 때 신청 행을 잠그고 한 번 더 확인한다. 그 사이 닫혔으면 저장한 파일을 지우고 409를 준다. 그래서 업로드와 승인이 동시에 오면 하나만 성공한다(업로드가 먼저면 승인은 409 `REVIEW_IN_PROGRESS`). 보완 요청·규정 문의 뒤에는 올릴 수 있다.
+- 오류 코드: `APPROVED_AMOUNT_REQUIRED`, `APPROVED_AMOUNT_NOT_ALLOWED`, `APPROVED_AMOUNT_EXCEEDS_REQUEST`, `DECISION_REASON_REQUIRED`(422), `NO_DOCUMENTS`, `REVIEW_IN_PROGRESS`, `CLAIM_CLOSED`(409). 업로드: `CLAIM_CLOSED`(409, 최종 결정 뒤).
 - 승인 때 비교하는 규정 검사 금액은 유효 문서(`superseded`가 아닌 문서)가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 유효 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
 - `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
