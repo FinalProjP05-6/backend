@@ -15,8 +15,8 @@ from tests.conftest import make_pdf
 APPLICATION = {"program_code": "TUITION", "beneficiary": "child", "student_name": "김하늘",
                "academic_year": 2026, "semester": "2", "requested_amount": 2_630_750}
 
-A = {ROLE_HEADER: "applicant", USER_HEADER: "emp-001"}
-B = {ROLE_HEADER: "applicant", USER_HEADER: "emp-002"}
+A = {ROLE_HEADER: "employee", USER_HEADER: "emp-001"}
+B = {ROLE_HEADER: "employee", USER_HEADER: "emp-002"}
 HR = {ROLE_HEADER: "hr", USER_HEADER: "hr-001"}
 
 
@@ -64,22 +64,22 @@ ENDPOINTS = ["create", "upload", "get", "list", "file", "decide"]
 
 # (endpoint, who, whose claim, expected status). None: the endpoint takes no claim.
 TABLE = [
-    ("create", "applicant", None, 201),
+    ("create", "employee", None, 201),
     ("create", "hr", None, 403),
-    ("upload", "applicant", "own", 202),
-    ("upload", "applicant", "other", 404),
+    ("upload", "employee", "own", 202),
+    ("upload", "employee", "other", 404),
     ("upload", "hr", "own", 403),
-    ("get", "applicant", "own", 200),
-    ("get", "applicant", "other", 404),
+    ("get", "employee", "own", 200),
+    ("get", "employee", "other", 404),
     ("get", "hr", "own", 200),
     ("get", "hr", "other", 200),
-    ("list", "applicant", None, 200),
+    ("list", "employee", None, 200),
     ("list", "hr", None, 200),
-    ("file", "applicant", "own", 200),
-    ("file", "applicant", "other", 404),
+    ("file", "employee", "own", 200),
+    ("file", "employee", "other", 404),
     ("file", "hr", "own", 200),
     ("file", "hr", "other", 200),
-    ("decide", "applicant", "own", 403),
+    ("decide", "employee", "own", 403),
     ("decide", "hr", "own", 201),
     ("decide", "hr", "other", 201),
 ]
@@ -88,7 +88,7 @@ TABLE = [
 @pytest.mark.parametrize("endpoint, who, whose, expected", TABLE,
                          ids=[f"{e}-{w}-{o or 'none'}" for e, w, o, _ in TABLE])
 def test_role_table(client, claims, endpoint, who, whose, expected):
-    r = _call(client, endpoint, claims[whose] if whose else None, A if who == "applicant" else HR)
+    r = _call(client, endpoint, claims[whose] if whose else None, A if who == "employee" else HR)
     assert r.status_code == expected, r.text
     if expected == 403:
         assert r.json()["detail"]["code"] == "DEMO_ROLE_FORBIDDEN"
@@ -103,10 +103,10 @@ BAD_HEADERS = {
     "role-only-user": {USER_HEADER: "emp-001"},
     "unknown-role": {ROLE_HEADER: "admin", USER_HEADER: "emp-001"},
     "role-case": {ROLE_HEADER: "HR", USER_HEADER: "hr-001"},
-    "applicant-no-user": {ROLE_HEADER: "applicant"},
-    "empty-user": {ROLE_HEADER: "applicant", USER_HEADER: ""},
-    "long-user": {ROLE_HEADER: "applicant", USER_HEADER: "e" * 65},
-    "space-in-user": {ROLE_HEADER: "applicant", USER_HEADER: "emp 001"},
+    "applicant-no-user": {ROLE_HEADER: "employee"},
+    "empty-user": {ROLE_HEADER: "employee", USER_HEADER: ""},
+    "long-user": {ROLE_HEADER: "employee", USER_HEADER: "e" * 65},
+    "space-in-user": {ROLE_HEADER: "employee", USER_HEADER: "emp 001"},
     "hr-long-user": {ROLE_HEADER: "hr", USER_HEADER: "h" * 65},
 }
 
@@ -128,8 +128,8 @@ def test_health_needs_no_headers(client, roles_on):
 
 
 def test_user_length_bounds(client, roles_on):
-    assert client.post("/claims", headers={ROLE_HEADER: "applicant", USER_HEADER: "e"}).status_code == 201
-    assert client.post("/claims", headers={ROLE_HEADER: "applicant", USER_HEADER: "e" * 64}).status_code == 201
+    assert client.post("/claims", headers={ROLE_HEADER: "employee", USER_HEADER: "e"}).status_code == 201
+    assert client.post("/claims", headers={ROLE_HEADER: "employee", USER_HEADER: "e" * 64}).status_code == 201
 
 
 def test_create_stores_the_applicant_but_responses_do_not_show_it(client, claims):
@@ -191,11 +191,11 @@ def test_check_off_opens_everything_without_headers(client):
 
 def test_header_values_are_not_logged(client, roles_on, caplog):
     user = "zz-logcheck-001"
-    headers = {ROLE_HEADER: "applicant", USER_HEADER: user}
+    headers = {ROLE_HEADER: "employee", USER_HEADER: user}
     with caplog.at_level(logging.DEBUG):
         claim_id = client.post("/claims", json=APPLICATION, headers=headers).json()["id"]
         client.post(f"/claims/{claim_id}/documents", headers=headers,
                     files={"file": ("a.pdf", make_pdf(), "application/pdf")})
         client.get(f"/claims/{claim_id}", headers=headers)
-        client.get("/claims", headers={ROLE_HEADER: "applicant", USER_HEADER: "bad user"})
+        client.get("/claims", headers={ROLE_HEADER: "employee", USER_HEADER: "bad user"})
     assert user not in caplog.text and "bad user" not in caplog.text

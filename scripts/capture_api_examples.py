@@ -23,7 +23,7 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "api-examples"
 # 시연용 역할 헤더(app/api/demo_actor.py, #60). 가상 신청자로 올리고 조회한다. DEMO_ROLE_CHECK=false여도 그대로 동작한다.
-DEMO_APPLICANT = {"X-Demo-Role": "applicant", "X-Demo-User": "capture-script"}
+DEMO_APPLICANT = {"X-Demo-Role": "employee", "X-Demo-User": "capture-script"}
 
 
 def _call(base: str, method: str, path: str, body: bytes | None = None, headers: dict | None = None) -> dict:

@@ -64,7 +64,7 @@ def upload_document(
     session: Session = Depends(get_session),
     queue: JobQueue = Depends(get_job_queue),
     store: storage.Storage = Depends(storage.get_storage),
-    actor: DemoActor | None = Depends(allow("applicant")),
+    actor: DemoActor | None = Depends(allow("employee")),
 ) -> DocumentAccepted:
     visible_claim(session, claim_id, actor)  # 404 for an unknown claim or another applicant's
     # First check, before any file I/O: a closed claim is refused without receiving the file. It is
@@ -136,7 +136,7 @@ def download_document(
     document_id: int,
     session: Session = Depends(get_session),
     store: storage.Storage = Depends(storage.get_storage),
-    actor: DemoActor | None = Depends(allow("applicant", "hr")),
+    actor: DemoActor | None = Depends(allow("employee", "hr")),
 ) -> Response:
     """The uploaded file exactly as stored, for HR to open next to the reading result (an applicant
     only for their own claim, demo roles #60). The media type comes from the file's own bytes
