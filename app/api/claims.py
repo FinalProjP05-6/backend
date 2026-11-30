@@ -21,6 +21,7 @@ from app.claim_status import (
     policy_check_status,
     processing_status,
 )
+from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
@@ -165,7 +166,8 @@ class DecisionCreate(BaseModel):
     # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
     # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
     reason: str | None = Field(None, max_length=2000)
-    # Who decided, as the HR screen labels it. Not authenticated yet (#54).
+    # Who decided, as the HR screen labels it (#54). Not checked: with demo roles on and this left out,
+    # X-Demo-User is used (#60).
     decided_by: str | None = Field(None, max_length=64)
 
 
@@ -219,9 +221,14 @@ NOT_AVAILABLE = StageStatus(status="not_available")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ClaimCreated)
-def create_claim(body: Application | None = None, session: Session = Depends(get_session)) -> ClaimCreated:
+def create_claim(
+    body: Application | None = None,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant")),
+) -> ClaimCreated:
     # Without a body the claim has no application (kept for existing callers and tests).
     claim = Claim() if body is None else Claim(program_code=body.program_code, application=stored(body))
+    claim.applicant_id = actor.user if actor is not None else None
     session.add(claim)
     session.commit()
     return ClaimCreated(id=claim.id, status=claim.status)
@@ -340,13 +347,14 @@ def list_claims(
     limit: int = Query(50, ge=1, le=LIST_LIMIT_MAX),
     before_id: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant", "hr")),
 ) -> ClaimList:
     """Newest first. A page looks at the `limit` newest claims below `before_id` and returns those
     whose screen status matches, so a filtered page can be shorter than `limit`: keep going with
     next_before_id. screen_status is computed from jobs and results (not stored), which is why the
     filter runs after building each view. Fine at the expected volume (about 120 claims a round).
-    No access control yet (see #52): the API is only reachable from the campus network."""
-    query = select(Claim).order_by(Claim.id.desc()).limit(limit)
+    HR sees every claim, an applicant only their own (the 내 신청 내역 screen), demo roles (#60)."""
+    query = scope_claims(select(Claim).order_by(Claim.id.desc()).limit(limit), actor)
     if before_id is not None:
         query = query.where(Claim.id < before_id)
     claims = session.scalars(query).all()
@@ -362,17 +370,19 @@ def list_claims(
             documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
                                        screen_status=d.screen_status) for d in view.documents],
         ))
+    # Same scope: next_before_id must not hint that someone else's older claim exists.
     more = len(claims) == limit and session.scalar(
-        select(Claim.id).where(Claim.id < claims[-1].id).limit(1)) is not None
+        scope_claims(select(Claim.id).where(Claim.id < claims[-1].id).limit(1), actor)) is not None
     return ClaimList(items=items, next_before_id=claims[-1].id if more else None)
 
 
 @router.get("/{claim_id}", response_model=ClaimView)
-def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimView:
-    claim = session.get(Claim, claim_id)
-    if claim is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
-    return _claim_view(session, claim)
+def get_claim(
+    claim_id: int,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("applicant", "hr")),
+) -> ClaimView:
+    return _claim_view(session, visible_claim(session, claim_id, actor))
 
 
 def _claim_view(session: Session, claim: Claim) -> ClaimView:
@@ -478,12 +488,15 @@ def _policy_amount(view: ClaimView) -> int | None:
 
 
 @router.post("/{claim_id}/decisions", status_code=status.HTTP_201_CREATED, response_model=DecisionView)
-def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depends(get_session)) -> DecisionView:
+def create_decision(
+    claim_id: int,
+    body: DecisionCreate,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("hr")),
+) -> DecisionView:
     """Append an HR decision. The claim row is locked (SELECT ... FOR UPDATE) for the whole check and
     insert, so two HR screens cannot both close the same claim. The lock is short: no file or model I/O."""
-    claim = session.get(Claim, claim_id, with_for_update=True)
-    if claim is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
+    claim = visible_claim(session, claim_id, actor, for_update=True)
     view = _claim_view(session, claim)
     latest = view.decisions[-1] if view.decisions else None
     if latest is not None and latest.decision in FINAL_DECISIONS:
@@ -512,8 +525,9 @@ def create_decision(claim_id: int, body: DecisionCreate, session: Session = Depe
         if reason is None:
             raise _decision_error(422, "DECISION_REASON_REQUIRED", "반려·보완 요청·규정 문의에는 사유가 필요합니다.")
 
+    decided_by = body.decided_by if body.decided_by is not None else (actor.user if actor is not None else None)
     row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
-                        reason=reason, decided_by=body.decided_by, basis=_basis(view))
+                        reason=reason, decided_by=decided_by, basis=_basis(view))
     session.add(row)
     session.commit()
     return DecisionView.model_validate(row, from_attributes=True)

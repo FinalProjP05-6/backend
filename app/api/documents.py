@@ -7,13 +7,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import storage
+from app.api.demo_actor import DemoActor, allow, visible_claim
 from app.upload_rules import UploadRejected, check_document, file_kind
 from app.config import settings
 from app.db import get_session
 from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import JobQueue
-from app.models import Claim, Document
+from app.models import Document
 
 router = APIRouter(prefix="/claims/{claim_id}/documents", tags=["documents"])
 log = logging.getLogger("upload")
@@ -51,9 +52,9 @@ def upload_document(
     session: Session = Depends(get_session),
     queue: JobQueue = Depends(get_job_queue),
     store: storage.Storage = Depends(storage.get_storage),
+    actor: DemoActor | None = Depends(allow("applicant")),
 ) -> DocumentAccepted:
-    if session.get(Claim, claim_id) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
+    visible_claim(session, claim_id, actor)  # 404 for an unknown claim or another applicant's
     # get() opened a transaction; end it so no transaction is held during file I/O (temp file, S3).
     session.rollback()
 
@@ -112,10 +113,12 @@ def download_document(
     document_id: int,
     session: Session = Depends(get_session),
     store: storage.Storage = Depends(storage.get_storage),
+    actor: DemoActor | None = Depends(allow("applicant", "hr")),
 ) -> Response:
-    """The uploaded file exactly as stored, for HR to open next to the reading result.
-    The media type comes from the file's own bytes (PDF/PNG/JPEG, the only kinds upload accepts),
-    not from the client's content_type at upload. No access control yet (#52)."""
+    """The uploaded file exactly as stored, for HR to open next to the reading result (an applicant
+    only for their own claim, demo roles #60). The media type comes from the file's own bytes
+    (PDF/PNG/JPEG, the only kinds upload accepts), not from the client's content_type at upload."""
+    visible_claim(session, claim_id, actor)
     doc = session.get(Document, document_id)
     if doc is None or doc.claim_id != claim_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")

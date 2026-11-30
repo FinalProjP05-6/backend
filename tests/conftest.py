@@ -37,6 +37,13 @@ def clean_db():
 
 
 @pytest.fixture(autouse=True)
+def demo_roles_off(monkeypatch):
+    """Tests call the API without demo role headers (DEMO_ROLE_CHECK=false). tests/test_demo_roles.py
+    turns the check on and pins the role table."""
+    monkeypatch.setattr(settings, "demo_role_check", False)
+
+
+@pytest.fixture(autouse=True)
 def tmp_upload_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "upload_dir", tmp_path)
     return tmp_path
