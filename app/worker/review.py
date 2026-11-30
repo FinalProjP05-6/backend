@@ -28,7 +28,9 @@ from app.db import SessionLocal
 from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
-from app.models import ExtractionResult, ReviewResult
+from app.application import application_sha256
+from app.logging_config import configure_logging
+from app.models import Claim, Document, ExtractionResult, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.decision_adapter import DecisionInputError, adapt_item_classification
@@ -41,7 +43,9 @@ from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
-from app.worker.review_inputs import Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys
+from app.worker.review_inputs import (
+    INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
+)
 
 log = logging.getLogger("review-worker")
 
@@ -103,20 +107,30 @@ class _Loaded:
     extraction: dict[str, Any]
     review: dict[str, Any]
     timing: dict[str, Any]
+    # The claim's application as submitted (never edited), or None for a claim without one.
+    application: dict[str, Any] | None
+    reuse_key: str
     prior: ReviewResult | None
 
 
-def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient) -> str:
+def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
+               application: dict[str, Any] | None) -> str:
+    # The application is an input too (requested_amount): the same file under another claim with a
+    # different application must not reuse this result.
     return canonical_sha256({
         "input_sha256": job.input_sha256,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
+        "application_sha256": application_sha256(application),
+        "input_rules": INPUT_RULES_VERSION,
         "decision_client_version": client.version,
     })
 
 
-def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session]) -> _Loaded:
-    """Short read-only session: the extraction result this job was queued for, and a reusable result."""
+def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
+          session_factory: Callable[[], Session]) -> _Loaded:
+    """Short read-only session: the extraction result this job was queued for, the claim's
+    application, and a reusable result."""
     with session_factory() as session:
         candidates = session.scalars(
             select(ExtractionResult)
@@ -128,11 +142,16 @@ def _load(job: ClaimedJob, reuse_key: str, session_factory: Callable[[], Session
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
         if row is None:
             raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
+        application = session.scalar(
+            select(Claim.application).join(Document, Document.claim_id == Claim.id)
+            .where(Document.id == job.document_id))
+        reuse_key = _reuse_key(job, setup, client, application)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
-        return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing, prior)
+        return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
+                       application, reuse_key, prior)
 
 
 def _not_requested(request_id: str, policy_version: str) -> dict[str, Any]:
@@ -164,7 +183,8 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
     problem, RetryLater on a retryable Decision AI error before the last attempt."""
     t0 = time.perf_counter()
     ref = setup.policy.ref
-    inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture)
+    inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture,
+                          application=data.application)
     submission_id = f"document-{job.document_id}"
     initial = CheckRequest.model_validate({
         "request_id": f"check-{job.run_id}", "submission_id": submission_id, "policy": ref.model_dump(),
@@ -236,10 +256,11 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
                     calc.model_dump(mode="json"), result.model_dump(mode="json"), errors, rule_seconds, decision_seconds)
 
 
-def _record(job: ClaimedJob, data: _Loaded, reuse_key: str, client: DecisionClient, setup: ReviewSetup,
+def _record(job: ClaimedJob, data: _Loaded, client: DecisionClient, setup: ReviewSetup,
             outcome: _Outcome | None) -> ReviewResult:
     common = dict(document_id=job.document_id, job_id=job.id, extraction_result_id=data.result_id,
-                  extraction_run_id=data.extraction_run_id, input_sha256=job.input_sha256, reuse_key=reuse_key)
+                  extraction_run_id=data.extraction_run_id, input_sha256=job.input_sha256,
+                  reuse_key=data.reuse_key)
     if outcome is None:  # reuse: copy, pointing at the row that actually ran
         p = data.prior
         return ReviewResult(
@@ -278,15 +299,14 @@ def run_once(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
 def _process(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
              session_factory: Callable[[], Session], job: ClaimedJob, claim_ms: float) -> None:
     t1 = time.perf_counter()
-    reuse_key = _reuse_key(job, setup, client)
     outcome: _Outcome | None = None
     record: ReviewResult | None = None
     error_code: str | None = None
     try:
-        data = _load(job, reuse_key, session_factory)
+        data = _load(job, setup, client, session_factory)
         if data.prior is None:
             outcome = _review(job, data, setup, client)
-        record = _record(job, data, reuse_key, client, setup, outcome)
+        record = _record(job, data, client, setup, outcome)
     except PermanentError as e:
         error_code = e.code
         result = queue.fail(job.id, job.lease_token, error=e.code, code=e.code, retryable=False)
@@ -350,7 +370,7 @@ def _emit(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient, outcome: 
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:

@@ -20,9 +20,19 @@ class Timestamps:
 
 class Claim(Timestamps, Base):
     __tablename__ = "claims"
+    # applicant 목록(GET /claims): 본인 신청을 최근 순으로 (migration 0010).
+    __table_args__ = (Index("ix_claims_applicant_id", "applicant_id", "id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     status: Mapped[str] = mapped_column(String(32), default="submitted")
+    # What the applicant entered (app/application.py). Never updated: a correction is a new claim.
+    # Null for claims created without a body (before #50).
+    program_code: Mapped[str | None] = mapped_column(String(32))
+    application: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # 시연용 가상 사용자 ID(X-Demo-User, app/api/demo_actor.py). 신청자가 본인 신청만 보는 데 쓴다.
+    # 이름이 아닌 ID지만 응답(ClaimSummary, ClaimView)에는 넣지 않는다. Null: #60 이전 신청, 또는
+    # DEMO_ROLE_CHECK=false에서 만든 신청(applicant 조회에 나오지 않는다).
+    applicant_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class Document(Base):
@@ -161,4 +171,23 @@ class ReviewResult(Base):
     # Worker-side processing time, Rule Engine (inputs + check + calculate) and Decision AI apart.
     rule_ms: Mapped[int] = mapped_column(Integer)
     decision_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimDecision(Base):
+    """One HR decision on a claim. Append-only: a later decision is a new row, never an update.
+    basis keeps what the decision was made on (per document: review result id, calculation status,
+    amount, policy ref), so a later re-run cannot change what this decision referred to."""
+
+    __tablename__ = "claim_decisions"
+    __table_args__ = (Index("ix_claim_decisions_claim_id", "claim_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"))
+    decision: Mapped[str] = mapped_column(String(32))
+    approved_amount: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str | None] = mapped_column(Text)
+    # Free label until there is a login (#54): who the HR screen says decided. Not authenticated.
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

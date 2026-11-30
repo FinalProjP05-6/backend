@@ -16,7 +16,8 @@ from app.worker.extractor import ExtractionError
 from tests.conftest import make_pdf
 
 mock = MockExtractor(sleep=lambda _: None)
-STAGES = {"id", "created_at", "screen_status", "documents", "policy_check", "hr_decision"}
+STAGES = {"id", "created_at", "applicant_id", "program_code", "application", "screen_status", "documents", "policy_check",
+          "policy_amount", "hr_decision", "decisions"}
 
 
 def _claim(client, claim_id):

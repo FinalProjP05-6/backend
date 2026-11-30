@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable
 
 from app.config import settings
+from app.logging_config import configure_logging
 
 log = logging.getLogger("worker")
 
@@ -32,7 +33,7 @@ def run_step(name: str, step: Callable[[], bool]) -> bool:
 
 def run_forever(name: str, step: Callable[[], bool]) -> None:
     """Call step() until SIGTERM/SIGINT. step returns False when there was nothing to do."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     stopping = False
 
     def _stop(signum, _frame) -> None:

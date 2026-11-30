@@ -15,6 +15,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -82,6 +83,12 @@ def _check_key(key: str) -> PurePosixPath:
     return p
 
 
+def _log_put(backend: str, key: str, size: int, started: float) -> None:
+    """One INFO line per stored file: the object key, size and how long the store took, nothing else
+    (no file name, no URL, no credential). `started` is a time.perf_counter() value."""
+    log.info("storage put backend=%s key=%s size=%d ms=%d", backend, key, size, (time.perf_counter() - started) * 1000)
+
+
 def new_key(claim_id: int) -> str:
     return f"{claim_id}/{uuid.uuid4().hex}"
 
@@ -124,8 +131,10 @@ class LocalStorage:
 
     def put(self, src: Path, key: str) -> None:
         dest = self._path(key)
+        size, started = src.stat().st_size, time.perf_counter()
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(src, dest)
+        _log_put(self.name, key, size, started)
 
     @contextmanager
     def local_copy(self, key: str) -> Iterator[Path]:
@@ -203,13 +212,13 @@ class S3Storage:
 
     def put(self, src: Path, key: str) -> None:
         obj = self.object_key(key)
-        size = src.stat().st_size
+        size, started = src.stat().st_size, time.perf_counter()
         try:
             with src.open("rb") as body:
                 self._s3.put_object(Bucket=self.bucket, Key=obj, Body=body, ContentLength=size)
         except Exception as e:
             raise _classified(e, "put", obj) from None
-        log.info("storage put backend=s3 key=%s size=%d", obj, size)
+        _log_put(self.name, obj, size, started)
 
     @contextmanager
     def local_copy(self, key: str) -> Iterator[Path]:

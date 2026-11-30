@@ -5,10 +5,12 @@ from fastapi import FastAPI
 
 from app import storage
 from app.api import claims, documents
+from app.logging_config import configure_logging
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
     # A wrong storage setting (s3 without a bucket, local inside Kubernetes) stops the api before it
     # accepts any request, instead of failing uploads one by one.
     storage.get_storage()

@@ -33,7 +33,14 @@ from app.main import app  # noqa: E402
 @pytest.fixture(autouse=True)
 def clean_db():
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE claim_decisions, review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture(autouse=True)
+def demo_roles_off(monkeypatch):
+    """Tests call the API without demo role headers (DEMO_ROLE_CHECK=false). tests/test_demo_roles.py
+    turns the check on and pins the role table."""
+    monkeypatch.setattr(settings, "demo_role_check", False)
 
 
 @pytest.fixture(autouse=True)
@@ -73,9 +80,10 @@ def make_pdf(pages: int = 1, marker: str | None = None) -> bytes:
 def upload(client):
     """Create a claim and upload one file. Returns the upload response body."""
 
-    def _upload(content: bytes | None = None) -> dict:
+    def _upload(content: bytes | None = None, application: dict | None = None) -> dict:
         content = make_pdf() if content is None else content
-        claim_id = client.post("/claims").json()["id"]
+        created = client.post("/claims", json=application) if application else client.post("/claims")
+        claim_id = created.json()["id"]
         r = client.post(f"/claims/{claim_id}/documents", files={"file": ("a.pdf", content, "application/pdf")})
         assert r.status_code == 202
         return r.json() | {"claim_id": claim_id}
