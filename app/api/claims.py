@@ -228,7 +228,7 @@ NOT_AVAILABLE = StageStatus(status="not_available")
 def create_claim(
     body: Application | None = None,
     session: Session = Depends(get_session),
-    actor: DemoActor | None = Depends(allow("applicant")),
+    actor: DemoActor | None = Depends(allow("employee")),
 ) -> ClaimCreated:
     # Without a body the claim has no application (kept for existing callers and tests).
     claim = Claim() if body is None else Claim(program_code=body.program_code, application=stored(body))
@@ -352,7 +352,7 @@ def list_claims(
     limit: int = Query(50, ge=1, le=LIST_LIMIT_MAX),
     before_id: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
-    actor: DemoActor | None = Depends(allow("applicant", "hr")),
+    actor: DemoActor | None = Depends(allow("employee", "hr")),
 ) -> ClaimList:
     """Newest first. A page looks at the `limit` newest claims below `before_id` and returns those
     whose screen status matches, so a filtered page can be shorter than `limit`: keep going with
@@ -386,7 +386,7 @@ def list_claims(
 def get_claim(
     claim_id: int,
     session: Session = Depends(get_session),
-    actor: DemoActor | None = Depends(allow("applicant", "hr")),
+    actor: DemoActor | None = Depends(allow("employee", "hr")),
 ) -> ClaimView:
     return _claim_view(session, visible_claim(session, claim_id, actor))
 

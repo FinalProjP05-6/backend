@@ -24,10 +24,10 @@
 
 | 헤더 | 값 |
 |---|---|
-| `X-Demo-Role` | `applicant` 또는 `hr` (소문자 그대로) |
-| `X-Demo-User` | 가상 사용자 ID, 영문·숫자·`._-` 1~64자(예: `emp-001`). applicant는 필수, hr은 선택(결정자 이름으로 쓴다). 브라우저는 헤더에 한글을 넣지 못하므로 한글 이름은 결정 본문의 `decided_by`로 보낸다 |
+| `X-Demo-Role` | `employee` 또는 `hr` (소문자 그대로) |
+| `X-Demo-User` | 가상 사용자 ID, 영문·숫자·`._-` 1~64자(예: `1001`). employee는 필수, hr은 선택(결정자 이름으로 쓴다). 브라우저는 헤더에 한글을 넣지 못하므로 한글 이름은 결정 본문의 `decided_by`로 보낸다 |
 
-| API | applicant | hr |
+| API | employee | hr |
 |---|---|---|
 | `POST /claims` | 허용. `X-Demo-User`를 신청자로 저장 | 403 |
 | `POST /claims/{id}/documents` | 본인 신청만 | 403 |
@@ -39,7 +39,7 @@
 
 - 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
 - 다른 신청자의 신청은 403이 아니라 없는 신청과 같은 404다(있는지 드러내지 않는다).
-- 신청자 ID는 응답(`GET /claims`, `GET /claims/{id}`)에 나오지 않는다. #60 이전에 만든 신청은 신청자가 없어 applicant 화면에는 보이지 않고 HR 화면에만 보인다.
+- 신청자 ID는 응답(`GET /claims`, `GET /claims/{id}`)에 나오지 않는다. #60 이전에 만든 신청은 신청자가 없어 employee 화면에는 보이지 않고 HR 화면에만 보인다.
 - 설정 `DEMO_ROLE_CHECK`(기본 `true`). `false`면 헤더 없이 전부 열린다(로컬 개발·기존 테스트용).
 - 헤더 값은 로그에 남기지 않는다.
 
