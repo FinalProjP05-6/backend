@@ -4,7 +4,7 @@
 
 저장된 추출 결과를 Rule Engine과 Decision AI에 넘기고, 그 결과를 저장해 `GET /claims/{id}`에서 보여 줍니다. 1차 목표는 **업로드 → 추출 → review 작업 → check → Decision(목업) → calculate → 저장 → 조회**가 한 번 끝까지 도는 것입니다.
 
-> 1차에서 쓰는 정책은 `policies/examples/tuition_integration_*.yaml`(`TUITION-INTEGRATION-v1-draft`)입니다. 사규 4.4.의 국내 일반 4년제 대학 실비 일부만 쓰는 **연동 검증용 예제**이고, 실제 사규 검사나 운영 정책이 아닙니다. 실제 `policies/drafts/tuition_v1.yaml`은 여전히 실행할 수 없습니다.
+> 현재 연동 정책은 `policies/examples/tuition_integration_*.yaml`(`TUITION-INTEGRATION-v2-draft`)입니다. 학교 입력을 fixture에서 명부 조회로 바꿔 v1과 구분합니다. 사규 4.4.의 국내 일반 4년제 대학 실비 일부만 쓰는 **연동 검증용 예제**이고, 실제 사규 검사나 운영 정책이 아닙니다. 실제 `policies/drafts/tuition_v1.yaml`은 여전히 실행할 수 없습니다.
 
 ## 처리 순서
 
@@ -35,7 +35,7 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `facts["integration.review_status"]` | (c) | fixture | 연동 전제 검토자. **기본값으로 넣지 않고** 결과에 `source: fixture`로 남김 |
 | `facts["hr.employee_status"]` | (c) | fixture | 인사 자료 없음 |
 | `facts["history.couple_duplicate"]` | (c) | fixture | 지원 이력 없음 |
-| `facts["hr.school_scope"]` | (c) | fixture | 기관 적격성 확인 출처 없음. OCR 학교명으로 만들지 않음 |
+| `facts["registry.school_type"]` | 명부 | RAG 고정 명부 조회 | 단일 비가상 후보·정책 범위 확인. 모호하면 J3 후보를 기록하고 review 유지 |
 | `facts["history.terms_including_current"]` | (c) | fixture | 이력 없음 |
 | `facts["document.school_name/student_name/academic_year/semester"]` | (a) | document | `review.fields.<id>` → `to_rule_value()` |
 | `items[].amount` | (a) | document | `extraction.tables[kind=detail].cells.paid_amount`. `tuition_payment_table` 양식에만 있음 |
@@ -57,7 +57,6 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `integration.review_status` | `연동 전제 확인` |
 | `hr.employee_status` | `재직 정사원` |
 | `history.couple_duplicate` | `false` |
-| `hr.school_scope` | `적격 국내 일반 4년제 대학` |
 | `history.terms_including_current` | `3` |
 | `requested_amount` | `4,000,000` (가상 PDF의 수업료 실제 납입액과 같음. 정책이 `requested_mode: exact`) |
 | `deductible_amount` | `1,000,000` (가상 PDF의 학비감면. `deduction_mode: already_reflected`라 다시 빼지 않음) |
@@ -88,6 +87,12 @@ fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 
 - "행 0개 + complete"를 막는 것은 Rule Engine(#44)의 몫이고, BE는 입력만 바르게 넘깁니다.
 
 ## 정책 로딩
+
+학교 조건은 [학교 검수 처리 정의](school-review.md)를 따른다. fixture가 학교
+적격성을 대신하지 않으며 명부 미일치·미확보는 지급액 확정을 보류한다. J3는 기존
+RAG의 기관 유형 Choice 질문을 Decision AI의 `JevClient`로 호출한다. 공통 `decide()`의
+J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바꾸지 않는다.
+질문 공급자·명부 버전과 BE 실행 정책 버전을 각각 보존한다.
 
 - 이미지 빌드 중에 `policy_review ... --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable`로 컴파일합니다(`Dockerfile`의 `review-worker` 단계). 실행할 수 없는 정책이면 빌드가 실패합니다. 예제 정책이므로 운영 경로가 아니라 `examples/` 아래에 둡니다.
 - 경로는 `REVIEW_POLICY_PATH`로만 정합니다(compose에 명시). 기본값은 없습니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.

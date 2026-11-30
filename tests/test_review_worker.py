@@ -100,6 +100,29 @@ class Recording(MockDecisionClient):
         return self._respond(response) if self._respond else response
 
 
+@pytest.mark.parametrize("name", ["가상대학교", "서울대학교 평생교육원"])
+def test_unverified_school_is_saved_and_returned_for_hr(client, upload, setup, name):
+    class SchoolTable(TableExtractor):
+        def extract(self, path, **ids):
+            result = super().extract(path, **ids)
+            for part in (result["extraction"], result["review"]):
+                part["fields"]["school_name"].update(raw_value=name, normalized_value=name)
+            return result
+    up = _extract(upload, SchoolTable())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    [saved] = _rows()
+    assert saved.calculation_result["amount"] is None
+    assert saved.inputs["school_review"]["status"] == "review"
+    body = client.get(f"/claims/{up['claim_id']}").json()
+    pc = body["documents"][0]["policy_check"]
+    assert pc["amount"] is None
+    assert next(row for row in pc["condition_results"] if row["condition_id"] == "school_official")["status"] == "review"
+    assert pc["inputs"]["school_review"]["provenance"]["snapshot_sha256"]
+    if "평생교육원" in name:
+        assert saved.decision_requests[0]["condition_id"] == "school_official"
+        assert saved.decision_responses[0]["execution_status"] == "skipped"
+
+
 def _error(code, retryable):
     def respond(r):
         r.update(execution_status="failed", condition_status="error", model_result=None,
@@ -149,7 +172,7 @@ def test_payment_table_is_checked_classified_and_calculated(client, upload, setu
     assert decision.calls[0]["documents"][0]["extraction"]["tables"]  # the full bundle was sent
     assert decision.calls[0]["condition_id"] == "item_class"
     assert row.policy_ref == setup.policy.ref.model_dump()
-    assert row.policy_ref["policy_version"] == "TUITION-INTEGRATION-v1-draft"
+    assert row.policy_ref["policy_version"] == "TUITION-INTEGRATION-v2-draft"
     assert row.error is None and row.reused_from_id is None
 
 
@@ -166,6 +189,11 @@ def test_exact_request_is_calculated_and_shown_with_sources(client, upload, setu
     assert pc["policy"]["policy_sha256"] == setup.policy.ref.policy_sha256
     assert pc["items"][0]["classification"]["label"] == "수업료"
     facts = pc["inputs"]["facts"]
+    assert facts["registry.school_type"]["source"] == "rag_school_registry"
+    school = pc["inputs"]["school_review"]
+    assert school["status"] == "verified_candidate"
+    assert school["provenance"]["revision"] == "8825faed512a7f7805530d45fef80cb1f912446e"
+    assert school["lookup"]["candidates"][0]["school_id"]
     assert facts["document.semester"]["source"] == "document"
     assert facts["document.semester"]["field"] == "review.fields.semester"
     # integration_review is visible as a fixture value, never a silent default.

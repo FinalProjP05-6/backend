@@ -1,0 +1,11 @@
+{
+  "criteria_source_sha256": "337260d1fb2bc58d886e12d5618cbff0870bd3efbe3b047c237738deb67db3b2",
+  "files": {
+    "j3.json": "00739834445876e509afefb80d1b8562e642f9717bbc53f00dd49fee513a99db",
+    "school_registry.csv": "ff70130c23792135f8339b9cadf847a4cce8d400b798e13de3b7d4e305a1361b",
+    "school_registry.py": "f192a603b377c799e6cfaccd42d7d2e46eb816d9686b31606c315a55b17d0571",
+    "school_type_policy.json": "3a4ebe7d4ab68e4f28d2e4c7f98aa304628485b041f958901d3131867dd7fc54"
+  },
+  "repository": "FinalProjP05-6/rag",
+  "revision": "8825faed512a7f7805530d45fef80cb1f912446e"
+}

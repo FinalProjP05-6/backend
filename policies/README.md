@@ -26,7 +26,7 @@
 
 [가상 작성 예제](examples/execution_authoring.yaml)와 [개발자 연결 예제](examples/execution_bindings.yaml)는 실제 사규가 아니다. 컴파일 명령·전체 호출 순서·버전 계약은 [실행 안내](../docs/rule-engine/execution.md)를 따른다. 실제 학자금 표는 버전·입력 연결·미확정 기준 때문에 여전히 비활성이며 직접 실행 로더로 읽을 수 없다. 검증 성공은 원문 진위·현업 승인·운영 배포 완료를 뜻하지 않는다.
 
-[사규 기반 학자금 연동 작성표](examples/tuition_integration_authoring.yaml)와 [연동 연결 설정](examples/tuition_integration_bindings.yaml)은 **국내 일반 4년제 대학 실비 일부 기준**의 개발용 예제다. 원문의 지원/제외 항목·최대 8학기를 보존하고, 생략한 자동 검사·미합의 내용은 필수 연동 전제 검토로 구분한다. 사규 전체를 구현한 운영 정책이 아니다. 공식 버전·RAG 조항 ID를 대신하지 않는 `TUITION-INTEGRATION-v1-draft`를 사용한다. 운영 `policies/runtime/`에는 넣지 않으며 경로를 직접 지정해 컴파일한다. 입력 연결 제안·컴파일 명령·검증 범위는 [학자금 연동 예제 안내](../docs/rule-engine/execution.md#사규-기반-학자금-연동-예제)를 따른다.
+[사규 기반 학자금 연동 작성표](examples/tuition_integration_authoring.yaml)와 [연동 연결 설정](examples/tuition_integration_bindings.yaml)은 **국내 일반 4년제 대학 실비 일부 기준**의 개발용 예제다. 원문의 지원/제외 항목·최대 8학기를 보존하고, 생략한 자동 검사·미합의 내용은 필수 연동 전제 검토로 구분한다. 사규 전체를 구현한 운영 정책이 아니다. 공식 버전·RAG 조항 ID를 대신하지 않는 `TUITION-INTEGRATION-v2-draft`를 사용한다. 운영 `policies/runtime/`에는 넣지 않으며 경로를 직접 지정해 컴파일한다. 입력 연결 제안·컴파일 명령·검증 범위는 [학자금 연동 예제 안내](../docs/rule-engine/execution.md#사규-기반-학자금-연동-예제)를 따른다.
 
 
 검증·미리보기 명령: `uv run python -m app.rule_engine.policy_review policies/drafts/tuition_v1.yaml`.

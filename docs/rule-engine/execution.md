@@ -65,7 +65,7 @@ uv run python -m app.rule_engine.policy_review policies/examples/execution_autho
 
 `policies/examples/tuition_integration_authoring.yaml`은 현업이 읽는 원문 기준과 한국어 설명, `tuition_integration_bindings.yaml`은 개발자용 실행 연결이다. 사규.html의 SHA-256을 보존하고 4.4.의 국내 일반 4년제 대학 실비 일부 기준을 사용한다. 지원/제외 항목과 최대 8학기는 원문 값이다. 가상 금액은 테스트 증빙에만 사용하며 사규 상한으로 추가하지 않았다. 정액·전문대·3년제·해외·국내 외국인학교는 이 샘플의 실행 범위 밖이다.
 
-사규 공식 버전·RAG chunk ID가 미합의이므로 연동 전용 버전 `TUITION-INTEGRATION-v1-draft`와 `INTEGRATION-*` 조항 식별자를 사용한다. 실제 사규의 전체 시행 버전이나 RAG의 기존 TU-REG-v0.2를 선언한 것이 아니다. `item_class`만 기존 J5 의미 ID를 사용한다. 첫 검증은 이 버전·분류 목록을 맞춘 고정 AI/RAG 응답으로 수행한다. 실제 RAG는 담당자가 기준·조항·버전을 맞춘 뒤 연결하며 요청/응답의 버전을 이름만 바꿔 우회하지 않는다. J1 `document_kind`는 필수 서류 충족과 의미가 달라 이번 설정에 넣지 않았다.
+사규 공식 버전·RAG chunk ID가 미합의이므로 연동 전용 버전과 `INTEGRATION-*` 조항 식별자를 사용한다. 학교 명부 입력을 연결한 현재 예제는 `TUITION-INTEGRATION-v2-draft`이며 과거 fixture 기반 v1과 구분한다. 실제 사규의 전체 시행 버전이나 RAG의 기존 TU-REG-v0.2를 선언한 것이 아니다. `item_class`만 기존 J5 의미 ID를 사용한다. RAG의 학교 명부·J3 질문 출처 버전과 BE 적용 정책 버전은 별도 보존하며 요청/응답의 버전을 이름만 바꿔 우회하지 않는다. J1 `document_kind`는 필수 서류 충족과 의미가 달라 이번 설정에 넣지 않았다. [학교 연결 계약](../school-review.md)을 따른다.
 
 ```sh
 uv run python -m app.rule_engine.policy_review \
@@ -87,7 +87,7 @@ python -m pytest --confcutdir=tests/rule_engine \
 | 연동 전제 검토자 | facts.integration.review_status | 확인한 사례만 연동 전제 확인. 기본 주입 금지 |
 | 지급일 인사·가족자료, BE | facts.hr.employee_status | 재직 임원 또는 재직 정사원. 자녀 관계는 별도 검토 |
 | BE 최신 이력 | facts.history.couple_duplicate | 중복 true/false. 미조회는 unavailable |
-| 기관 적격성 사전 확인 | facts.hr.school_scope | 적격 국내 일반 4년제 대학. OCR 학교명/J1만으로 만들지 않음 |
+| RAG 명부와 BE 학교 검수 | facts.registry.school_type | 단일 비가상 명부 후보와 정책 허용 종류가 맞을 때 대학교. 유사명·부설기관·범위 밖은 review. [학교 검수 정의](../school-review.md) |
 | BE 이력 | facts.history.terms_including_current | 이번 신청 포함 학기 수. 단순 동일 과정 누적만 검증 |
 | Document AI fields.school_name/student_name | facts.document.school_name/student_name | 원본 필드마다 to_rule_value() 적용 |
 | Document AI fields.academic_year/semester | facts.document.academic_year/semester | 정규화 정수 학년도·학기 1/2. 원본 상태·문서 참조 유지 |

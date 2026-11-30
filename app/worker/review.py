@@ -46,6 +46,7 @@ from app.worker.loop import JobCrashed, run_forever
 from app.worker.review_inputs import (
     INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
 )
+from app.worker.school_review import SCHOOL_FACT, SchoolReview, SchoolRegistryError
 
 log = logging.getLogger("review-worker")
 
@@ -76,6 +77,7 @@ class ReviewSetup:
     resolver: PolicyResolver
     input_keys: tuple[str, ...]
     fixture: Fixture | None
+    school_registry: SchoolReview | None = None
 
 
 def load_setup(policy_path: Path | None, fixture_path: Path | None) -> ReviewSetup:
@@ -97,7 +99,13 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None) -> ReviewSet
             fixture = load_fixture(fixture_path, input_keys=keys)
         except FixtureError as e:
             raise ReviewConfigError(error_codes.REVIEW_FIXTURE_INVALID, str(e)) from None
-    return ReviewSetup(loaded, resolver, keys, fixture)
+    school_registry = None
+    if SCHOOL_FACT in keys:
+        try:
+            school_registry = SchoolReview()
+        except SchoolRegistryError as e:
+            raise ReviewConfigError(error_codes.SCHOOL_REGISTRY_INVALID, str(e)) from None
+    return ReviewSetup(loaded, resolver, keys, fixture, school_registry)
 
 
 @dataclass
@@ -124,6 +132,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "application_sha256": application_sha256(application),
         "input_rules": INPUT_RULES_VERSION,
         "decision_client_version": client.version,
+        "school_registry_version": setup.school_registry.version if setup.school_registry else None,
     })
 
 
@@ -185,6 +194,24 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
     ref = setup.policy.ref
     inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture,
                           application=data.application)
+    school_record = None
+    school_requests, school_responses = [], []
+    if SCHOOL_FACT in setup.input_keys:
+        if setup.school_registry is None:
+            raise PermanentError(error_codes.SCHOOL_REGISTRY_INVALID)
+        school_initial = CheckRequest.model_validate({
+            "request_id": f"school-input-{job.run_id}", "submission_id": f"document-{job.document_id}",
+            "policy": ref.model_dump(), "documents": [inputs.document.model_dump()], "facts": inputs.facts,
+        })
+        _, applicable = select_plan(setup.policy.definition, school_initial.facts)
+        value, school_record = setup.school_registry.prepare(
+            school_initial.facts,
+            conditions=applicable, school_field=data.review.get("fields", {}).get("school_name"),
+            evidence_ids={e["id"] for e in data.extraction.get("evidence", [])},
+        )
+        inputs.facts[SCHOOL_FACT] = value.model_dump(mode="json")
+        inputs.record["facts"][SCHOOL_FACT] = {"source": "rag_school_registry", "value": inputs.facts[SCHOOL_FACT]}
+        inputs.record["school_review"] = school_record
     submission_id = f"document-{job.document_id}"
     initial = CheckRequest.model_validate({
         "request_id": f"check-{job.run_id}", "submission_id": submission_id, "policy": ref.model_dump(),
@@ -195,11 +222,37 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
     rule_results = [row.to_decision_rule() for row in checked.results]
     rule_seconds = time.perf_counter() - t0
 
+    # J3는 조회 불확실성을 보충하는 별도 기관 유형 후보다. 값·정책 위반을 덮어쓰지 않는다.
+    school_decision_seconds = 0.0
+    if school_record and school_record["j3_request"] is not None and plan is not None:
+        school_request = {
+            **school_record["j3_request"], "request_id": f"school-{job.run_id}",
+            "target": {"kind": "document", **inputs.document.model_dump()},
+            "policy": ref.model_dump(), "rule_results": rule_results,
+        }
+        followup = data.review.get("followup", {}).get("action")
+        if any(row.status == "fail" for row in checked.results) or followup == "reject_and_request_reupload":
+            school_response = {"execution_status": "skipped", "condition_status": "needs_review",
+                               "model_result": None, "reason": "기존 규칙 위반 또는 문서 보완 권고를 유지합니다."}
+        else:
+            started = time.perf_counter()
+            school_response = client.classify_school(school_request)
+            school_decision_seconds = time.perf_counter() - started
+            if school_response.get("execution_status") == "failed" and client.is_retryable(school_response):
+                if job.attempt_count < job.max_attempts:
+                    raise RetryLater()
+        school_record["j3_request"] = school_request
+        school_record["j3_response"] = school_response
+        school_requests.append(school_request)
+        school_responses.append(school_response)
+
     condition_id = plan.classification_condition_id if plan is not None else None
     ask = condition_id is not None and condition_id in checked.pending_condition_ids
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
-    requests, responses, errors, items = [], [], [], []
-    decision_seconds = 0.0
+    requests, responses, errors, items = school_requests, school_responses, [], []
+    if school_responses and school_responses[0].get("execution_status") == "failed":
+        errors.append({"condition_id": "school_official", "code": school_responses[0].get("error", {}).get("code", "DECISION_FAILED")})
+    decision_seconds = school_decision_seconds
     for item in inputs.items:
         request_id = f"decision-{job.run_id}-{item['item_id']}"
         if not ask:

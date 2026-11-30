@@ -7,7 +7,6 @@
     "integration.review_status": "연동 전제 확인",
     "hr.employee_status": "재직 정사원",
     "history.couple_duplicate": false,
-    "hr.school_scope": "적격 국내 일반 4년제 대학",
     "history.terms_including_current": 3
   },
   "requested_amount": 4000000,

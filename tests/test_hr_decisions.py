@@ -37,14 +37,15 @@ def _decide(client, claim_id, **body):
     return client.post(f"/claims/{claim_id}/decisions", json=body)
 
 
-def test_approval_matching_the_policy_check_closes_the_claim(client, reviewed):
+def test_approval_matching_the_policy_check_closes_the_claim(client, reviewed, setup):  # noqa: F811
     r = _decide(client, reviewed, decision="approved", approved_amount=3_000_000, decided_by="HR 담당자")
     assert r.status_code == 201
     saved = r.json()
     assert (saved["decision"], saved["approved_amount"], saved["reason"]) == ("approved", 3_000_000, None)
     [doc] = saved["basis"]["documents"]
     assert doc["calculation_status"] == "calculated" and doc["amount"] == 3_000_000
-    assert doc["review_result_id"] and doc["policy"]["policy_version"] == "TUITION-INTEGRATION-v1-draft"
+    assert doc["review_result_id"]
+    assert doc["policy"] == setup.policy.ref.model_dump(mode="json")
 
     body = client.get(f"/claims/{reviewed}").json()
     assert body["screen_status"] == "approved"
