@@ -34,7 +34,7 @@ FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
 # How inputs are derived from the saved results. Part of the review reuse key (app/worker/review.py):
 # change it whenever this module starts producing different inputs for the same extraction, so results
 # computed with the old rule are not copied.
-INPUT_RULES_VERSION = "review-inputs-v2"
+INPUT_RULES_VERSION = "review-inputs-v3"
 # document-ai document-result-v1-draft (docs/contract.md): the document types it recognizes. `unknown`
 # is the unsupported layout; it always comes with the issue code below (document_ai/contracts.py).
 SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_payment_table", "tuition_receipt"})
@@ -131,6 +131,14 @@ def _money(value: dict[str, Any]) -> dict[str, Any]:
     return Money.model_validate(value).model_dump(mode="json")
 
 
+def _items_add_up(items: list[dict[str, Any]], paid: dict[str, Any]) -> bool:
+    """True only when every item amount and the paid amount are available and the items sum to it."""
+    amounts = [i["amount"] for i in items]
+    return (bool(amounts) and paid.get("state") == "available"
+            and all(a.get("state") == "available" for a in amounts)
+            and sum(a["value"] for a in amounts) == paid["value"])
+
+
 def _application_value(amount: int) -> dict[str, Any]:
     return {"state": "available", "value": amount, "reason": "신청자가 입력한 금액입니다.",
             "method": "claim_application", "evidence_refs": []}
@@ -145,20 +153,22 @@ def _unsupported_layout(extraction: dict[str, Any]) -> bool:
     return any(isinstance(i, dict) and i.get("code") == UNSUPPORTED_LAYOUT_ISSUE for i in extraction.get("issues") or [])
 
 
-def _items_complete(extraction: dict[str, Any], fixture: Fixture | None,
-                    row_count: int) -> tuple[Literal["complete", "unknown"], dict[str, Any]]:
+def _items_complete(extraction: dict[str, Any], fixture: Fixture | None, items: list[dict[str, Any]],
+                    paid: dict[str, Any]) -> tuple[Literal["complete", "unknown"], dict[str, Any]]:
     """Whether the detail rows are the whole list, and where that answer came from.
 
     The document decides before the fixture does. Rows that were never read cannot be "complete":
     - layout not recognized by document-ai  -> unknown, reason unsupported_layout
     - recognized, but 0 detail rows         -> unknown, reason no_rows
-    - recognized with 1+ detail rows        -> the fixture's value (the BE has no other source yet),
-                                               or unknown with source none when there is no fixture value
+    - recognized with 1+ detail rows        -> the fixture's value when it has one
+    - no fixture value, and every per-item paid amount and the total paid amount are available and
+      the items add up to the total exactly -> complete, basis items_sum_equals_paid_amount
+    - otherwise                             -> unknown with source none
     When the document made it unknown, the record keeps the fixture's value as `fixture_value`, so it
     shows that the fixture said something else and was overruled.
     """
     fixture_value = fixture.items_complete if fixture is not None else None
-    reason = "unsupported_layout" if _unsupported_layout(extraction) else "no_rows" if row_count == 0 else None
+    reason = "unsupported_layout" if _unsupported_layout(extraction) else "no_rows" if not items else None
     if reason is not None:
         source = {"source": "document", "reason": reason}
         if fixture_value is not None:
@@ -166,6 +176,10 @@ def _items_complete(extraction: dict[str, Any], fixture: Fixture | None,
         return "unknown", source
     if fixture_value is not None:
         return fixture_value, {"source": "fixture"}
+    if _items_add_up(items, paid):
+        # Per-item paid amounts that add up exactly to the document's total paid amount leave no paid
+        # item off the list. Anything less (a missing, unconfirmed or extra amount) stays unknown.
+        return "complete", {"source": "document", "basis": "items_sum_equals_paid_amount"}
     return "unknown", {"source": "none"}
 
 
@@ -219,7 +233,7 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
         item_records.append({"item_id": row["id"], "amount": amount, "amount_basis": "paid_amount",
                              "source": "document", "field": f"extraction.tables[{row['id']}].cells.paid_amount"})
 
-    items_complete, complete_source = _items_complete(extraction, fixture, len(items))
+    items_complete, complete_source = _items_complete(extraction, fixture, items, money["paid_amount"])
 
     record = {
         "document": document.model_dump(),
