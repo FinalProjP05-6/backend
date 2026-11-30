@@ -123,6 +123,30 @@ BE의 `decision_flow.execute_decisions()`는 최초 검사 결과의 pending 중
 결과는 null이며 계산기의 pending/review로 남는다. 모델 출력으로 최초 fail/review를
 덮어쓰거나 BE가 금액 계산을 복제하지 않는다. 코드·계산 후 검사는 calculate()가 수행한다.
 
+#### BE 미실행 기록과 응답 출처
+
+`decision_responses`는 외부 모델 응답만 모은 목록이 아니다. 최초 검사에 fail이 있거나
+Document AI가 재업로드를 권고하면 클라이언트를 호출하지 않고 BE가 다음 기록을 만든다.
+
+| 구분 | origin | reasons | 모델 결과 |
+| --- | --- | --- | --- |
+| 선행 규칙 위반으로 생략 | be_input_gate | INITIAL_CHECK_FAILED | null |
+| 재업로드 권고로 생략 | be_input_gate | DOCUMENT_REUPLOAD_REQUIRED | null |
+
+두 경우 모두 execution_status=skipped, condition_status=needs_review이며 판단값은 null이다.
+이 기록을 모델이 판단한 결과나 모델 실행 실패로 집계하지 않는다. origin이 없더라도 실제
+Jev 호출을 보장하지 않는다. Mock·Decision AI 내부 생략·구조화 필드 경로도 있으므로
+execution_status·decision_method·model_result와 decision_client_version을 함께 확인한다.
+잘못된 응답의 원본은 그대로 보존하며 계산 어댑터의 실패 대체값으로 원본을 덮어쓰지 않는다.
+
+이전 mock 경로와 달리 선행 규칙 위반 시 J5의 고정 분류도 실행하지 않는다. 따라서
+HR 화면에는 개별 항목이 분류 확인 필요로 보일 수 있다. 최종 policy_violation은 유지되며,
+항목의 needs_review만으로 기존 위반이 해제되거나 검수 전체가 보류로 바뀐다고 해석하지 않는다.
+
+요청 ID는 `decision-{run_id}-{item_id}`에서 `decision-<sha256>`으로 바뀌었다. 기존 저장
+결과와 새 형식이 함께 존재할 수 있다. 소비자는 ID를 분해해 문서·행·조건을 추정하지 않고,
+명시된 target·condition_id·PolicyRef로 해석하며 request_id는 원본 요청/응답의 일치만 대조한다.
+
 정책 범위를 표현할 수 있다는 것이 모든 Decision AI 조건이 모든 target kind를
 지원한다는 뜻은 아니다. 소비자가 지원하지 않는 대상·문맥은 미실행/실패로 보존한다.
 J8은 여전히 미지원이며, J10 보완 관계의 실제 이전 제출·독립 재검사·relation 인계와

@@ -26,7 +26,6 @@ DECISION_CLIENT_UNAVAILABLE = "DECISION_CLIENT_UNAVAILABLE"
 REVIEW_CONTEXT_INVALID = "REVIEW_CONTEXT_INVALID"
 SCHOOL_REGISTRY_INVALID = "SCHOOL_REGISTRY_INVALID"
 
-
 # Deployment or caller (BE) mistake. Retrying gives the same answer until someone fixes it.
 CONFIG = frozenset({
     "MODEL_NOT_CONFIGURED", "MODEL_FILES_MISSING",
@@ -35,7 +34,6 @@ CONFIG = frozenset({
     POLICY_NOT_CONFIGURED, REVIEW_FIXTURE_INVALID, DECISION_CLIENT_UNAVAILABLE,
     REVIEW_CONTEXT_INVALID,
     SCHOOL_REGISTRY_INVALID,
-
     # Upload storage (app/storage.py): wrong settings or no access (no bucket, denied, no credentials).
     "STORAGE_CONFIG_ERROR",
 })
