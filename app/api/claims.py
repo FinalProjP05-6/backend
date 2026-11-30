@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -140,6 +140,31 @@ class DocumentView(BaseModel):
     policy_check: PolicyCheck | PolicyCheckProgress | StageStatus
 
 
+class DocumentSummary(BaseModel):
+    id: int
+    original_filename: str
+    screen_status: ScreenStatus
+
+
+class ClaimSummary(BaseModel):
+    """One row of the HR list: what was entered and where each document stands. Details (reading,
+    policy check) are in GET /claims/{id}."""
+
+    id: int
+    created_at: datetime
+    program_code: str | None
+    application: dict[str, Any] | None
+    screen_status: ScreenStatus
+    policy_check: StageStatus
+    documents: list[DocumentSummary]
+
+
+class ClaimList(BaseModel):
+    items: list[ClaimSummary]
+    # Pass as before_id for the next page. null when there are no older claims.
+    next_before_id: int | None
+
+
 class ClaimView(BaseModel):
     id: int
     created_at: datetime
@@ -273,12 +298,51 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
     )
 
 
+LIST_LIMIT_MAX = 100
+
+
+@router.get("", response_model=ClaimList)
+def list_claims(
+    screen_status: ScreenStatus | None = None,
+    limit: int = Query(50, ge=1, le=LIST_LIMIT_MAX),
+    before_id: int | None = Query(None, ge=1),
+    session: Session = Depends(get_session),
+) -> ClaimList:
+    """Newest first. A page looks at the `limit` newest claims below `before_id` and returns those
+    whose screen status matches, so a filtered page can be shorter than `limit`: keep going with
+    next_before_id. screen_status is computed from jobs and results (not stored), which is why the
+    filter runs after building each view. Fine at the expected volume (about 120 claims a round).
+    No access control yet (see #52): the API is only reachable from the campus network."""
+    query = select(Claim).order_by(Claim.id.desc()).limit(limit)
+    if before_id is not None:
+        query = query.where(Claim.id < before_id)
+    claims = session.scalars(query).all()
+    items = []
+    for claim in claims:
+        view = _claim_view(session, claim)
+        if screen_status is not None and view.screen_status != screen_status:
+            continue
+        items.append(ClaimSummary(
+            id=view.id, created_at=view.created_at, program_code=view.program_code,
+            application=view.application, screen_status=view.screen_status, policy_check=view.policy_check,
+            documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
+                                       screen_status=d.screen_status) for d in view.documents],
+        ))
+    more = len(claims) == limit and session.scalar(
+        select(Claim.id).where(Claim.id < claims[-1].id).limit(1)) is not None
+    return ClaimList(items=items, next_before_id=claims[-1].id if more else None)
+
+
 @router.get("/{claim_id}", response_model=ClaimView)
 def get_claim(claim_id: int, session: Session = Depends(get_session)) -> ClaimView:
     claim = session.get(Claim, claim_id)
     if claim is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "claim not found")
+    return _claim_view(session, claim)
 
+
+def _claim_view(session: Session, claim: Claim) -> ClaimView:
+    claim_id = claim.id
     docs = session.scalars(
         select(Document).where(Document.claim_id == claim_id).order_by(Document.id)
     ).all()

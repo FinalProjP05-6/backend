@@ -40,6 +40,26 @@ POST /claims
 
 모르는 필드, 문자열 숫자, 범위 밖 값은 422로 거절한다. 그 뒤 `POST /claims/{id}/documents`로 파일을 올린다.
 
+## HR 신청 목록 (`GET /claims`, #52)
+
+최근 신청부터. 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
+
+```json
+GET /claims?screen_status=hr_review&limit=50
+{ "items": [{ "id": 12, "created_at": "...", "program_code": "TUITION",
+              "application": { "beneficiary": "child", "student_name": "홍길동", "academic_year": 2026,
+                               "semester": "2", "requested_amount": 2630750 },
+              "screen_status": "hr_review", "policy_check": { "status": "completed" },
+              "documents": [{ "id": 31, "original_filename": "납입증명서.pdf", "screen_status": "hr_review" }] }],
+  "next_before_id": null }
+```
+
+## 서류 원본 (`GET /claims/{claim_id}/documents/{document_id}/file`, #52)
+
+올린 파일을 그대로 내려준다(`Content-Disposition: inline`이라 브라우저가 PDF·이미지를 바로 연다). `Content-Type`은 업로드 때 브라우저가 보낸 값이 아니라 파일 내용으로 정한다(`application/pdf`, `image/png`, `image/jpeg`). 다른 신청의 문서 ID는 404, 저장소에 원본이 없으면 404 `STORED_FILE_MISSING`, 제출 당시와 내용이 다르면 500 `STORED_FILE_MISMATCH`.
+
+> 아직 로그인·권한이 없다. 시연은 캠퍼스 IP에서만 열린 상태로 하고, 권한은 별도 작업으로 붙인다.
+
 ## 구조
 
 ```

@@ -1,11 +1,13 @@
+import hashlib
 import logging
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.upload_rules import UploadRejected, check_document
+from app.upload_rules import UploadRejected, check_document, file_kind
 from app.config import settings
 from app.db import get_session
 from app.deps import get_job_queue
@@ -98,3 +100,46 @@ def upload_document(
         raise
 
     return DocumentAccepted(document_id=doc.id, job_id=job_id, sha256=received.sha256, size_bytes=received.size)
+
+
+_MEDIA_TYPES = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg"}
+
+
+@router.get("/{document_id}/file", response_class=Response,
+            responses={200: {"content": {t: {} for t in _MEDIA_TYPES.values()}}})
+def download_document(
+    claim_id: int,
+    document_id: int,
+    session: Session = Depends(get_session),
+    store: storage.Storage = Depends(storage.get_storage),
+) -> Response:
+    """The uploaded file exactly as stored, for HR to open next to the reading result.
+    The media type comes from the file's own bytes (PDF/PNG/JPEG, the only kinds upload accepts),
+    not from the client's content_type at upload. No access control yet (#52)."""
+    doc = session.get(Document, document_id)
+    if doc is None or doc.claim_id != claim_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+    key, sha256, filename = doc.storage_path, doc.sha256, doc.original_filename
+    # End the read transaction before the storage I/O (S3 download).
+    session.rollback()
+
+    try:
+        with store.local_copy(key) as path:
+            data = path.read_bytes()  # at most MAX_UPLOAD_BYTES (12 MiB)
+    except storage.StorageObjectMissing:
+        log.warning("stored file missing document_id=%s", document_id)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "STORED_FILE_MISSING", "message": "저장된 원본을 찾을 수 없습니다."})
+    except storage.StorageError as e:
+        raise _storage_failed(e) from None
+    if hashlib.sha256(data).hexdigest() != sha256:
+        # The submitted file is never replaced; a different object means the store was changed outside BE.
+        log.error("stored file hash mismatch document_id=%s", document_id)
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            {"code": "STORED_FILE_MISMATCH", "message": "저장된 원본이 제출 당시와 다릅니다."})
+    media_type = _MEDIA_TYPES.get(file_kind(data[:8]) or "", "application/octet-stream")
+    return Response(data, media_type=media_type, headers={
+        # inline: the browser shows PDF/images; filename* keeps Korean names (RFC 5987).
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(filename or f'document-{document_id}', safe='')}",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+    })
