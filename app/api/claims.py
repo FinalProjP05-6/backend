@@ -174,11 +174,24 @@ class DecisionCreate(BaseModel):
     decided_by: str | None = Field(None, max_length=64)
 
 
+class PolicyCheckSummary(BaseModel):
+    """The part of a finished 규정 검사 the HR list needs to sort claims (#70). Full result in
+    GET /claims/{id} documents[].policy_check."""
+
+    status: Literal["completed"]
+    calculation_status: str
+    result_code: str
+    amount: int | None
+    eligible_amount: int | None
+    reasons: list[str]
+
+
 class DocumentSummary(BaseModel):
     id: int
     original_filename: str
     screen_status: ScreenStatus
     superseded: bool  # see DocumentView
+    policy_check: PolicyCheckSummary | PolicyCheckProgress | StageStatus
 
 
 class ClaimSummary(BaseModel):
@@ -187,10 +200,16 @@ class ClaimSummary(BaseModel):
 
     id: int
     created_at: datetime
+    # Demo user who made the claim (X-Demo-User, #60). Null for claims made before #60 or with the
+    # role check off. A demo ID, not a person's employee number.
+    applicant_id: str | None
     program_code: str | None
     application: dict[str, Any] | None
     screen_status: ScreenStatus
     policy_check: StageStatus
+    # Same value the decision API compares an approval with (_policy_amount): the one effective
+    # document's calculated amount, else null.
+    policy_amount: int | None
     # Latest HR decision, or {"status": "pending"}.
     hr_decision: DecisionView | StageStatus
     documents: list[DocumentSummary]
@@ -205,6 +224,7 @@ class ClaimList(BaseModel):
 class ClaimView(BaseModel):
     id: int
     created_at: datetime
+    applicant_id: str | None  # see ClaimSummary
     # What the applicant entered (app/application.py), as submitted. Null when created without a body.
     program_code: str | None
     application: dict[str, Any] | None
@@ -215,6 +235,7 @@ class ClaimView(BaseModel):
     # 규정 검사, over all documents: pending / running / completed / failed / not_available.
     # Details are per document (documents[].policy_check).
     policy_check: StageStatus
+    policy_amount: int | None  # see ClaimSummary
     # HR 결정: the latest decision, or {"status": "pending"}. Full history (oldest first) in decisions.
     hr_decision: DecisionView | StageStatus
     decisions: list[DecisionView]
@@ -369,11 +390,12 @@ def list_claims(
         if screen_status is not None and view.screen_status != screen_status:
             continue
         items.append(ClaimSummary(
-            id=view.id, created_at=view.created_at, program_code=view.program_code,
-            application=view.application, screen_status=view.screen_status, policy_check=view.policy_check,
-            hr_decision=view.hr_decision,
+            id=view.id, created_at=view.created_at, applicant_id=view.applicant_id,
+            program_code=view.program_code, application=view.application, screen_status=view.screen_status,
+            policy_check=view.policy_check, policy_amount=view.policy_amount, hr_decision=view.hr_decision,
             documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
-                                       screen_status=d.screen_status, superseded=d.superseded)
+                                       screen_status=d.screen_status, superseded=d.superseded,
+                                       policy_check=_policy_summary(d.policy_check))
                        for d in view.documents],
         ))
     # Same scope: next_before_id must not hint that someone else's older claim exists.
@@ -389,6 +411,13 @@ def get_claim(
     actor: DemoActor | None = Depends(allow("employee", "hr")),
 ) -> ClaimView:
     return _claim_view(session, visible_claim(session, claim_id, actor))
+
+
+def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
+    if not isinstance(pc, PolicyCheck):
+        return pc
+    return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
+                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:
@@ -467,11 +496,13 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
     return ClaimView(
         id=claim.id,
         created_at=claim.created_at,
+        applicant_id=claim.applicant_id,
         program_code=claim.program_code,
         application=claim.application,
         screen_status=screen,
         documents=documents,
         policy_check=StageStatus(status=claim_policy_check_status([d.policy_check.status for d in effective])),
+        policy_amount=_amount_of(documents),
         hr_decision=latest or PENDING,
         decisions=decisions,
     )
@@ -497,13 +528,17 @@ def _basis(view: ClaimView) -> dict[str, Any]:
 
 
 def _policy_amount(view: ClaimView) -> int | None:
+    return view.policy_amount
+
+
+def _amount_of(documents: list[DocumentView]) -> int | None:
     """The amount the policy check calculated for the whole claim, only when the claim stands on
     exactly one effective document (not superseded, #60) and its check calculated an amount. None
     (undetermined) otherwise: undetermined, a violation, not checked yet, or two or more effective
     documents. Several documents are not added up: the certificate and the receipt of one payment are
     each calculated, and a sum would count it twice. An approval of such a claim then needs a reason;
-    the basis keeps each document's amount."""
-    effective = _effective(view.documents)
+    the basis keeps each document's amount. Stored on ClaimView.policy_amount (#70)."""
+    effective = _effective(documents)
     if len(effective) != 1:
         return None
     pc = effective[0].policy_check
