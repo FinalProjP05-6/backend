@@ -86,6 +86,24 @@ python -m pytest --confcutdir=tests/school_review tests/school_review -q
 python -m pytest -q
 ```
 
+### PR #66의 최신 main 호환·시연 상태
+
+2026-11-30 main `2af6688`을 반영하면서 `_review()`의 신청 정보 전달과 학교 사전 검수를
+모두 보존했다. 결과 재사용 키에는 `application_sha256`, `INPUT_RULES_VERSION`,
+`school_registry_version`이 각각 들어간다. 신청액이 바뀌거나 입력 규칙·학교 명부가 바뀌면
+이전 결과를 그대로 복사하지 않는다. 신청자의 입력액은 시연 fixture보다 우선한다.
+최신 main 통합 후 PostgreSQL 격리 DB에서 전체 **1,185 passed**, 학교 전용 **28 passed**를
+확인했다. Decision AI는 추가 변경 없는 공식 main `765ad21`과 typesafe-sdk 0.7.6을 사용하고
+외부 SDK 응답만 고정했다. HR 승인 근거가 선택 정책의 전체 PolicyRef(버전·해시)를
+그대로 보존하는 것도 확인했다. 실제 외부 Jev·모델 정답률·운영 배포 검증은 아니다.
+
+선정된 **정상 시연 문서는 아직 없다**(2026-11-30 사용자 확인). 따라서 해당 문서의
+`calculated` 검증은 미완료이며 합성 워커 테스트 통과로 대체하지 않는다.
+기존 `scripts/make_synthetic_payment_table.py`와 보존 API 예제는 학교명이 `가상대학교`다.
+이 이름은 비가상 명부에서 확인되지 않아 이 PR에서는 학교 조건을 review로 남긴다.
+시연을 위해 가상 학교를 명부에 추가하거나 fixture로 학교 확인을 덮어쓰지 않는다.
+실제 시연 문서가 정해지면 추출 학교명·근거·명부 후보·최종 금액을 확인한 뒤 최종 리뷰한다.
+
 PR #63은 별도 진행 중인 J5 정책 공급자 연결이다. 이 브랜치는 최신 main에서 분리했고
 기존 PR의 커밋을 변경하지 않았다. 이 문서의 J3 연결은 그 J5 공급자의 버전 제한을
 우회하거나 기존 항목 분류 요청을 기관 유형 요청으로 바꾸지 않는다.

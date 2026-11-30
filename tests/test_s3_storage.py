@@ -4,6 +4,7 @@ The local disk path keeps its own tests (test_upload.py, test_worker.py)."""
 import base64
 import io
 import logging
+import re
 import tempfile
 
 import boto3
@@ -292,12 +293,14 @@ def test_put_without_credentials_is_config_error(client, store, s3, temp_dir, mo
     assert _no_document_saved() and list(temp_dir.iterdir()) == []
 
 
-def test_logs_have_key_and_size_but_no_file_name(client, store, s3, caplog):
-    with caplog.at_level(logging.INFO, logger="storage"):
+def test_logs_have_key_size_and_time_but_no_file_name(client, store, s3, caplog):
+    with caplog.at_level(logging.INFO):
         r = _post(client, make_pdf(), name="홍길동_납입증명서.pdf")
     doc = _doc(r.json()["document_id"])
-    assert f"key=uploads/{doc.storage_path}" in caplog.text and "size=" in caplog.text
-    assert "홍길동" not in caplog.text and "납입증명서" not in caplog.text
+    lines = [rec.getMessage() for rec in caplog.records if rec.name == "storage"]
+    assert len(lines) == 1  # one line per stored file
+    assert re.fullmatch(rf"storage put backend=s3 key=uploads/{re.escape(doc.storage_path)} size=\d+ ms=\d+", lines[0])
+    assert "홍길동" not in caplog.text and "납입증명서" not in caplog.text and ".pdf" not in caplog.text
 
 
 # --- read (extract-worker) ----------------------------------------------------------------------

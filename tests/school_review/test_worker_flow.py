@@ -28,7 +28,7 @@ def worker_parts(loaded, schools, monkeypatch, name="서울대학교"):
     cell = copy.deepcopy(bundle["review"]["fields"]["paid_amount"])
     bundle["extraction"]["tables"] = [{"id": "row-1", "kind": "detail", "raw_label": "수업료",
         "evidence_refs": [], "cells": {"paid_amount": cell}}]
-    data = SimpleNamespace(**bundle, result_id=1)
+    data = SimpleNamespace(**bundle, result_id=1, application=None)
     job = SimpleNamespace(document_id=1, run_id="demo", attempt_count=1, max_attempts=2)
     return setup, data, job
 
@@ -101,6 +101,30 @@ def test_registry_version_changes_result_reuse_key(loaded, schools, monkeypatch)
     setup, _, job = worker_parts(loaded, schools, monkeypatch)
     job.input_sha256 = "a" * 64
     from app.worker.review import _reuse_key
-    original = _reuse_key(job, setup, MockDecisionClient())
+    original = _reuse_key(job, setup, MockDecisionClient(), None)
     schools.version += ":changed"
-    assert _reuse_key(job, setup, MockDecisionClient()) != original
+    assert _reuse_key(job, setup, MockDecisionClient(), None) != original
+
+
+def test_school_review_preserves_actual_application_amount(loaded, schools, monkeypatch):
+    setup, data, job = worker_parts(loaded, schools, monkeypatch)
+    setup = replace(setup, fixture=replace(setup.fixture,
+        money={**setup.fixture.money, "requested_amount": 4_000_000}))
+    data.application = {"requested_amount": 3_000_000}
+    from app.worker.review import _review
+    outcome = _review(job, data, setup, MockDecisionClient())
+    assert outcome.calculation_result["amount"] == 3_000_000
+    assert outcome.inputs.record["money"]["requested_amount"]["source"] == "application"
+    assert outcome.inputs.record["facts"]["registry.school_type"]["source"] == "rag_school_registry"
+
+
+def test_application_and_input_rules_independently_invalidate_school_result(loaded, schools, monkeypatch):
+    setup, _, job = worker_parts(loaded, schools, monkeypatch)
+    job.input_sha256 = "a" * 64
+    from app.worker import review
+    client = MockDecisionClient()
+    application = {"requested_amount": 3_000_000}
+    original = review._reuse_key(job, setup, client, application)
+    assert review._reuse_key(job, setup, client, {"requested_amount": 4_000_000}) != original
+    monkeypatch.setattr(review, "INPUT_RULES_VERSION", review.INPUT_RULES_VERSION + ":changed")
+    assert review._reuse_key(job, setup, client, application) != original

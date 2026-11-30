@@ -60,5 +60,9 @@ class Settings(BaseSettings):
     # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
     decision_client: Literal["mock", "jev"] = "mock"
 
+    # 시연용 역할 헤더(X-Demo-Role, X-Demo-User)로 신청자·HR 동작을 나눈다(app/api/demo_actor.py, #60).
+    # 사용자 확인이 아니다. false: 헤더 없이 전부 열린다(로컬 개발·기존 테스트). 클러스터에서는 true로 둔다.
+    demo_role_check: bool = True
+
 
 settings = Settings()
