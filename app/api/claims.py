@@ -80,6 +80,8 @@ class Reading(BaseModel):
     # unreadable, not_present, not_in_template.
     fields: dict[str, Any]
     derived_fields: dict[str, Any]
+    # Original detail/total rows and their cell evidence, including paid_amount.
+    tables: list[dict[str, Any]]
     issues: list[dict[str, Any]]
     # Source lines with bbox (rendered_image_px at 144 DPI) for highlighting.
     evidence: list[dict[str, Any]]
@@ -283,6 +285,7 @@ def _reading(r: ExtractionResult) -> Reading:
         followup=r.review["followup"],
         fields=r.review["fields"],
         derived_fields=r.review.get("derived_fields", {}),
+        tables=r.extraction.get("tables", []),
         issues=r.extraction["issues"],
         evidence=r.extraction["evidence"],
         pages=r.extraction["pages"],

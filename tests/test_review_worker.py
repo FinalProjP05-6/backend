@@ -269,25 +269,29 @@ def test_no_fixture_and_no_rows_is_unknown_from_the_document(client, upload, pol
         "source": "document", "value": "unknown", "reason": "no_rows"}
 
 
-def test_fixture_without_items_complete_stays_unknown_with_source_none(client, upload, policy_path, tmp_path):
+def test_fixture_without_items_complete_falls_back_to_the_items_sum(client, upload, policy_path, tmp_path):
     data = json.loads(DEMO_FIXTURE.read_text(encoding="utf-8"))
     del data["items_complete"]
     path = tmp_path / "no_items_complete.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     up = _extract(upload, TableExtractor())
     assert run_once(PostgresJobQueue(), load_setup(policy_path, path), MockDecisionClient())
-    assert _policy_check(client, up)["inputs"]["items_complete"] == {"source": "none", "value": "unknown"}
+    # No fixture value, so the document decides: the synthetic rows add up to the paid amount.
+    assert _policy_check(client, up)["inputs"]["items_complete"] == {
+        "source": "document", "basis": "items_sum_equals_paid_amount", "value": "complete"}
 
 
 def test_items_complete_rule_handles_missing_keys_in_the_saved_result():
     fixture = Fixture("f", "sha", {}, {}, "complete")
+    items = [{"amount": {"state": "available", "value": 100}}]
+    paid = {"state": "available", "value": 100}
     # No document_type at all: layout not established, so not "complete".
-    assert _items_complete({}, fixture, 1) == (
+    assert _items_complete({}, fixture, items, paid) == (
         "unknown", {"source": "document", "reason": "unsupported_layout", "fixture_value": "complete"})
     # Recognized type; `issues` missing or null, or holding something that is not an issue object.
     for extraction in ({"document_type": "tuition_receipt"}, {"document_type": "tuition_receipt", "issues": None},
                        {"document_type": "tuition_receipt", "issues": ["text", {"no_code": 1}]}):
-        assert _items_complete(extraction, fixture, 1) == ("complete", {"source": "fixture"})
+        assert _items_complete(extraction, fixture, items, paid) == ("complete", {"source": "fixture"})
 
 
 def test_results_made_with_older_input_rules_are_not_reused(client, upload, setup, monkeypatch):
@@ -313,7 +317,9 @@ def test_without_fixture_unknown_inputs_stay_unavailable(client, upload, policy_
     assert facts["integration.review_status"]["source"] == "none"
     assert facts["integration.review_status"]["value"]["state"] == "unavailable"
     assert row.inputs["money"]["requested_amount"]["value"]["state"] == "unavailable"
-    assert row.inputs["items_complete"] == {"source": "none", "value": "unknown"}
+    # The synthetic rows add up to the document's paid amount, so the list is complete from the document.
+    assert row.inputs["items_complete"] == {"source": "document", "basis": "items_sum_equals_paid_amount",
+                                            "value": "complete"}
     assert row.inputs["fixture"] is None
     assert row.status == "undetermined" and row.calculation_result["amount"] is None
 
