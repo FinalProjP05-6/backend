@@ -87,8 +87,8 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     unknown = sorted(set(facts) - set(input_keys))
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
-    if any(k.startswith(DOCUMENT_PREFIX) for k in facts):
-        raise FixtureError("document.* values come from the extraction result, not the fixture")
+    if any(k.startswith((DOCUMENT_PREFIX, "registry.")) for k in facts):
+        raise FixtureError("document.* and registry.* values come from verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
         raise FixtureError("fixture facts must be strings, integers or booleans")
     if any(type(v) is not int or v < 0 for v in money.values()):
@@ -130,6 +130,9 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
             field_id = key.removeprefix(DOCUMENT_PREFIX)
             facts[key] = _document_value(fields.get(field_id), document, "문서 결과에 해당 필드가 없습니다.")
             sources[key] = {"source": "document", "field": f"review.fields.{field_id}"}
+        elif key.startswith("registry."):
+            facts[key] = _unavailable("학교 명부 조회 전입니다.")
+            sources[key] = {"source": "none"}
         elif fixture is not None and key in fixture.facts:
             facts[key] = _fixture_value(fixture, fixture.facts[key])
             sources[key] = {"source": "fixture"}

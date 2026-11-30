@@ -7,7 +7,7 @@
 schema_version: rule-policy-authoring-v6-draft
 name: 학자금 사규 기반 국내 대학 실비 연동 샘플 (운영 사용 금지)
 program_code: TUITION
-policy_version: TUITION-INTEGRATION-v1-draft
+policy_version: TUITION-INTEGRATION-v2-draft
 # 검토완료는 이 제한된 연동 설정의 형식 검토 상태이며 현업의 운영 정책 승인이 아닙니다.
 review_status: 검토완료
 execution_enabled: false
@@ -35,7 +35,7 @@ inputs:
   - {id: review_status, label: 연동 전제 검토 상태, fact_key: integration.review_status, data_type: string}
   - {id: employee_status, label: 지급일 재직·임직원 구분, fact_key: hr.employee_status, data_type: string}
   - {id: couple_duplicate, label: 사내부부 동일 자녀 중복 여부, fact_key: history.couple_duplicate, data_type: boolean}
-  - {id: school_scope, label: 교육기관 적격성·연동 범위 확인, fact_key: hr.school_scope, data_type: string}
+  - {id: school_scope, label: 학교 명부에서 확인한 학교 종류, fact_key: registry.school_type, data_type: string}
   - {id: terms_including_current, label: 이번 신청 포함 지원 학기 수, fact_key: history.terms_including_current, data_type: integer, unit: count}
   # 문서의 fields.<키>를 to_rule_value()로 바꿔 연결합니다. null을 0으로 채우지 않습니다.
   - {id: school_name, label: 학교명, fact_key: document.school_name, data_type: string}
@@ -81,9 +81,9 @@ conditions:
     status: 원문확인
     clauses: [4.4.2. 1), 4.4.2. 2)]
     criteria: [고등교육법에 의거하여 교육부가 인정한 대학교를 지원하며 원문 제외 대상을 확인합니다.]
-    support: [적격 국내 일반 4년제 대학]
+    support: [대학교]
     notes:
-      - 학교명이 있다는 이유만으로 이 값을 만들지 않습니다. J1 문서 종류 분류도 학교 적격성 판단의 대체물이 아닙니다.
+      - BE가 RAG 명부의 단일 비가상 학교 후보·표지어·학교 종류를 확인한 값만 전달합니다. J1 문서 분류와 J3 기관 유형 후보만으로 학교 동일성을 확정하지 않습니다.
       - 전문대·3년제·국내 외국인학교·해외 학교를 이 샘플로 판단하지 않습니다. 제외 판단이 아니라 적용 범위 밖입니다.
   - id: term_count
     label: 4년제 대학교 최대 지원 학기
