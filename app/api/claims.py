@@ -464,12 +464,17 @@ def _basis(view: ClaimView) -> dict[str, Any]:
 
 
 def _policy_amount(view: ClaimView) -> int | None:
-    """The amount the policy check calculated for the whole claim: every checked document calculated.
-    None when any is undetermined, a violation, or not checked yet."""
-    checks = [d.policy_check for d in view.documents]
-    if not checks or not all(isinstance(pc, PolicyCheck) and pc.calculation_status == "calculated" for pc in checks):
+    """The amount the policy check calculated for the whole claim, only when the claim has exactly one
+    document and its check calculated an amount. None (undetermined) otherwise: undetermined, a
+    violation, not checked yet, or two or more documents. Several documents are not added up: the
+    certificate and the receipt of one payment are each calculated, and a sum would count it twice.
+    An approval of such a claim then needs a reason; the basis keeps each document's amount."""
+    if len(view.documents) != 1:
         return None
-    return sum(pc.amount for pc in checks)  # type: ignore[union-attr,misc]
+    pc = view.documents[0].policy_check
+    if not (isinstance(pc, PolicyCheck) and pc.calculation_status == "calculated"):
+        return None
+    return pc.amount
 
 
 @router.post("/{claim_id}/decisions", status_code=status.HTTP_201_CREATED, response_model=DecisionView)

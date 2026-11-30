@@ -4,10 +4,14 @@ import threading
 
 import pytest
 
+from app.api.claims import _claim_view, _policy_amount
+from app.db import SessionLocal
 from app.jobs.postgres import PostgresJobQueue
+from app.models import Claim
 from app.worker import extract
 from app.worker.decision import MockDecisionClient
 from app.worker.review import run_once
+from tests.conftest import make_pdf
 from tests.test_review_worker import TableExtractor, policy_path, setup  # noqa: F401 (fixtures)
 
 APPLICATION = {"program_code": "TUITION", "beneficiary": "child", "student_name": "김하늘",
@@ -57,6 +61,35 @@ def test_approval_cannot_exceed_the_requested_amount(client, reviewed):
     r = _decide(client, reviewed, decision="approved", approved_amount=3_000_001, reason="x")
     assert r.status_code == 422 and r.json()["detail"]["code"] == "APPROVED_AMOUNT_EXCEEDS_REQUEST"
 
+
+def _claim_policy_amount(claim_id):
+    with SessionLocal() as s:
+        return _policy_amount(_claim_view(s, s.get(Claim, claim_id)))
+
+
+def test_one_calculated_document_is_the_claim_amount(reviewed):
+    assert _claim_policy_amount(reviewed) == 3_000_000
+
+
+def test_several_documents_are_not_added_up(client, reviewed, setup):  # noqa: F811
+    # A second document of the same payment (the receipt next to the certificate): each is calculated
+    # at 3,000,000. Their sum would count the payment twice, so the claim amount is undetermined (not
+    # 6,000,000) and approving the requested amount is an HR exception that needs a reason.
+    r = client.post(f"/claims/{reviewed}/documents", files={"file": ("receipt.pdf", make_pdf(), "application/pdf")})
+    assert r.status_code == 202
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    docs = client.get(f"/claims/{reviewed}").json()["documents"]
+    assert [(d["policy_check"]["calculation_status"], d["policy_check"]["amount"]) for d in docs] == \
+        [("calculated", 3_000_000)] * 2
+    assert _claim_policy_amount(reviewed) is None
+
+    r = _decide(client, reviewed, decision="approved", approved_amount=3_000_000)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    ok = _decide(client, reviewed, decision="approved", approved_amount=3_000_000, reason="같은 납부 건의 증명서·영수증")
+    assert ok.status_code == 201
+    # The basis keeps each document's own amount.
+    assert [d["amount"] for d in ok.json()["basis"]["documents"]] == [3_000_000, 3_000_000]
 
 def test_supplement_request_then_approval_keeps_the_history(client, reviewed):
     first = _decide(client, reviewed, decision="supplement_requested", reason="세부 항목이 있는 납입영수증을 올려 주세요.")
