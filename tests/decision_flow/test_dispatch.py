@@ -36,7 +36,11 @@ class Classified(MockDecisionClient):
         return {"schema_version":"decision-common-result-v1-draft", "request_id":request["request_id"],
             "condition_id":request["condition_id"], "target":request["target"], "policy_version":request["policy_version"],
             "rule_results":request["rule_results"], "execution_status":"completed", "condition_status":"classified",
-            "judgment":{"value":value, "treatment":None}, "document_evidence_refs":[]}
+            "judgment":{"value":value, "treatment":None}, "document_evidence_refs":[{
+                "document_id":request["target"]["document_id"],
+                "extraction_run_id":request["target"]["extraction_run_id"],
+                "evidence_id":{"term_regular":"term", "payment_status":"paid",
+                               "scholarship_class":"scholarship_reduction"}[request["condition_id"]]}]}
 
 
 def test_all_pending_ai_conditions_reach_calculate(policy, data):
@@ -167,3 +171,43 @@ def test_context_is_bound_to_policy_bundle_and_target(policy, data, tmp_path):
     assert contexts.resolve("payment_status",target,other,bundle, "submission-test") == {}
     path.write_text(json.dumps({"schema_version":"be-decision-context-v1","records":[row,row]}))
     with pytest.raises(DecisionContextError): DecisionContexts(path)
+
+
+@pytest.mark.parametrize("change", ["empty", "missing", "other_document", "other_run", "foreign_evidence"])
+def test_unbound_classified_evidence_cannot_produce_amount(policy, data, change):
+    class BadEvidence(Classified):
+        def decide(self, request, **kwargs):
+            response = super().decide(request, **kwargs)
+            if request["condition_id"] == "payment_status":
+                if change == "empty":
+                    response["document_evidence_refs"] = []
+                elif change == "missing":
+                    response.pop("document_evidence_refs")
+                else:
+                    field = {"other_document":"document_id", "other_run":"extraction_run_id",
+                             "foreign_evidence":"evidence_id"}[change]
+                    response["document_evidence_refs"][0][field] = "OTHER"
+            return response
+    result = execute(policy, data, BadEvidence())
+    payment = next(d for d in result.conditions if d["condition_id"] == "payment_status")
+    assert payment["execution_status"] == "failed" and payment["condition_status"] == "error"
+    assert result.errors[0]["code"] == "DECISION_RESPONSE_MISMATCH"
+    assert finish(policy, data, result).amount is None
+
+
+def test_structured_scholarship_requires_existing_source_evidence(policy, data):
+    class Structured(Classified):
+        def decide(self, request, **kwargs):
+            response = super().decide(request, **kwargs)
+            if request["condition_id"] == "scholarship_class":
+                response.update(schema_version="decision-common-result-v2-draft",
+                                decision_method="structured_fields", model_result=None)
+            return response
+    valid = execute(policy, data, Structured())
+    assert finish(policy, data, valid).amount == 3_000_000
+    changed = copy.deepcopy(data)
+    changed[0]["extraction"]["evidence"] = [e for e in changed[0]["extraction"]["evidence"]
+                                            if e["id"] != "scholarship_reduction"]
+    invalid = execute(policy, changed, Structured())
+    assert finish(policy, changed, invalid).amount is None
+    assert invalid.errors[0]["code"] == "DECISION_RESPONSE_MISMATCH"
