@@ -43,8 +43,8 @@ extract = [
 ]
 
 [tool.uv.sources]
-# document-ai main ca067a8: OCR evidence coordinates/dimensions/confidence for automatic inputs.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "ca067a8837536d49989e5316e991a18b657892ec" }
+# Document AI version remains unchanged; upgrading the extractor requires a separate review.
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
 
 # Decision AI #68 / #69 follow-up, pinned for the review-worker only.
 skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "81ce4ae43117caa2eb7b47af22d70f90a74c91ab" }

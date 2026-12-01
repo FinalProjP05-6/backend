@@ -1,14 +1,14 @@
 """Prepare minimized inputs for a new upload; no per-document operator JSON.
 
-The caller authorizes automatic processing by selecting the semantic execution
-policy. This is machine preflight, never a claim of human approval/anonymity.
+Enabled explicitly for local machine preflight. It never authorizes external
+transmission or claims human approval/anonymity; reviewed contexts remain separate.
 """
 import re
 from app.worker.automatic_context import (DocumentApproval,build_text_context,TEXT_CONDITIONS,
                                          IMAGE_CONDITIONS,SENSITIVE)
 from app.worker.bundle import bundle_sha256
 
-VERSION='upload-context-v1'
+VERSION='upload-context-v2-unreviewed'
 PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address')
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
 
@@ -68,7 +68,7 @@ class BoundUploadContexts:
                       or (e.get('recognition_score') is None and e.get('method') in {'pdf_text','pymupdf_text','pymupdf'}))][:100]
         a=DocumentApproval.model_validate({'target':identity,'policy':policy.model_dump(mode='json'),
             'bundle_sha256':bundle_sha256(x,r),'submission_id':submission_id,
-            'text':{'evidence_ids':allowed,'text_origin':'deidentified','external_text_reviewed':True,
+            'text':{'evidence_ids':allowed,'text_origin':None,'external_text_reviewed':False,
                     'readability':'readable'},'images':{}})
         if condition_id in TEXT_CONDITIONS:
             context=build_text_context(condition_id,bundle,a)
@@ -83,8 +83,8 @@ class BoundUploadContexts:
             spec=self._image_spec(condition_id,bundle,private,path)
             if spec is None:return {}
             a.images[condition_id]=spec
+            self.audit['images'][condition_id]=spec.model_dump(mode='json')
             result=build_image_context(condition_id,bundle,a,path)
-            if result:self.audit['images'][condition_id]=spec.model_dump(mode='json')
             return result
 
     def _image_spec(self,cid,bundle,private,path):
@@ -128,6 +128,6 @@ class BoundUploadContexts:
                 pad=max(8,b[3]-b[1])
                 redactions.append([0,max(0,b[1]-pad),w,min(h,b[3]+pad)])
             return ImageApproval(evidence_ids=[e['id'] for e in candidates],page=page,
-                render_size=[w,h],region=region,redactions=redactions,image_origin='deidentified',
-                external_image_reviewed=True,region_confirmed=True)
+                render_size=[w,h],region=region,redactions=redactions,image_origin=None,
+                external_image_reviewed=False,region_confirmed=False)
         except (OSError,ValueError,TypeError):return None

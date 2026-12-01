@@ -113,7 +113,7 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             contexts = DecisionContexts(context_path)
         except DecisionContextError as e:
             raise ReviewConfigError(error_codes.REVIEW_CONTEXT_INVALID, str(e)) from None
-    if contexts is None and any(c.decision is not None and c.id in {
+    if contexts is None and settings.review_automatic_context and any(c.decision is not None and c.id in {
             "document_kind","school_official","term_regular","scholarship_class","payment_status"}
             for c in loaded.definition.conditions):
         from app.worker.upload_context import UploadContexts

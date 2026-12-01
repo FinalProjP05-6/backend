@@ -15,11 +15,15 @@ def prepare(data):
     return b,{'kind':'document',**data[1].document.model_dump()}
 
 
-def test_new_document_needs_no_context_file_and_preserves_amount(policy,data):
+def test_automatic_preparation_never_grants_outbound_review(policy,data):
     b,target=prepare(data);sdk=SDK();ctx=UploadContexts().bind_source(None)
     out=execute(policy,data,client(sdk),contexts=ctx)
-    assert {'document_kind','school_official','term_regular','payment_status'}<={next(iter(k['questions'])) for k in sdk.calls}
-    assert finish(policy,data,out).amount==3_000_000
+    assert all(next(iter(k['questions'])) == 'item_class' for k in sdk.calls)
+    assert finish(policy,data,out).amount is None
+    for request in out.requests:
+        if request['condition_id'] in {'document_kind','school_official','term_regular','payment_status'}:
+            assert request['context']['external_text_reviewed'] is False
+            assert request['context']['text_origin'] is None
     assert ctx.audit['preparation']=='automatic_preflight_not_human_review'
 
 
@@ -55,10 +59,12 @@ def test_source_crop_masks_identity_rows_without_modifying_upload(policy,data,tm
         if e['id'] in name_refs:e['bbox']=[100,310,300,325]
     ctx=UploadContexts().bind_source(key)
     r=ctx.resolve('readability',target,policy.ref,b,'submission')
-    assert r['image_base64'] and ctx.audit['images']['readability']['redactions']
-    import base64,io
-    image=Image.open(io.BytesIO(base64.b64decode(r['image_base64'])))
-    assert image.getpixel((image.width//2,image.height//2))==(255,255,255)
+    assert r == {}  # Candidate region is local-only until explicitly reviewed.
+    spec = ctx.audit['images']['readability']
+    assert spec['redactions']
+    assert spec['external_image_reviewed'] is False
+    assert spec['region_confirmed'] is False
+    assert spec['image_origin'] is None
     assert hashlib.sha256(path.read_bytes()).hexdigest()==digest
     # Missing coordinates on a sensitive row makes image input unavailable.
     for e in x['evidence']:
@@ -66,8 +72,23 @@ def test_source_crop_masks_identity_rows_without_modifying_upload(policy,data,tm
     assert ctx.resolve('readability',target,policy.ref,b,'submission')=={}
 
 
-def test_setup_selects_upload_preparer_when_no_json_is_supplied(policy,tmp_path):
+def test_setup_requires_explicit_opt_in(policy,tmp_path,monkeypatch):
     p=tmp_path/'runtime.json';p.write_text(json.dumps(policy.definition.model_dump(mode='json')))
+    monkeypatch.setattr(settings, 'review_automatic_context', False)
+    assert load_setup(p, None).contexts is None
+    monkeypatch.setattr(settings, 'review_automatic_context', True)
     setup=load_setup(p,None)
     assert isinstance(setup.contexts,UploadContexts)
     assert set(setup.observation_ids)=={'doc_seal','readability'}
+
+
+def test_reviewed_file_takes_precedence_over_automatic_flag(policy,data,tmp_path,monkeypatch):
+    from tests.automatic_decision.test_automatic import approval
+    from app.worker.decision_context import DecisionContexts
+    p=tmp_path/'runtime.json'
+    p.write_text(json.dumps(policy.definition.model_dump(mode='json')))
+    context=tmp_path/'reviewed.json'
+    context.write_text(json.dumps({'schema_version':'be-decision-context-v2',
+        'records':[], 'document_approvals':[approval(policy,data)]}))
+    monkeypatch.setattr(settings, 'review_automatic_context', True)
+    assert isinstance(load_setup(p,None,context).contexts, DecisionContexts)

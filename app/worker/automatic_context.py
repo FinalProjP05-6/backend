@@ -26,7 +26,7 @@ class StrictModel(BaseModel):
 
 class TextApproval(StrictModel):
     evidence_ids: list[str] = Field(default_factory=list, max_length=100)
-    text_origin: Literal['synthetic','deidentified']
+    text_origin: Literal['synthetic','deidentified'] | None
     external_text_reviewed: bool
     readability: Literal['readable','unreadable']
 
@@ -37,7 +37,7 @@ class ImageApproval(StrictModel):
     render_size: list[int] = Field(min_length=2,max_length=2)
     region: list[int] = Field(min_length=4,max_length=4)
     redactions: list[list[int]] = Field(default_factory=list, max_length=100)
-    image_origin: Literal['synthetic','deidentified']
+    image_origin: Literal['synthetic','deidentified'] | None
     external_image_reviewed: bool
     region_confirmed: bool
 
