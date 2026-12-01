@@ -2,7 +2,7 @@
 import base64
 import hashlib
 import io
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw
 
 
 def build_image_context(condition_id,bundle,approval,path):
@@ -29,6 +29,10 @@ def build_image_context(condition_id,bundle,approval,path):
             if spec.page!=1:return {}
             image=Image.open(io.BytesIO(raw));image.load();image=image.convert('RGB')
         if list(image.size)!=spec.render_size:return {}
+        # Redact detected identity rows before crop/resize; source bytes stay immutable.
+        if spec.redactions:
+            draw=ImageDraw.Draw(image)
+            for box in spec.redactions:draw.rectangle(tuple(box),fill='white')
         image=image.crop(tuple(spec.region))
         # Preserve region meaning; never enhance, redraw or infer content.
         if max(image.size)>1568:image.thumbnail((1568,1568),Image.Resampling.LANCZOS)

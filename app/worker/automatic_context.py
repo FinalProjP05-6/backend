@@ -36,6 +36,7 @@ class ImageApproval(StrictModel):
     page: int = Field(ge=1,le=3)
     render_size: list[int] = Field(min_length=2,max_length=2)
     region: list[int] = Field(min_length=4,max_length=4)
+    redactions: list[list[int]] = Field(default_factory=list, max_length=100)
     image_origin: Literal['synthetic','deidentified']
     external_image_reviewed: bool
     region_confirmed: bool
@@ -45,6 +46,9 @@ class ImageApproval(StrictModel):
         w,h=self.render_size;x0,y0,x1,y1=self.region
         if not (1<=w<=16000 and 1<=h<=16000 and 0<=x0<x1<=w and 0<=y0<y1<=h):
             raise ValueError('Invalid reviewed image region')
+        for box in self.redactions:
+            if len(box)!=4 or any(type(v) is not int for v in box) or not (0<=box[0]<box[2]<=w and 0<=box[1]<box[3]<=h):
+                raise ValueError('Invalid redaction region')
         return self
 
 

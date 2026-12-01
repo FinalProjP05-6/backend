@@ -130,7 +130,7 @@ dev = [
     { name = "moto", extras = ["s3"], specifier = ">=5.2.5" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]
-extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }]
+extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=ca067a8837536d49989e5316e991a18b657892ec" }]
 review = [
     { name = "pymupdf", specifier = ">=1.26,<2" },
     { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=81ce4ae43117caa2eb7b47af22d70f90a74c91ab" },
@@ -515,11 +515,11 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "(sys_platform != 'emscripten' and extra == 'group-7-backend-extract') or (sys_platform != 'emscripten' and extra == 'group-7-backend-review') or (extra == 'group-7-backend-extract' and extra == 'group-7-backend-review')" },
-    { name = "httpcore2", marker = "(sys_platform != 'emscripten' and extra == 'group-7-backend-extract') or (sys_platform != 'emscripten' and extra == 'group-7-backend-review') or (extra == 'group-7-backend-extract' and extra == 'group-7-backend-review')" },
-    { name = "idna", marker = "extra == 'group-7-backend-extract' or extra == 'group-7-backend-review'" },
-    { name = "truststore", marker = "(sys_platform != 'emscripten' and extra == 'group-7-backend-extract') or (sys_platform != 'emscripten' and extra == 'group-7-backend-review') or (extra == 'group-7-backend-extract' and extra == 'group-7-backend-review')" },
-    { name = "typing-extensions", marker = "extra == 'group-7-backend-extract' or extra == 'group-7-backend-review'" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "idna" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
 wheels = [
@@ -1410,7 +1410,7 @@ dependencies = [
 [[package]]
 name = "skala-document-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=4d0e2cf178baf12cbfaf9b15147d36cc058135c6#4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
+source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=ca067a8837536d49989e5316e991a18b657892ec#ca067a8837536d49989e5316e991a18b657892ec" }
 dependencies = [
     { name = "pymupdf" },
     { name = "pyyaml", version = "6.0.2", source = { registry = "https://pypi.org/simple" } },

@@ -113,6 +113,11 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             contexts = DecisionContexts(context_path)
         except DecisionContextError as e:
             raise ReviewConfigError(error_codes.REVIEW_CONTEXT_INVALID, str(e)) from None
+    if contexts is None and any(c.decision is not None and c.id in {
+            "document_kind","school_official","term_regular","scholarship_class","payment_status"}
+            for c in loaded.definition.conditions):
+        from app.worker.upload_context import UploadContexts
+        contexts=UploadContexts()
     return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("doc_seal","readability") if contexts else ())
 
 
@@ -264,7 +269,8 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         raise PermanentError(error.code) from None
     inputs.record["decision_client"] = {"version":client.version,"provenance":getattr(client,"provenance",None)}
     inputs.record["decision_execution"] = decisions.execution + observations.execution
-    inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None}
+    inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None,
+        "preparation":getattr(contexts,"audit",None)}
     requests = school_requests + decisions.requests + observations.requests
     responses = school_responses + decisions.responses + observations.responses
     errors, items = decisions.errors + observations.errors, decisions.items
