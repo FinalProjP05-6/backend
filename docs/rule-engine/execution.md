@@ -336,3 +336,6 @@ PR #35 병합 기준의 2026-11-17 로컬 검증: **646개 통과**. main 403개
 ### PR #47 리뷰 반영 (2026-11-27)
 
 v1에서는 `decision_method` 생략 또는 `model`만 허용하며 Score와 구조화 필드 판단을 거부한다. v2의 `skipped` 결과는 모델 결과가 없어야 한다. 이 검증은 생산자 계약에 맞춘 소비자 입력 검증이며 사규나 지급 기준 변경이 아니다. 원시 Score·확률의 영속화는 BE #7 후속이며 현재 review-worker의 저장 구현 완료를 뜻하지 않는다.
+
+
+확정 일반 조건의 원문 근거 게이트: 워커는 completed/classified 일반 조건을 계산에 넣기 전에 비어 있지 않은 document_evidence_refs가 현재 문서·추출 실행과 일치하고 evidence_id가 실제 extraction.evidence에 존재하는지 확인한다. 구조화 장학금도 동일하다. 누락/다른 문서·실행/없는 근거는 DECISION_RESPONSE_MISMATCH 오류로 남기고 확정 금액 계산을 막는다. 미실행·검토 상태에는 확정 근거를 강제하지 않는다.

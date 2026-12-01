@@ -28,6 +28,26 @@ class Decisions:
     seconds: float = 0.0
 
 
+def verify_condition_evidence(value, bundle):
+    """Only source-bound classified decisions may enter calculation."""
+    if value.execution_status != "completed" or value.condition_status != "classified":
+        return
+    extraction = bundle["extraction"]
+    review = bundle["review"]
+    identity = (extraction["document_id"], extraction["extraction_run_id"])
+    if ((value.document_id, value.extraction_run_id) != identity
+            or (review.get("document_id"), review.get("extraction_run_id")) != identity
+            or review.get("source_sha256") != extraction.get("source_sha256")):
+        raise DecisionInputError("확정 판단이 현재 원본 문서/추출 실행과 다릅니다.")
+    evidence_ids = {e["id"] for e in extraction.get("evidence", [])
+                    if e.get("document_id") == identity[0]}
+    if not value.evidence_refs or any(
+        (ref.document_id, ref.extraction_run_id) != identity
+        or ref.evidence_id not in evidence_ids for ref in value.evidence_refs
+    ):
+        raise DecisionInputError("확정 판단에 현재 원본의 비어 있지 않은 근거가 필요합니다.")
+
+
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
                       result_id, attempt_count, max_attempts, contexts=None):
     if (initial.policy != policy.ref or checked.policy != initial.policy
@@ -80,6 +100,8 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
                         policy=initial.policy, target=target, rule_results=rules)
             value = (adapt_item_classification(response, **args) if classification
                      else adapt_condition_decision(response, submission_id=initial.submission_id, **args))
+            if not classification:
+                verify_condition_evidence(value, bundle)
         except DecisionInputError:
             code = "DECISION_REQUEST_INVALID" if response is None else "DECISION_RESPONSE_MISMATCH"
             out.errors.append({**error_context, "code": code})
