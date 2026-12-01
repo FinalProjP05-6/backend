@@ -314,7 +314,7 @@ J8/J9는 `decision_requests/responses`, `inputs.decision_execution`에 `purpose:
 
 CI는 비공개 레포·Jev 키 없는 `review-worker-mock` 타깃으로 기본 라이브러리/예제 정책을 검사한다. 실제 `review-worker`는 고정 Decision AI 패키지를 포함한다. 수동 Release는 기존 CI_APP을 decision-ai 한 레포/contents:read 범위로 발급해 소스를 build context로 전달하도록 확장했다. CI_APP의 해당 레포 설치/읽기 권한과 실제 Release·클러스터 반영은 별도 확인 대상이며 이번 작업에서 Release를 실행하지 않았다.
 
-## 새 업로드 자동 입력 준비 후속 (#76, 구현 중)
+## 새 업로드 자동 입력 준비 후속 (#76)
 
 선택 정책에 일반 의미 조건이 있고 별도 문맥 파일을 지정하지 않으면, 워커가 저장된 OCR 근거와 원본 파일에서 입력을 준비한다. 이는 서버의 자동 사전검사이며 사람의 문서별 검토를 받았다는 의미가 아니다. 개인정보 필드·행을 제외한 최소 텍스트를 선택하고, 이미지 영역은 OCR 좌표로 준비한 후 식별정보 행을 마스킹한다. 원본/OCR 값은 변경하지 않는다. 근거·좌표가 불충분하면 보류한다. 기존 v1/v2 문맥 파일은 명시 지정한 경우 우선한다. 정책 편집 UI·HR 정보·운영 정책 확정·배포는 별도다.
 
@@ -325,4 +325,4 @@ CI는 비공개 레포·Jev 키 없는 `review-worker-mock` 타깃으로 기본 
 - `inputs.decision_context_source.preparation`에 자동 사전검사 버전, 선택 근거와 마스킹 영역을 기록한다. 사람 검토로 표시하지 않는다. 원본·OCR 필드·HR 정보는 바꾸지 않는다.
 - OCR 좌표·크기·신뢰도 계약을 제공하는 Document AI main `ca067a8`에 extract 의존성을 고정했다. 별도 Document AI 수정/실험 코드는 포함하지 않는다.
 
-검증 (#76): 관련 17 tests 통과. 개인 문서 1건 새 업로드→새 실제 OCR(Extractor 인터페이스의 subprocess 검증 어댑터)→문맥 JSON 없는 자동 준비→실제 Jev 8회→큐/DB 저장→GET 조회 확인. J4는 명시 과정 근거 부족으로 보류, J2/J10 미호출, 신청/HR 자료 부족으로 amount:null 유지. 실제 컨테이너 배포나 모델 정답률 검증과 구분한다. 개인 원본·키·전체 실행 결과는 공개하지 않는다.
+검증 (#76): 관련 17 tests 및 전체 1,247 tests 통과. 개인 문서 1건 새 업로드→새 실제 OCR(Extractor 인터페이스의 subprocess 검증 어댑터)→문맥 JSON 없는 자동 준비→실제 Jev 8회→큐/DB 저장→GET 조회 확인. J4는 명시 과정 근거 부족으로 보류, J2/J10 미호출, 신청/HR 자료 부족으로 amount:null 유지. 실제 컨테이너 배포나 모델 정답률 검증과 구분한다. 개인 원본·키·전체 실행 결과는 공개하지 않는다.
