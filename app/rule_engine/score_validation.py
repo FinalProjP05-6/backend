@@ -33,5 +33,3 @@ def rounded_score_consistent(score, probabilities):
 
     return (score + radius(score) >= extreme(False) - 1e-12
             and score - radius(score) <= extreme(True) + 1e-12)
-
-
