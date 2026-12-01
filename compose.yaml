@@ -75,6 +75,8 @@ services:
     build:
       context: .
       target: review-worker
+      additional_contexts:
+        decision-ai: ${DECISION_AI_DIR:-../decision-ai}
     pull_policy: build
     env_file:
       - path: .env
@@ -88,10 +90,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       # Integration example policy compiled into the image (Dockerfile). Always set explicitly:
       # the worker never picks a policy by itself and refuses to start without one.
-      REVIEW_POLICY_PATH: /srv/review-policies/examples/tuition_integration.json
+      REVIEW_POLICY_PATH: ${REVIEW_POLICY_PATH:-/srv/review-policies/examples/tuition_integration.json}
       # Synthetic fixed values for inputs BE has no source for yet (HR, history, requested amount).
       # Each one is marked source=fixture in the saved result. Remove to send them as unavailable.
       REVIEW_FIXTURE_PATH: /srv/app/worker/review_fixtures/tuition_integration_demo.json
+    volumes:
+      - ./data:/data
     command: python -m app.worker.review
     stop_grace_period: 10s
     depends_on:

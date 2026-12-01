@@ -275,3 +275,39 @@ uv run python scripts/capture_api_examples.py --policy-check data/synthetic_paym
 - HR 결정 API·인증·`revalidate_limit` 연결. 이 정책은 `approval_limit`이 설정되지 않아 항상 `undetermined`입니다.
 - 신청 단위 검사: 지금은 문서 1건을 제출 1건으로 봅니다(`submission_id = document-<id>`). 여러 문서를 함께 검사하는 방식은 미정입니다.
 - 기존 `docs/api-examples/claim-*.json` 4개는 review-worker 이전에 저장한 것이라 `documents[].policy_check`가 없습니다.
+
+## 자동 조건 입력과 이미지 관찰 (#74)
+
+선행 Backend PR #73 / Decision AI PR #67의 인계·내부 조건 계획을 재사용한다. 후속 Decision AI #68(J8 및 J1 계획 연결), #69(Score 표시 정밀도 검증)의 검토된 커밋을 `review` 설치 그룹에 고정한다. `extract`와 `review`는 다른 워커 이미지이며 YAML 의존성 범위가 달라 동시에 설치하지 않는다.
+
+```sh
+uv sync --frozen --group review
+DATABASE_URL=... uv run --group review python -m app.worker.review
+```
+
+실제 모델은 review-worker 전용 환경에 `DECISION_CLIENT=jev`, `TYPESAFE_API_KEY`로 구성한다. API·extract-worker·CI에 키를 넣지 않는다. 기본 mock 설정과 기존 연동 정책은 자동 전환하지 않는다. Compose review-worker 빌드에는 `DECISION_AI_DIR`의 로컬 clone(고정 커밋 포함)을 별도 build context로 전달한다.
+
+새 `tuition_automatic_authoring.yaml`/`tuition_automatic_bindings.yaml`은 기본 연동 예제와 구분한 조건별 호출 검증 예제이며 운영 사규가 아니다. Dockerfile은 두 예제를 각각 컴파일한다. 자동 연결 예제를 선택하려면 실행 시 `REVIEW_POLICY_PATH=/srv/review-policies/examples/tuition_automatic.json`을 명시한다. 근거·신청·HR 입력 누락을 통과로 채우지 않는다.
+
+### 문서 단위 검토 범위 v2
+
+`REVIEW_DECISION_CONTEXT_PATH`는 기존 `be-decision-context-v1`을 계속 수용한다. 새 `be-decision-context-v2`는 `records`(기존 조건별 문맥)와 `document_approvals`(문서 단위 검토 범위)를 갖는다. 한 번 검토된 범위 안에서 워커가 J1/J3/J4/J6/J7별 문구를 자동 선택한다. J2/J10은 선택기를 제공하지 않는다.
+
+각 `document_approvals` 항목은 `target:{document_id,extraction_run_id}`, `submission_id`, 전체 `policy` 참조, `bundle_sha256`에 연결한다. 다른 제출·정책·추출 결과에 검토를 재사용하지 않는다.
+
+- `text`: `evidence_ids`, `readability`, `text_origin(synthetic/deidentified)`, `external_text_reviewed`. 근거 선별은 전송 검토/비식별화를 자동 승인하는 기능이 아니다. 검토된 범위가 없으면 일반 텍스트 조건은 보류한다.
+- `images`: 선택적 `doc_seal`/`readability` 항목. 각 항목은 `evidence_ids`, `page`, `render_size:[width,height]`, `region:[x0,y0,x1,y1]`, `image_origin`, `external_image_reviewed`, `region_confirmed`를 갖는다. 좌표는 해당 원본 페이지를 `render_size`로 렌더링한 픽셀 기준이다.
+- 이미지 영역은 원본 업로드 저장소에서 읽고 source_sha256을 확인한다. PNG/JPEG은 원본 크기를 대조하고 PDF는 명시 크기로 렌더링한다. 승인 영역만 자른 뒤 API 크기에 맞춰 축소/흰 여백 처리를 한다. 원문 향상·재작성은 하지 않는다. 문맥 파일의 임의 URL/로컬 경로를 읽지 않는다.
+- 조건별 v1 문맥이 있으면 그 정확한 기록을 우선한다. v2 검토 범위가 누락/불일치하면 기본값으로 대체하지 않는다. 원본 파일 조회는 DB 트랜잭션 밖에서 수행한다.
+
+현재 v2 검토 범위 공급은 운영자 JSON 계약이다. 승인/동의 UI나 HR 원문 검토 API를 추가한 작업은 아니다. 새 제출에 맞는 검토 범위 공급과 운영 정책 선택은 배포 측에서 연결해야 한다.
+
+J8/J9는 `decision_requests/responses`, `inputs.decision_execution`에 `purpose:technical_observation_not_calculation`으로 보존하며 `calculate.decisions`에 넣지 않는다. SDK 이미지 바이트는 전송 요청에서만 사용하고 저장하는 요청에는 원본/이미지 해시·근거 참조만 남긴다. J8의 표시 미관찰을 문서 전체 날인 부재·진위·사규 위반으로 사용하지 않는다. 일반 조건의 정책 버전·target 검증과 오류/보류는 유지한다.
+
+실제 클라이언트 식별자는 DB varchar(64) 안의 해시이고, 전체 라이브러리·SDK·어댑터 버전은 `inputs.decision_client.provenance`에 남긴다. 버전 문자열 길이 때문에 실제 응답 저장이 실패하던 경로도 함께 수정했다.
+
+### 검증 범위
+
+- 새로 lock에서 설치한 review 환경: 전체 BE 1,242 tests 통과. 고정 SDK 기반 자동 문맥→실제 Decision AI 라이브러리→계산의 합성 정상 사례, 승인 범위/해시/정책/근거 부족, 원본 이미지 저장소 연결, 이미지 바이트 미저장 및 관찰/계산 분리 포함.
+- 개인 로컬 실제 호출: 원본 업로드→저장된 실제 OCR 결과 재사용(새 OCR 실행 아님)→review 큐→실제 Jev 8회→DB 저장→GET 조회 확인. J1/J3/J5(2행)/J6/J7/J8/J9 호출, J4는 명시 과정 근거 부족으로 생략, J2/J10 미호출. 신청·HR 자료 부족으로 최종 amount:null 유지. 개인 원본·정답·키·전체 결과는 공개하지 않는다.
+- HR 정책 확정·Jev 정답률 평가·클러스터 배포·새 OCR 포함 전체 재실행을 완료한 것으로 표현하지 않는다.
