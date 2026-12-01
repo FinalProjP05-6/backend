@@ -8,14 +8,55 @@
 
 ## 처리 순서
 
+### 조건별 판단 인계 확장 (#67, 구현 브랜치)
+
+main `b913ee1`(PR #63·#66 병합)을 반영한 확장이다. 신청 정보·입력 규칙·학교 명부의
+출처와 재사용 키를 유지하며 `check()`의 적용 정책·미실행 조건에서 stage 0·1의
+AI/혼합 조건만 실행한다. J5는 선택 계획의 행별 분류, 일반 조건은 정책의
+`decision.scope`에 따라 문서별/행별 요청으로 만든다. 코드 및 stage 2 조건을
+모델 호출로 대체하지 않는다. 정책에 없는 J1~J10을 임의 추가하지 않는다.
+
+원본 응답의 개별 요청·조건·정책·문서/행·rule_results를 대조한 뒤 J5는
+`items[].classification`, 일반 조건은 `CalculationRequestV2.decisions`로 전달한다.
+입력 부족·미지원·오류는 확정값을 만들지 않고 미실행 사유/원본을 보존한다.
+최초 fail/review와 최종 조건 결합·금액 산정은 Rule Engine이 담당한다.
+
+`decision_responses`에는 `origin: be_input_gate`인 BE 미실행 기록도 포함된다.
+선행 위반·재업로드 권고로 J5를 생략해도 원래 정책 위반/보완 상태는 유지한다.
+응답 출처와 새 해시 요청 ID의 소비 규칙은 [실행 계약](rule-engine/execution.md#be-미실행-기록과-응답-출처)을 따른다.
+
+의미 판단 입력의 검토 상태는 자동 true로 만들지 않는다. 검토된 문맥은 실제 문서·
+실행·bundle 해시에 연결해 제공하고, 없으면 Decision AI의 기존 생략 경로를 따른다.
+가족관계·보완 이력·이미지 등의 미구현 입력과 외부 모델 검증은 별도다.
+
+일반 조건은 [Decision AI PR #67](https://github.com/FinalProjP05-6/decision-ai/pull/67)의
+`feature/66-runtime-condition-provider` 브랜치(검증 커밋 `2ba7075`)에 추가된
+`ConditionPlan` 계약을 함께 사용한다. 구버전 라이브러리는 실제 모드 시작 시
+`DECISION_CLIENT_UNAVAILABLE`로 거부하고 mock 모드는 패키지 없이 유지한다.
+정책에 필수로 등록하지 않은 J4/J6/J7 등을 자동으로 추가하지 않는다. 실행 범위와
+문맥 파일 형식은 [조건별 워커 인계](rule-engine/execution.md#조건별-워커-인계-67)를 따른다.
+
+2026-11-30 초기 로컬 검증: 당시 별도 PostgreSQL 테스트 DB의 backend **1,027 passed**.
+동반 Decision AI 브랜치는 **327 passed, 880 subtests passed**. 합성 실행 정책에
+J4·J6·J7을 추가하고 실제 `decide()`/`JevClient`와 고정 SDK 응답을 연결해
+3,000,000원 산정, 입력 누락의 pending·미납 위반·혼합 코드 위반 보존을 확인했다.
+실제 큐 → 원본·판단·계산 결과 저장 → API 조회도 검증했다. 외부 Jev API·모델 정확도·
+운영 사규·실제 인사/보완 관계·배포 검증 수치는 아니다.
+최신 main 통합 후에는 backend 전체 **1,230 passed**, 동반 Decision AI **327 passed /
+880 subtests passed**를 확인했다. 학교 조회 → check → 기존 선택적 J3 → 조건별 decide →
+원본 대조 → calculate 순서를 유지한다. 신청액은 실제 신청 정보가 fixture보다 우선하고,
+재사용 키에는 신청 정보·입력 규칙·명부·조건 문맥 버전이 모두 포함된다.
+HTML 작업 화면(#72)은 이 변경에 포함하지 않는다.
+
 ```
 claim(kind=review)                                  ← 짧은 트랜잭션 (큐 인터페이스)
 읽기: extraction_results 중 bundle_sha256 == job.input_sha256 인 행(다시 계산해 확인) + 재사용할 이전 결과  ← 짧은 세션
 ── 트랜잭션 밖 ─────────────────────────────────────
-입력 조립(값마다 출처) → check()
-  → 선택 정책의 classification_condition_id(item_class)가 미실행이면, 상세 행마다 Decision AI
-  → adapt_item_classification(..., condition_id=선택 정책의 classification_condition_id)
-  → calculate()
+입력 조립(신청 정보와 값별 출처) → 학교 명부 확인 → check()
+  → 기존 선택적 J3(학교 동일성 보류 유지)
+  → 정책의 미판단 AI/혼합 조건별·대상별 Decision AI
+  → 항목 분류와 일반 ConditionDecision을 원본 요청과 대조
+  → calculate(items.classification + decisions)
 ────────────────────────────────────────────────
 complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 ```
@@ -188,11 +229,12 @@ skip될 수 있으므로 CI 성공과 실제 라이브러리 연결 검증을 �
 PR #63에 해당 로컬 변경이 필요하다는 뜻이 아니다. 전용 15건의 공식 소스 재검증 기록을
 기존 문서에서 구분하지 못해 이번에 명시했다.
 
-미공개 변경은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)의
-`feature/66-runtime-condition-provider` 브랜치에서 추적한다. 이는 **이슈 번호이며 PR 번호가
-아니다**. 현재 커밋·푸시·PR 등록 전이다. J5 외의 조건 기준 주입을 위한 후속 작업으로,
-[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과 함께 별도 PR로
-올릴 범위다. PR #63과 학교 명부 PR #66의 병합 선행 조건으로 두지 않는다.
+당시 미공개였던 조건 기준 주입은 [Decision AI 이슈 #66](https://github.com/FinalProjP05-6/decision-ai/issues/66)에서
+추적하며, 이후 [Decision AI PR #67](https://github.com/FinalProjP05-6/decision-ai/pull/67)
+(`feature/66-runtime-condition-provider`, `2ba7075`)로 공유했다. BE 인계는
+[Backend 이슈 #67](https://github.com/FinalProjP05-6/backend/issues/67)과
+[PR #73](https://github.com/FinalProjP05-6/backend/pull/73)에서 진행한다.
+이미 병합된 BE PR #63·#66에는 필요하지 않았고, 새 일반 조건 인계 경로가 이 계약을 사용한다.
 
 공식 소스 재검증 시에는 editable 설치된 다른 로컬 소스가 아니라 위 커밋의 `git archive`
 추출본을 PYTHONPATH 맨 앞에 지정하고 실제 `decision_ai.__file__` 위치도 확인한다.
@@ -200,6 +242,7 @@ PR #63에 해당 로컬 변경이 필요하다는 뜻이 아니다. 전용 15건
 이번 재리뷰에서는 main `52a4ffc`(#49·#59 포함)을 반영하고 공식 커밋 추출본의
 166개 파일이 원본과 같은지 대조한 뒤 전체 **1,179 passed**, 전용 **15 passed**를
 확인했다. 미공개 ConditionPlan이 import되지 않는 것도 확인했다.
+
 
 ## 키 분리
 

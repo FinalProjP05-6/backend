@@ -69,6 +69,13 @@ def request_for(loaded, label="수업료"):
     inputs = build_inputs(bundle["extraction"], bundle["review"], input_keys=keys, fixture=fixture)
     initial = CheckRequest(request_id="check-demo", submission_id="submission-demo", policy=loaded.ref,
                            documents=[inputs.document], facts=inputs.facts)
+    from app.worker.school_review import SCHOOL_FACT, SchoolReview
+    if SCHOOL_FACT in inputs.facts:
+        value, _ = SchoolReview().prepare(initial.facts, conditions=loaded.definition.conditions,
+            school_field=bundle["review"]["fields"]["school_name"],
+            evidence_ids={e["id"] for e in bundle["extraction"]["evidence"]})
+        inputs.facts[SCHOOL_FACT] = value.model_dump(mode="json")
+        initial.facts[SCHOOL_FACT] = value
     checked = check(initial, resolver=PolicyResolver([loaded]))
     request = {"schema_version": "decision-common-request-v1-draft", "request_id": "decision-demo",
         "condition_id": "item_class", "target": {"kind": "row", **inputs.document.model_dump(), "item_id": "detail-1"},
@@ -172,7 +179,8 @@ def test_worker_passes_its_selected_policy_to_real_decision(loaded, monkeypatch,
     keys = policy_input_keys(loaded.definition)
     fixture = load_fixture(ROOT / "app/worker/review_fixtures/tuition_integration_demo.json", input_keys=keys)
     fixture = replace(fixture, money={**fixture.money, "requested_amount": fixture_requested})
-    setup = ReviewSetup(loaded, PolicyResolver([loaded]), keys, fixture)
+    from app.worker.school_review import SchoolReview
+    setup = ReviewSetup(loaded, PolicyResolver([loaded]), keys, fixture, school_registry=SchoolReview())
     bundle = document()
     data = SimpleNamespace(**bundle, result_id=1, application=application)
     job = SimpleNamespace(document_id=1, run_id="demo-run", attempt_count=1, max_attempts=3)

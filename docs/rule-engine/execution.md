@@ -105,6 +105,70 @@ python -m pytest --confcutdir=tests/rule_engine \
 
 ## 공개 함수와 BE 호출 순서
 
+### 조건별 워커 인계 (#67)
+
+최신 main의 학교 명부·선택적 J3 경로와 신청 정보/입력 규칙을 유지한 확장이다.
+일반 조건 기준 공급 계약은 [Decision AI PR #67](https://github.com/FinalProjP05-6/decision-ai/pull/67)
+(검증 커밋 `2ba7075`)을 함께 사용한다. HTML/LAB은 이 변경에 포함하지 않는다.
+
+BE의 `decision_flow.execute_decisions()`는 최초 검사 결과의 pending 중 적용 정책에
+있는 stage 0·1 AI/혼합 조건만 실행한다. 행 분류는 선택된 계산 계획의 조건 ID를,
+일반 판단은 `decision.scope=all_documents|all_items`를 따른다. 일반 조건의 의미
+요청은 기존 `decision-common-request-v2-draft`, J5는 v1 형식을 유지한다.
+대상은 실제 문서·기존 상세 행이며 빈 목록을 가짜 행으로 채우지 않는다.
+
+원본 응답을 개별 요청 ID·조건·정책·대상·rule_results와 대조한다. J5는
+`items[].classification`, 그 외는 `decisions: list[ConditionDecision]`으로 전달한다.
+응답 불일치·실패의 원본과 오류는 저장하되 확정값은 전달하지 않는다. 미제공·미지원
+결과는 null이며 계산기의 pending/review로 남는다. 모델 출력으로 최초 fail/review를
+덮어쓰거나 BE가 금액 계산을 복제하지 않는다. 코드·계산 후 검사는 calculate()가 수행한다.
+
+#### BE 미실행 기록과 응답 출처
+
+`decision_responses`는 외부 모델 응답만 모은 목록이 아니다. 최초 검사에 fail이 있거나
+Document AI가 재업로드를 권고하면 클라이언트를 호출하지 않고 BE가 다음 기록을 만든다.
+
+| 구분 | origin | reasons | 모델 결과 |
+| --- | --- | --- | --- |
+| 선행 규칙 위반으로 생략 | be_input_gate | INITIAL_CHECK_FAILED | null |
+| 재업로드 권고로 생략 | be_input_gate | DOCUMENT_REUPLOAD_REQUIRED | null |
+
+두 경우 모두 execution_status=skipped, condition_status=needs_review이며 판단값은 null이다.
+이 기록을 모델이 판단한 결과나 모델 실행 실패로 집계하지 않는다. origin이 없더라도 실제
+Jev 호출을 보장하지 않는다. Mock·Decision AI 내부 생략·구조화 필드 경로도 있으므로
+execution_status·decision_method·model_result와 decision_client_version을 함께 확인한다.
+잘못된 응답의 원본은 그대로 보존하며 계산 어댑터의 실패 대체값으로 원본을 덮어쓰지 않는다.
+
+이전 mock 경로와 달리 선행 규칙 위반 시 J5의 고정 분류도 실행하지 않는다. 따라서
+HR 화면에는 개별 항목이 분류 확인 필요로 보일 수 있다. 최종 policy_violation은 유지되며,
+항목의 needs_review만으로 기존 위반이 해제되거나 검수 전체가 보류로 바뀐다고 해석하지 않는다.
+
+요청 ID는 `decision-{run_id}-{item_id}`에서 `decision-<sha256>`으로 바뀌었다. 기존 저장
+결과와 새 형식이 함께 존재할 수 있다. 소비자는 ID를 분해해 문서·행·조건을 추정하지 않고,
+명시된 target·condition_id·PolicyRef로 해석하며 request_id는 원본 요청/응답의 일치만 대조한다.
+
+정책 범위를 표현할 수 있다는 것이 모든 Decision AI 조건이 모든 target kind를
+지원한다는 뜻은 아니다. 소비자가 지원하지 않는 대상·문맥은 미실행/실패로 보존한다.
+J8은 여전히 미지원이며, J10 보완 관계의 실제 이전 제출·독립 재검사·relation 인계와
+계산 후 AI 호출은 이번 워커 확장에서 자동 구성하지 않는다.
+
+Decision AI는 내부 `ConditionProvider`가 공급한 조건 계획을 대조해 사용한다.
+질문 의미는 Decision AI 정의, 업무 pass/fail 해석과 최종 금액은 BE 실행 정책과
+Rule Engine의 책임이다. 다른 패키지 정책 버전으로 요청 이름을 바꾸지 않는다.
+질문 템플릿 버전·BE 정책 참조·구조화 근거를 기록하며 사규 원문을 생성하지 않는다.
+
+검토된 문맥은 `REVIEW_DECISION_CONTEXT_PATH`로 지정한 `be-decision-context-v1`
+파일에서 읽을 수 있다. 각 record는 `condition_id`, `target`, `policy`(전체 PolicyRef),
+`submission_id`, `bundle_sha256`, `context`를 가진다. 제출본·문서/실행·정책·원본 묶음이
+일치하는 record만 사용하며 미일치는 빈 문맥으로 남긴다. 파일은 워커 시작 시 읽고
+해시를 결과 재사용 키에 반영한다. 외부 전송 검토·대상자·보완 사유·이미지를 기본값으로
+주입하지 않는다. 설정하지 않은 텍스트 의미 판단은 기존 입력 방어에 따라 생략된다.
+
+구조화된 두 장학금 열이 확인되면 J6는 decide() 내부의 기존 구조화 경로를 사용해
+모델 없이 후보를 반환할 수 있다. 장학금 차감액을 BE가 추정하는 기능은 아니다.
+현재 연동 샘플에 없는 필수 조건을 자동 추가하지 않으며 운영 기준 합의는 #28이다.
+실제 전송 문맥의 생산 API·검토 UI와 운영 배포는 별도다.
+
 ### review-worker 공개 조회 계약
 
 PR #36의 호출 경계에서 `from app.rule_engine import select_plan, external_fact_keys`를 사용한다. 기존 `app.rule_engine.runtime.select_plan` 경로도 유지하며 별도의 선택 로직을 만들지 않는다.
@@ -272,3 +336,6 @@ PR #35 병합 기준의 2026-11-17 로컬 검증: **646개 통과**. main 403개
 ### PR #47 리뷰 반영 (2026-11-27)
 
 v1에서는 `decision_method` 생략 또는 `model`만 허용하며 Score와 구조화 필드 판단을 거부한다. v2의 `skipped` 결과는 모델 결과가 없어야 한다. 이 검증은 생산자 계약에 맞춘 소비자 입력 검증이며 사규나 지급 기준 변경이 아니다. 원시 Score·확률의 영속화는 BE #7 후속이며 현재 review-worker의 저장 구현 완료를 뜻하지 않는다.
+
+
+확정 일반 조건의 원문 근거 게이트: 워커는 completed/classified 일반 조건을 계산에 넣기 전에 비어 있지 않은 document_evidence_refs가 현재 문서·추출 실행과 일치하고 evidence_id가 실제 extraction.evidence에 존재하는지 확인한다. 구조화 장학금도 동일하다. 누락/다른 문서·실행/없는 근거는 DECISION_RESPONSE_MISMATCH 오류로 남기고 확정 금액 계산을 막는다. 미실행·검토 상태에는 확정 근거를 강제하지 않는다.

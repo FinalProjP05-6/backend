@@ -1,0 +1,150 @@
+"""check()의 미실행 조건을 실행하고 원본을 대조해 calculate() 입력으로 옮긴다."""
+
+from dataclasses import dataclass, field
+import copy
+import hashlib
+import json
+import time
+
+from pydantic import ValidationError
+
+from app.rule_engine.decision_adapter import DecisionInputError, adapt_condition_decision, adapt_item_classification
+from app.rule_engine.errors import PolicyValidationError
+from app.rule_engine.runtime import select_plan
+
+
+class DecisionRetry(Exception):
+    pass
+
+
+@dataclass
+class Decisions:
+    items: list = field(default_factory=list)
+    conditions: list = field(default_factory=list)
+    requests: list = field(default_factory=list)
+    responses: list = field(default_factory=list)
+    errors: list = field(default_factory=list)
+    execution: list = field(default_factory=list)
+    seconds: float = 0.0
+
+
+def verify_condition_evidence(value, bundle):
+    """Only source-bound classified decisions may enter calculation."""
+    if value.execution_status != "completed" or value.condition_status != "classified":
+        return
+    extraction = bundle["extraction"]
+    review = bundle["review"]
+    identity = (extraction["document_id"], extraction["extraction_run_id"])
+    if ((value.document_id, value.extraction_run_id) != identity
+            or (review.get("document_id"), review.get("extraction_run_id")) != identity
+            or review.get("source_sha256") != extraction.get("source_sha256")):
+        raise DecisionInputError("확정 판단이 현재 원본 문서/추출 실행과 다릅니다.")
+    evidence_ids = {e["id"] for e in extraction.get("evidence", [])
+                    if e.get("document_id") == identity[0]}
+    if not value.evidence_refs or any(
+        (ref.document_id, ref.extraction_run_id) != identity
+        or ref.evidence_id not in evidence_ids for ref in value.evidence_refs
+    ):
+        raise DecisionInputError("확정 판단에 현재 원본의 비어 있지 않은 근거가 필요합니다.")
+
+
+def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
+                      result_id, attempt_count, max_attempts, contexts=None):
+    if (initial.policy != policy.ref or checked.policy != initial.policy
+            or checked.request_id != initial.request_id or checked.submission_id != initial.submission_id):
+        raise PolicyValidationError("검사·정책·판단 인계의 문맥이 다릅니다.")
+    documents = [(d.document_id, d.extraction_run_id) for d in initial.documents]
+    rows = [(i["document_id"], i["extraction_run_id"], i["item_id"]) for i in inputs.items]
+    if len(documents) != len(set(documents)) or len(rows) != len(set(rows)):
+        raise PolicyValidationError("판단 대상 문서·행이 중복되었습니다.")
+    if any(row[:2] not in documents for row in rows):
+        raise PolicyValidationError("판단 행이 최초 검사 문서에 속하지 않습니다.")
+    plan, conditions = select_plan(policy.definition, initial.facts)
+    out = Decisions()
+    rules = [r.to_decision_rule() for r in checked.results]
+    pending = set(checked.pending_condition_ids)
+    def identifier(condition_id, target):
+        text = json.dumps([str(run_id), condition_id, target], sort_keys=True)
+        return "decision-" + hashlib.sha256(text.encode()).hexdigest()
+    def local_result(request, code, *, failed=False):
+        return {"schema_version": "decision-common-result-v1-draft", "origin": "be_input_gate",
+                "request_id": request["request_id"], "condition_id": request["condition_id"],
+                "target": request["target"], "policy_version": initial.policy.policy_version,
+                "rule_results": rules, "execution_status": "failed" if failed else "skipped",
+                "condition_status": "error" if failed else "needs_review", "model_result": None,
+                "judgment": {"value": None, "treatment": None},
+                "error": {"code": code, "retryable": False} if failed else None, "reasons": [code]}
+    def invoke(condition_id, target, context, *, classification=False):
+        request = {"schema_version": "decision-common-request-v1-draft" if classification else "decision-common-request-v2-draft",
+                   "request_id": identifier(condition_id, target),
+                   "condition_id": condition_id, "target": target, "documents": [bundle],
+                   "policy_version": initial.policy.policy_version, "rule_results": rules, "context": context}
+        before = time.perf_counter()
+        if any(r.status == "fail" for r in checked.results):
+            response = local_result(request, "INITIAL_CHECK_FAILED")
+        elif bundle["review"].get("followup", {}).get("action") == "reject_and_request_reupload":
+            response = local_result(request, "DOCUMENT_REUPLOAD_REQUIRED")
+        else:
+            try:
+                response = client.decide(copy.deepcopy(request), policy=policy, plan=plan)
+            except ValidationError:
+                response = None
+        out.seconds += time.perf_counter() - before
+        out.requests.append({**request, "documents": [{"extraction_result_id": result_id,
+            "document_id": inputs.document.document_id, "extraction_run_id": inputs.document.extraction_run_id}]})
+        out.responses.append(response)
+        error_context = ({"item_id": target.get("item_id")} if classification
+                         else {"condition_id": condition_id, "target": target})
+        try:
+            args = dict(request_id=request["request_id"], condition_id=condition_id,
+                        policy=initial.policy, target=target, rule_results=rules)
+            value = (adapt_item_classification(response, **args) if classification
+                     else adapt_condition_decision(response, submission_id=initial.submission_id, **args))
+            if not classification:
+                verify_condition_evidence(value, bundle)
+        except DecisionInputError:
+            code = "DECISION_REQUEST_INVALID" if response is None else "DECISION_RESPONSE_MISMATCH"
+            out.errors.append({**error_context, "code": code})
+            fallback = local_result(request, code, failed=True)
+            value = (adapt_item_classification(fallback, **args) if classification
+                     else adapt_condition_decision(fallback, submission_id=initial.submission_id, **args))
+        else:
+            if response.get("execution_status") == "failed":
+                if client.is_retryable(response) and attempt_count < max_attempts:
+                    raise DecisionRetry()
+                error = response.get("error") or {}
+                out.errors.append({**error_context, "retryable": bool(error.get("retryable")),
+                                   "code": error.get("code", "DECISION_FAILED")})
+        out.execution.append({"condition_id": condition_id, "target": target,
+                              "execution_status": value.execution_status})
+        return value
+
+    for item in inputs.items:
+        target = {"kind": "row", **inputs.document.model_dump(), "item_id": item["item_id"]}
+        classification_id = plan.classification_condition_id if plan is not None else None
+        if classification_id is not None and classification_id in pending:
+            classification = invoke(classification_id, target, {}, classification=True).model_dump(mode="json")
+        else:
+            classification = {"request_id": identifier("not-requested", target),
+                "policy_version": initial.policy.policy_version, "execution_status": "skipped",
+                "condition_status": "needs_review", "treatment": None, "label": None, "evidence_refs": []}
+        out.items.append({**item, "classification": classification})
+    if plan is None:
+        out.execution.append({"reason": "CALCULATION_PLAN_UNRESOLVED", "pending_condition_ids": list(checked.pending_condition_ids)})
+        return out
+    for condition in conditions:
+        if condition.id not in pending or condition.id == plan.classification_condition_id:
+            continue
+        if condition.stage == 2 or condition.method == "code" or condition.decision is None:
+            out.execution.append({"condition_id": condition.id, "reason": "POST_CALCULATION_OR_NO_AI_PLAN"})
+            continue
+        targets = ([{"kind": "document", **d.model_dump()} for d in initial.documents]
+                   if condition.decision.scope == "all_documents" else
+                   [{"kind": "row", "document_id": i["document_id"], "extraction_run_id": i["extraction_run_id"],
+                     "item_id": i["item_id"]} for i in inputs.items])
+        if not targets:
+            out.execution.append({"condition_id": condition.id, "reason": "NO_TARGETS"})
+        for target in targets:
+            context = contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id) if contexts else {}
+            out.conditions.append(invoke(condition.id, target, context).model_dump(mode="json"))
+    return out
