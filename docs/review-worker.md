@@ -311,3 +311,5 @@ J8/J9는 `decision_requests/responses`, `inputs.decision_execution`에 `purpose:
 - 새로 lock에서 설치한 review 환경: 전체 BE 1,242 tests 통과. 고정 SDK 기반 자동 문맥→실제 Decision AI 라이브러리→계산의 합성 정상 사례, 승인 범위/해시/정책/근거 부족, 원본 이미지 저장소 연결, 이미지 바이트 미저장 및 관찰/계산 분리 포함.
 - 개인 로컬 실제 호출: 원본 업로드→저장된 실제 OCR 결과 재사용(새 OCR 실행 아님)→review 큐→실제 Jev 8회→DB 저장→GET 조회 확인. J1/J3/J5(2행)/J6/J7/J8/J9 호출, J4는 명시 과정 근거 부족으로 생략, J2/J10 미호출. 신청·HR 자료 부족으로 최종 amount:null 유지. 개인 원본·정답·키·전체 결과는 공개하지 않는다.
 - HR 정책 확정·Jev 정답률 평가·클러스터 배포·새 OCR 포함 전체 재실행을 완료한 것으로 표현하지 않는다.
+
+CI는 비공개 레포·Jev 키 없는 `review-worker-mock` 타깃으로 기본 라이브러리/예제 정책을 검사한다. 실제 `review-worker`는 고정 Decision AI 패키지를 포함한다. 수동 Release는 기존 CI_APP을 decision-ai 한 레포/contents:read 범위로 발급해 소스를 build context로 전달하도록 확장했다. CI_APP의 해당 레포 설치/읽기 권한과 실제 Release·클러스터 반영은 별도 확인 대상이며 이번 작업에서 Release를 실행하지 않았다.

@@ -61,8 +61,9 @@ RUN --mount=type=bind,from=decision-ai,target=/decision-ai \
     GIT_TERMINAL_PROMPT=0 \
     uv sync --frozen --no-dev --group review
 
-FROM base AS review-worker
-COPY --from=review-build /opt/venv /opt/venv
+# Keyless/private-source-free target for CI. Real deployment uses review-worker below.
+FROM base AS review-worker-mock
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY app ./app
 COPY policies ./policies
 # The integration example policy (TUITION-INTEGRATION-v2-draft), compiled at build time with the
@@ -81,6 +82,10 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         --runtime-output /srv/review-policies/examples/tuition_automatic.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
+
+# Runtime image includes the pinned Decision AI package; default DECISION_CLIENT stays mock.
+FROM review-worker-mock AS review-worker
+COPY --from=review-build /opt/venv /opt/venv
 
 # Last stage = default target, so a plain `docker build .` gives the api image.
 FROM base AS api
