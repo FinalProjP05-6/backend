@@ -7,5 +7,6 @@ CLAUDE.local.md
 __pycache__
 .pytest_cache
 .document-ai
-
+.document-ai-src
 .decision-ai
+.decision-ai-src
