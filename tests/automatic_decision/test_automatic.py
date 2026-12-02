@@ -48,6 +48,23 @@ def test_single_document_approval_builds_each_context_and_reaches_calculation(po
     assert next(r for r in result.responses if r['condition_id']=='scholarship_class')['decision_method']=='structured_fields'
 
 
+def test_multiline_payment_reaches_sdk_with_verified_value_under_be_policy(policy,data,tmp_path):
+    b=data[0];x=b['extraction'];refs=[]
+    for i in range(26):
+        eid=f'linked-amount-{i}';refs.append(eid)
+        x['evidence'].append({'id':eid,'document_id':x['document_id'],'page':1,
+                              'text':'3,000,000' if i==0 else '금액 근거'})
+    for layer in ('extraction','review'):
+        b[layer]['fields']['paid_amount']['evidence_refs']=list(refs)
+    ctx=contexts(policy,data,tmp_path);sdk=SDK()
+    result=execute(policy,data,client(sdk),contexts=ctx)
+    payment=next(c for c in sdk.calls if 'payment_status' in c['questions'])
+    value=next(f for f in payment['state']['verified_fields'] if f['field']=='paid_amount')
+    assert value['value']==3_000_000 and len(value['excerpt_positions'])==26
+    assert len(payment['state']['excerpts'])>12
+    assert next(r for r in result.responses if r['condition_id']=='payment_status')['execution_status']=='completed'
+
+
 @pytest.mark.parametrize('change',['unreviewed','wrong-submission','wrong-bundle','wrong-policy','missing-ids'])
 def test_approval_cannot_be_reused_for_another_source_or_invented(policy,data,tmp_path,change):
     def mutate(a):

@@ -8,7 +8,7 @@ from app.worker.automatic_context import (DocumentApproval,build_text_context,TE
                                          IMAGE_CONDITIONS,SENSITIVE)
 from app.worker.bundle import bundle_sha256
 
-VERSION='upload-context-v2-unreviewed'
+VERSION='upload-context-v3-linked-evidence-unreviewed'
 PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address')
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
 

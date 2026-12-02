@@ -46,5 +46,5 @@ extract = [
 # Document AI version remains unchanged; upgrading the extractor requires a separate review.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
 
-# decision-ai main 9e219f2 (#67·#70·#71 merged), pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "9e219f2dedd6b6e425d908b889ab2e91e907e5b3" }
+# Decision AI #72 evidence linkage, pinned for the review-worker only.
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "11c9bdd4c65da7a0623019524dd968384b462ce6" }
