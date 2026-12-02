@@ -8,6 +8,7 @@ hands it to the Rule Engine adapter, which checks it against the request.
 """
 
 import json
+import hashlib
 from importlib import metadata
 from typing import Any, Protocol
 
@@ -15,7 +16,7 @@ from app.rule_engine.execution_schemas import CalculationPlan
 from app.rule_engine.policy_loader import LoadedPolicy
 from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
-from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider
+from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider, RuntimeObservationProvider
 
 
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
@@ -43,6 +44,8 @@ class DecisionClient(Protocol):
     def close(self) -> None: ...
 
     def classify_school(self, request: dict[str, Any]) -> dict[str, Any]: ...
+
+    def observe(self, request: dict[str, Any], *, policy: LoadedPolicy) -> dict[str, Any]: ...
 
 
 class DecisionClientError(Exception):
@@ -112,6 +115,13 @@ class MockDecisionClient:
             "document_reviews": [],
         }
 
+    def observe(self, request, *, policy):
+        return {"schema_version":"decision-common-result-v2-draft","request_id":request["request_id"],
+            "condition_id":request["condition_id"],"target":request["target"],"policy_version":policy.ref.policy_version,
+            "rule_results":request["rule_results"],"execution_status":"skipped","condition_status":"needs_review",
+            "judgment":{"value":None,"treatment":None},"model_result":None,"error":None,
+            "reasons":["mock 모드에서는 이미지 관찰을 추정하지 않습니다."]}
+
     def is_retryable(self, result: dict[str, Any]) -> bool:
         return _error_code(result) in _MOCK_RETRYABLE
 
@@ -165,7 +175,11 @@ class DecisionAiClient:
             # Only the class name: the message is the library's and is not needed to fix this.
             raise DecisionClientError("DECISION_CLIENT_UNAVAILABLE", f"Jev client not created ({type(e).__name__})") from None
         self._lib = decision_ai
-        self.version = f"{_installed_version()}+{ADAPTER_VERSION}+{CONDITION_VERSION}"
+        self.provenance = {"library": _installed_version(), "sdk": metadata.version("typesafe-sdk"),
+            "item_adapter": ADAPTER_VERSION, "condition_adapter": CONDITION_VERSION,
+            "observation_adapter": RuntimeObservationProvider.VERSION}
+        # review_results.decision_client_version is varchar(64). Full provenance stays in inputs.
+        self.version = "jev-" + hashlib.sha256(json.dumps(self.provenance,sort_keys=True).encode()).hexdigest()[:32]
 
     def decide(self, request: dict[str, Any], *, policy: LoadedPolicy | None = None,
                plan: CalculationPlan | None = None) -> dict[str, Any]:
@@ -185,6 +199,12 @@ class DecisionAiClient:
 
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
+
+    def observe(self, request, *, policy):
+        if request.get("condition_id") not in {"doc_seal","readability"} or request.get("policy_version")!=policy.ref.policy_version:
+            raise PolicyValidationError("기술 관찰 요청과 정책이 다릅니다.")
+        model=self._lib.CommonDecisionRequest.model_validate(request)
+        return self._lib.decide(model,provider=RuntimeObservationProvider(policy),client=self._client).model_dump(mode="json")
 
     def is_retryable(self, result: dict[str, Any]) -> bool:
         return self._lib.is_retryable_error(_error_code(result))

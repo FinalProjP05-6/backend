@@ -49,7 +49,20 @@ COPY app ./app
 CMD ["python", "-m", "app.worker.extract"]
 
 
-FROM base AS review-worker
+FROM base AS review-build
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+# Fetch the exact locked Decision AI commit from a local clone. No token in layers.
+RUN --mount=type=bind,from=decision-ai,target=/decision-ai \
+    --mount=type=cache,target=/root/.cache/uv \
+    GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_KEY_0=url.file:///decision-ai.insteadOf \
+    GIT_CONFIG_VALUE_0=https://github.com/FinalProjP05-6/decision-ai \
+    GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1='*' \
+    GIT_TERMINAL_PROMPT=0 \
+    uv sync --frozen --no-dev --group review
+
+# Keyless/private-source-free target for CI. Real deployment uses review-worker below.
+FROM base AS review-worker-mock
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY app ./app
 COPY policies ./policies
@@ -63,8 +76,16 @@ RUN mkdir -p /srv/review-policies/examples \
         policies/examples/tuition_integration_authoring.yaml \
         --bindings policies/examples/tuition_integration_bindings.yaml \
         --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable
+RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/tuition_automatic_authoring.yaml \
+        --bindings policies/examples/tuition_automatic_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/tuition_automatic.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
+
+# Runtime image includes the pinned Decision AI package; default DECISION_CLIENT stays mock.
+FROM review-worker-mock AS review-worker
+COPY --from=review-build /opt/venv /opt/venv
 
 # Last stage = default target, so a plain `docker build .` gives the api image.
 FROM base AS api

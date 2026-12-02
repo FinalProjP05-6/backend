@@ -28,6 +28,14 @@ class Decisions:
     seconds: float = 0.0
 
 
+def stored_request(request, result_id):
+    """Persist references and material hashes, never image bytes."""
+    context={k:v for k,v in request["context"].items() if k!="image_base64"}
+    return {**request,"context":context,"documents":[{"extraction_result_id":result_id,
+        "document_id":d["extraction"]["document_id"],"extraction_run_id":d["extraction"]["extraction_run_id"]}
+        for d in request["documents"]]}
+
+
 def verify_condition_evidence(value, bundle):
     """Only source-bound classified decisions may enter calculation."""
     if value.execution_status != "completed" or value.condition_status != "classified":
@@ -90,8 +98,7 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
             except ValidationError:
                 response = None
         out.seconds += time.perf_counter() - before
-        out.requests.append({**request, "documents": [{"extraction_result_id": result_id,
-            "document_id": inputs.document.document_id, "extraction_run_id": inputs.document.extraction_run_id}]})
+        out.requests.append(stored_request(request, result_id))
         out.responses.append(response)
         error_context = ({"item_id": target.get("item_id")} if classification
                          else {"condition_id": condition_id, "target": target})

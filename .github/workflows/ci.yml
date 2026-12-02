@@ -58,10 +58,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # api and review-worker images, not pushed. extract-worker needs a document-ai clone (private repo).
+      # API and keyless review target. Real review-worker needs the private Decision AI context.
       - run: docker build --target api -t backend-api:ci .
       # Also compiles the integration example policy (--require-executable fails the build).
-      - run: docker build --target review-worker -t backend-review-worker:ci .
+      - run: docker build --target review-worker-mock -t backend-review-worker:ci .
       - name: review-worker loads its compiled policy and fixture (no DB, no key)
         run: |
           docker run --rm \
