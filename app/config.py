@@ -43,7 +43,9 @@ class Settings(BaseSettings):
     # baked into the image at build time and never downloaded at run time.
     document_ai_model_dir: Path | None = None
     # auto: PDF text layer first, OCR when a page has none (images always OCR). paddle: OCR every page.
-    document_ai_mode: Literal["auto", "paddle"] = "auto"
+    # accurate: also deskew/rotation, PDF cross-check, limited zoomed re-reading and missing-value
+    # recovery; no external model calls. Slower and needs the `preprocess` extra (in the extract group).
+    document_ai_mode: Literal["auto", "paddle", "accurate"] = "auto"
 
     # review-worker. Must exceed the longest check + Decision AI run (see extract_lease_seconds).
     review_lease_seconds: int = 300

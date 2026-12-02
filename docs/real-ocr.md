@@ -32,6 +32,8 @@ cd backend && docker compose up
 - `docker compose build --no-cache`(api + extract-worker): 57초. uv 캐시가 남아 있는 상태입니다.
 - 모델은 빌드 때 `python -m document_ai.download_models --output /opt/models`로 받아 이미지에 넣습니다. 실행 중에는 내려받지 않습니다. PaddleX의 모델 서버 접속 확인도 `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`로 끕니다.
 - extract-worker 이미지에는 `EXTRACTOR=document_ai`, `DOCUMENT_AI_MODEL_DIR=/opt/models`가 기본으로 들어 있습니다. `.env`에 `EXTRACTOR=mock`을 쓰면 목업으로 돌릴 수 있습니다.
+- 판독 모드는 `DOCUMENT_AI_MODE`(`auto` 기본, `paddle`, `accurate`). `accurate`는 기울기·회전 보정, PDF 대조, 제한된 확대 재판독, 누락값 복구를 더 하며 외부 모델은 부르지 않습니다(`preprocess` extra 필요, extract 그룹에 포함). 클러스터는 deploy의 extract-worker 환경변수로 켭니다(#85).
+- 추출 결과 재사용 키는 `input_sha256` + `document_ai_version`입니다. `auto`가 아닌 모드는 `document_ai_version`에 `<커밋>+<모드>`로 표시해 다른 모드의 결과를 재사용하지 않습니다. `auto`는 커밋만 써서 이전 결과와 호환됩니다.
 
 ## 비공개 레포 의존성: 토큰 대신 옆 폴더 clone
 
@@ -96,8 +98,8 @@ paddlepaddle 3.3.1은 linux aarch64 wheel이 없어서 extract-worker는 linux/a
 ### 태관 님께 전달할 요약
 
 1. 에뮬레이션(맥, amd64)에서 OCR 문서 1건은 첫 문서 9.6~11.5초, 이후 6.1~8.9초입니다.
-2. 문서마다 Reader를 새로 만드는 비용은 2번째부터 약 0.3초입니다. 대부분은 OCR 추론 시간입니다. Reader 주입이 생기면 BE는 `DocumentAiExtractor._reader_options()` 한 곳만 바꿉니다.
-3. 워커는 시작할 때 Reader를 한 번 만들어 둡니다(예열 2.7~3.3초). 모델 파일 누락 같은 배포 문제를 작업을 받기 전에 잡기 위해서입니다. 지금은 document-ai가 이 Reader를 받지 못하므로, 메모리에 Reader가 하나 더 올라가 있습니다.
+2. 문서마다 Reader를 새로 만드는 비용은 2번째부터 약 0.3초입니다. 대부분은 OCR 추론 시간입니다. document-ai #21에서 Reader 주입(`ocr_reader`)이 생겨 BE는 `DocumentAiExtractor._reader_options()`에서 예열한 Reader를 넘깁니다(#85).
+3. 워커는 시작할 때 Reader를 한 번 만들어 둡니다(예열 2.7~3.3초). 모델 파일 누락 같은 배포 문제를 작업을 받기 전에 잡기 위해서입니다. #85부터 이 Reader를 모든 문서에 재사용합니다(이전에는 문서마다 하나 더 만들었음).
 4. 이미지 입력의 `evidence[].bbox`는 업로드한 이미지 픽셀이 아니라 렌더링 크기(`pages[].width/height`, 위 예에서 1785×2526) 기준입니다. FE에 함께 알려야 합니다.
 
 ## compose 실행 결과 (업로드 → 실제 OCR → 조회)
