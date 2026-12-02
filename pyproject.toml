@@ -43,7 +43,7 @@ extract = [
 ]
 
 [tool.uv.sources]
-# document-ai main 4d0e2cf (#18·#27 merged).
+# Document AI version remains unchanged; upgrading the extractor requires a separate review.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
 
 # decision-ai main 9e219f2 (#67·#70·#71 merged), pinned for the review-worker only.

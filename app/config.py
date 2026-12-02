@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     review_fixture_path: Path | None = None
     # Optional reviewed contexts, bound to policy + document/run + extraction/review bundle hash.
     review_decision_context_path: Path | None = None
+    # Local machine preparation only; never grants permission for external model calls.
+    review_automatic_context: bool = False
     # mock: fixed responses (tests, CI, local). jev: decision_ai.decide + JevClient.from_env(); needs
     # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
     decision_client: Literal["mock", "jev"] = "mock"
