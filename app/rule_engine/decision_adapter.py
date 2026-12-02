@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from .errors import RuleEngineError
 from .execution_schemas import ConditionDecision, ItemClassificationV2
 from .schemas import PolicyRef
+from .score_validation import rounded_score_consistent
 
 
 class DecisionInputError(RuleEngineError, ValueError):
@@ -65,12 +66,11 @@ def _verify_v2(result, condition_id):
             try:
                 keys = {str(k) for k in probabilities}
                 ps = list(probabilities.values())
-                expected = sum(int(k) * v for k, v in probabilities.items())
                 valid = (condition_id == "readability" and keys == {"1", "2", "3", "4", "5"}
                     and len(probabilities) == 5 and all(type(p) in (float, int) and math.isfinite(p) and 0 <= p <= 1 for p in ps)
-                    and math.isclose(sum(ps), 1, abs_tol=.01)
                     and type(model.get("score")) in (float, int)
-                    and math.isclose(model["score"], expected, abs_tol=.01))
+                    and math.isfinite(model["score"]) and 1<=model["score"]<=5
+                    and rounded_score_consistent(model["score"],{int(k):v for k,v in probabilities.items()}))
             except (ValueError, TypeError, OverflowError):
                 valid = False
             if not valid:

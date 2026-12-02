@@ -19,6 +19,8 @@ dependencies = [
 
 [tool.uv]
 package = false
+# Separate worker images: their OCR/YAML requirements cannot be installed together.
+conflicts = [[{ group = "extract" }, { group = "review" }]]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -32,6 +34,10 @@ dev = [
 # extract-worker image only (EXTRACTOR=document_ai). Not a default group: the api image, tests
 # and CI never install it, so they need neither Paddle nor access to the private document-ai repo.
 # Install with `uv sync --group extract` (see docs/real-ocr.md for building without a GitHub token).
+review = [
+    "skala-decision-ai",
+    "pymupdf>=1.26,<2",
+]
 extract = [
     "skala-document-ai[ocr,preprocess]",
 ]
@@ -39,3 +45,6 @@ extract = [
 [tool.uv.sources]
 # document-ai main 4d0e2cf (#18·#27 merged).
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "4d0e2cf178baf12cbfaf9b15147d36cc058135c6" }
+
+# decision-ai main 9e219f2 (#67·#70·#71 merged), pinned for the review-worker only.
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "9e219f2dedd6b6e425d908b889ab2e91e907e5b3" }

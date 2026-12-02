@@ -46,6 +46,8 @@ from app.worker.review_inputs import (
 )
 from app.worker.school_review import SCHOOL_FACT, SchoolReview, SchoolRegistryError
 from app.worker.decision_flow import DecisionRetry, execute_decisions
+from app.worker.observations import execute_observations
+from app.storage import StorageUnavailable, StorageError
 from app.worker.decision_context import DecisionContexts, DecisionContextError
 
 log = logging.getLogger("review-worker")
@@ -77,6 +79,7 @@ class ReviewSetup:
     fixture: Fixture | None
     school_registry: SchoolReview | None = None
     contexts: DecisionContexts | None = None
+    observation_ids: tuple[str, ...] = ()
 
 
 def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path: Path | None = None) -> ReviewSetup:
@@ -110,7 +113,7 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             contexts = DecisionContexts(context_path)
         except DecisionContextError as e:
             raise ReviewConfigError(error_codes.REVIEW_CONTEXT_INVALID, str(e)) from None
-    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts)
+    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("doc_seal","readability") if contexts else ())
 
 
 @dataclass
@@ -124,6 +127,7 @@ class _Loaded:
     application: dict[str, Any] | None
     reuse_key: str
     prior: ReviewResult | None
+    storage_key: str | None = None
 
 
 def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
@@ -139,6 +143,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "decision_client_version": client.version,
         "school_registry_version": setup.school_registry.version if setup.school_registry else None,
         "decision_context_version": setup.contexts.version if setup.contexts else None,
+        "observation_ids": setup.observation_ids,
     })
 
 
@@ -166,7 +171,7 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
-                       application, reuse_key, prior)
+                       application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)))
 
 
 @dataclass
@@ -243,23 +248,30 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         school_responses.append(school_response)
 
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
+    contexts=setup.contexts.bind_source(getattr(data,"storage_key",None)) if setup.contexts else None
     try:
         decisions = execute_decisions(
             initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,
             client=client, run_id=job.run_id, result_id=data.result_id,
-            attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=setup.contexts,
+            attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=contexts,
         )
-    except DecisionRetry:
+        observations=execute_observations(condition_ids=setup.observation_ids,initial=initial,checked=checked,
+            policy=setup.policy,bundle=bundle,client=client,contexts=contexts,run_id=job.run_id,
+            result_id=data.result_id,attempt_count=job.attempt_count,max_attempts=job.max_attempts)
+    except (DecisionRetry, StorageUnavailable):
         raise RetryLater() from None
-    inputs.record["decision_execution"] = decisions.execution
+    except StorageError as error:
+        raise PermanentError(error.code) from None
+    inputs.record["decision_client"] = {"version":client.version,"provenance":getattr(client,"provenance",None)}
+    inputs.record["decision_execution"] = decisions.execution + observations.execution
     inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None}
-    requests = school_requests + decisions.requests
-    responses = school_responses + decisions.responses
-    errors, items = decisions.errors, decisions.items
+    requests = school_requests + decisions.requests + observations.requests
+    responses = school_responses + decisions.responses + observations.responses
+    errors, items = decisions.errors + observations.errors, decisions.items
     if school_responses and school_responses[0].get("execution_status") == "failed":
         errors.insert(0, {"condition_id": "school_official",
             "code": school_responses[0].get("error", {}).get("code", "DECISION_FAILED")})
-    decision_seconds = school_decision_seconds + decisions.seconds
+    decision_seconds = school_decision_seconds + decisions.seconds + observations.seconds
 
     t2 = time.perf_counter()
     calc = CalculationRequestV2.model_validate({

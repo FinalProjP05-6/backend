@@ -80,6 +80,29 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # review-worker also needs a private package. Keep the token repository-scoped/read-only.
+      # CI_APP must be installed for decision-ai; no key/token is copied into an image.
+      - name: decision-ai 읽기 토큰 발급
+        if: matrix.target == 'review-worker'
+        id: decision-ai-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: FinalProjP05-6
+          repositories: decision-ai
+          permission-contents: read
+
+      - name: decision-ai 클론
+        if: matrix.target == 'review-worker'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FinalProjP05-6/decision-ai
+          token: ${{ steps.decision-ai-token.outputs.token }}
+          path: .decision-ai
+          fetch-depth: 0
+          persist-credentials: false
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # 클러스터 노드는 전부 amd64다. 태그는 backend-<target>-<커밋 SHA>이며 latest를 쓰지 않는다.
@@ -91,7 +114,7 @@ jobs:
           push: false
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
           tags: ${{ env.IMAGE_REPO }}:backend-${{ matrix.target }}-${{ github.sha }}
-          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || '' }}
+          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || matrix.target == 'review-worker' && 'decision-ai=./.decision-ai' || '' }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           provenance: false

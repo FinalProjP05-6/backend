@@ -49,3 +49,24 @@ class RuntimeConditionProvider:
                         source="BE 실행 정책의 구조화된 조건 기준 — 사규 원문 인용 아님",
                         sources=list(condition.sources), policy_version=policy_version)
         return ConditionPlan(condition_id, policy_version, criterion, (clause,))
+
+
+class RuntimeObservationProvider:
+    """Version-bound technical observations, deliberately outside payment conditions."""
+    VERSION = 'be-observations-v1'
+
+    def __init__(self, policy):
+        self.policy = PolicyResolver([policy]).resolve(policy.ref.program_code, policy.ref.policy_version, for_execution=True)
+
+    def build_condition(self, condition_id, policy_version):
+        from decision_ai import ConditionPlan
+        from decision_ai.criteria import get_criterion, CURRENT_POLICY_VERSION
+        from decision_ai.models import Clause
+        if condition_id not in {'doc_seal','readability'} or policy_version != self.policy.ref.policy_version:
+            raise PolicyValidationError('기술 관찰 대상·정책 버전이 다릅니다.')
+        criterion = replace(get_criterion(condition_id,policy_version=CURRENT_POLICY_VERSION),
+            policy_version=policy_version,grounding='none',clause_ids=(),
+            criteria_version=f'{self.VERSION}:{condition_id}:{self.policy.ref.policy_sha256[:16]}')
+        clause = Clause(chunk_id=f'TECHNICAL-{condition_id}',text='검토된 영역의 기술 관찰. 사규 지급 요건·진위·승인/반려 기준이 아닙니다.',
+            source='프로젝트 기술 관찰',sources=['TEAM_ASSUMPTION'],policy_version=policy_version)
+        return ConditionPlan(condition_id,policy_version,criterion,(clause,))

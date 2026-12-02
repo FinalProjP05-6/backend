@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from app.worker.bundle import bundle_sha256
+from app.worker.automatic_context import DocumentApproval, build_text_context, VERSION, IMAGE_CONDITIONS
 
 
 class DecisionContextError(ValueError):
@@ -17,8 +18,19 @@ class DecisionContexts:
             if len(raw) > 8_000_000:
                 raise ValueError()
             data = json.loads(raw)
-            if set(data) != {"schema_version", "records"} or data["schema_version"] != "be-decision-context-v1":
-                raise ValueError()
+            schema = data.get("schema_version")
+            if schema == "be-decision-context-v1":
+                if set(data) != {"schema_version", "records"}: raise ValueError()
+            elif schema == "be-decision-context-v2":
+                if set(data) != {"schema_version", "records", "document_approvals"}: raise ValueError()
+            else: raise ValueError()
+            self.approvals = {}
+            for entry in data.get("document_approvals", []):
+                approval = DocumentApproval.model_validate(entry)
+                target = {"kind": "document", **approval.target}
+                key = self._key("document_approval", target, approval.policy, approval.bundle_sha256, approval.submission_id)
+                if key in self.approvals: raise ValueError()
+                self.approvals[key] = approval
             self.records = {}
             for row in data["records"]:
                 if (set(row) != {"condition_id", "target", "policy", "bundle_sha256", "context", "submission_id"}
@@ -31,14 +43,45 @@ class DecisionContexts:
                 self.records[key] = row["context"]
         except (OSError, ValueError, KeyError, TypeError):
             raise DecisionContextError("조건 문맥 파일의 구조 또는 연결이 올바르지 않습니다.") from None
-        self.version = hashlib.sha256(raw).hexdigest()
+        self.version = hashlib.sha256(raw + VERSION.encode()).hexdigest()
 
     @staticmethod
     def _key(condition_id, target, policy, digest, submission_id):
         return json.dumps([condition_id, target, policy, digest, submission_id], sort_keys=True, ensure_ascii=False)
 
-    def resolve(self, condition_id, target, policy, bundle, submission_id):
+    def resolve(self, condition_id, target, policy, bundle, submission_id, *, source_path=None):
         key = self._key(condition_id, target, policy.model_dump(mode="json"),
                         bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
         # 원문 객체를 공유하지 않는다. 이전 제출본·정책의 문맥으로 대체하지 않는다.
-        return json.loads(json.dumps(self.records.get(key, {}), ensure_ascii=False))
+        if key in self.records:
+            return json.loads(json.dumps(self.records[key], ensure_ascii=False))
+        approval_key = self._key("document_approval", target, policy.model_dump(mode="json"),
+            bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
+        approval = self.approvals.get(approval_key)
+        if condition_id in IMAGE_CONDITIONS:
+            from app.worker.decision_material import build_image_context
+            return build_image_context(condition_id, bundle, approval, source_path)
+        return build_text_context(condition_id, bundle, approval)
+
+    def bind_source(self, storage_key):
+        return BoundContexts(self, storage_key)
+
+
+class BoundContexts:
+    def __init__(self, parent, storage_key):
+        self.parent, self.storage_key = parent, storage_key
+        self.version = parent.version
+
+    def resolve(self, condition_id, target, policy, bundle, submission_id):
+        if condition_id not in IMAGE_CONDITIONS or not self.storage_key:
+            return self.parent.resolve(condition_id,target,policy,bundle,submission_id)
+        prepared = self.parent.resolve(condition_id,target,policy,bundle,submission_id)
+        if prepared: return prepared  # Existing v1 reviewed material, already bound.
+        key = self.parent._key("document_approval", target, policy.model_dump(mode="json"),
+            bundle_sha256(bundle["extraction"],bundle["review"]),submission_id)
+        approval = self.parent.approvals.get(key)
+        spec = approval.images.get(condition_id) if approval else None
+        if not spec or not spec.external_image_reviewed or not spec.region_confirmed: return {}
+        from app.storage import get_storage
+        with get_storage().local_copy(self.storage_key) as path:
+            return self.parent.resolve(condition_id,target,policy,bundle,submission_id,source_path=path)

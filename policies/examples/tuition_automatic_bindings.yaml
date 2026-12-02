@@ -1,0 +1,207 @@
+# 자동 연결 검증 전용
+schema_version: rule-execution-bindings-v3-draft
+program_code: TUITION
+policy_version: TUITION-AUTOMATIC-v1-draft
+authoring_sha256: 67bc9246bb06e4ca96d3d1d7c7ee1a0adb0ffdb9122744591a233c1fa7146fbf
+reviewed: true
+clauses:
+- chunk_id: INTEGRATION-TU-441-2
+  clause_label: 사규 4.4.1. 2) 대상
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - REAL_POLICY
+- chunk_id: INTEGRATION-TU-442-1-2
+  clause_label: 사규 4.4.2. 1) 대상 교육기관 및 2) 제외 대상
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - REAL_POLICY
+- chunk_id: INTEGRATION-TU-442-3
+  clause_label: 사규 4.4.2. 3) 지원 대상 학비
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - REAL_POLICY
+- chunk_id: INTEGRATION-TU-443-2
+  clause_label: 사규 4.4.3. 2) 실비 지급 기준 표 비고
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - REAL_POLICY
+- chunk_id: INTEGRATION-TU-444-2
+  clause_label: 사규 4.4.4. 2) 실비 지급 절차
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - REAL_POLICY
+- chunk_id: INTEGRATION-ASSUMPTIONS
+  clause_label: 연동 전제 확인 — 사규 조항이 아님
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: AUTOMATIC-TECHNICAL-DESIGN
+  clause_label: 조건별 의미 판단 연결 설계 — 사규 추가 요건 아님
+  policy_version: TUITION-AUTOMATIC-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+conditions:
+- id: integration_review
+  stage: 0
+  method: code
+  clauses:
+  - INTEGRATION-ASSUMPTIONS
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: allowed_values
+    field: review_status
+    values_ref: conditions.integration_review.support
+- id: employee_eligibility
+  stage: 0
+  method: code
+  clauses:
+  - INTEGRATION-TU-441-2
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: allowed_values
+    field: employee_status
+    values_ref: conditions.employee_eligibility.support
+- id: duplicate_couple
+  stage: 0
+  method: code
+  clauses:
+  - INTEGRATION-TU-441-2
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: no_duplicate
+    flag_field: couple_duplicate
+- id: school_official
+  stage: 0
+  method: code+jev
+  clauses:
+  - INTEGRATION-TU-442-1-2
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: allowed_values
+    field: school_scope
+    values_ref: conditions.school_official.support
+  decision:
+    scope: all_documents
+    pass_values:
+    - university
+    fail_values: []
+- id: term_count
+  stage: 0
+  method: code
+  clauses:
+  - INTEGRATION-TU-443-2
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: limit
+    field: terms_including_current
+    maximum_ref: conditions.term_count.count_limit.maximum
+- id: doc_required
+  stage: 0
+  method: code
+  clauses:
+  - INTEGRATION-TU-444-2
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: required
+    fields:
+    - school_name
+    - student_name
+    - academic_year
+    - semester
+- id: item_class
+  stage: 1
+  method: jev
+  clauses:
+  - INTEGRATION-TU-442-3
+  benefit_ids:
+  - domestic_university
+  checks: []
+- id: amount_match
+  stage: 2
+  method: code
+  clauses:
+  - INTEGRATION-TU-442-3
+  benefit_ids:
+  - domestic_university
+  checks:
+  - kind: required
+    fields:
+    - eligible
+    - candidate
+- id: document_kind
+  stage: 1
+  method: jev
+  clauses:
+  - AUTOMATIC-TECHNICAL-DESIGN
+  benefit_ids:
+  - domestic_university
+  checks: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - education_tax_certificate
+    - tuition_receipt
+    - tuition_payment_table
+    fail_values: []
+- id: term_regular
+  stage: 1
+  method: jev
+  clauses:
+  - AUTOMATIC-TECHNICAL-DESIGN
+  benefit_ids:
+  - domestic_university
+  checks: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - regular
+    fail_values: []
+- id: scholarship_class
+  stage: 1
+  method: jev
+  clauses:
+  - AUTOMATIC-TECHNICAL-DESIGN
+  benefit_ids:
+  - domestic_university
+  checks: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - tuition_discount
+    - no_scholarship
+    fail_values: []
+- id: payment_status
+  stage: 1
+  method: jev
+  clauses:
+  - AUTOMATIC-TECHNICAL-DESIGN
+  benefit_ids:
+  - domestic_university
+  checks: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - paid
+    fail_values:
+    - unpaid
+    - cancelled
+provision_bindings: {}
+calculations:
+- benefit_id: domestic_university
+  kind: reimbursement
+  amount_condition_id: amount_match
+  classification_condition_id: item_class
+  support_ref: conditions.item_class.support
+  exclude_ref: conditions.item_class.exclude
+  deduction_mode: already_reflected
+  requested_mode: exact
+  limit_kind: none
+  exceed: violate
+  eligible_fact: engine.eligible_amount
+  candidate_fact: engine.candidate_amount
