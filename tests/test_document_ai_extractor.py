@@ -72,6 +72,40 @@ def test_document_ai_errors_keep_their_code(fake, tmp_path, code, retryable):
     assert e.value.code == code and e.value.retryable is retryable
 
 
+def test_reuses_warmed_up_reader_instead_of_model_dir(fake, tmp_path):
+    module, calls, _ = fake
+    ex = module.DocumentAiExtractor(model_dir=tmp_path, mode="accurate", version="abc")
+    ex.warm_up()
+    ex.extract(tmp_path / "a.png", document_id="7", extraction_run_id="run-1")
+    ex.extract(tmp_path / "b.png", document_id="8", extraction_run_id="run-2")
+    assert calls["reader"] == [tmp_path]  # models loaded once, at warm-up
+    for kwargs in calls["review"]:
+        assert kwargs["mode"] == "accurate"
+        assert kwargs["ocr_reader"] is ex._reader
+        assert "model_dir" not in kwargs  # document-ai refuses both at once
+
+
+@pytest.mark.parametrize("mode,version", [
+    ("auto", "abc"), ("paddle", "abc+paddle"), ("accurate", "abc+accurate"),
+])
+def test_version_marks_non_default_mode_so_results_of_another_mode_are_not_reused(fake, tmp_path, mode, version):
+    module, _, _ = fake
+    assert module.DocumentAiExtractor(model_dir=tmp_path, mode=mode, version="abc").version == version
+
+
+def test_invalid_ocr_configuration_is_a_config_error():
+    from app import error_codes
+
+    assert error_codes.retryable("INVALID_OCR_CONFIGURATION") is False
+
+
+def test_settings_accept_accurate_mode(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("DOCUMENT_AI_MODE", "accurate")
+    assert Settings(database_url="postgresql+psycopg://u@h/d").document_ai_mode == "accurate"
+
+
 def test_warm_up_fails_fast_on_missing_model_config(fake):
     module, calls, _ = fake
     ex = module.DocumentAiExtractor(model_dir=None, version="abc")
