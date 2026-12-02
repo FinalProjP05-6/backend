@@ -75,7 +75,14 @@ jobs:
           repositories: document-ai
           permission-contents: read
 
-      # Dockerfile은 build context "document-ai"(로컬 클론)에서 uv.lock에 고정된 커밋을 꺼낸다.
+      # Dockerfile은 build context "document-ai"(로컬 저장소)에서 uv.lock에 고정된 커밋을 꺼낸다.
+      # 일반 클론을 그대로 넘기면 .git 내용이 실행마다 달라 의존성 설치 단계 캐시가 한 번도 맞지 않았다(#78).
+      # 그래서 고정 커밋 하나만 받아, 그 커밋에만 의존하는 최소 저장소를 만들어 넘긴다.
+      - name: document-ai 고정 커밋 확인
+        if: matrix.target == 'extract-worker'
+        id: document-ai-rev
+        run: echo "rev=$(scripts/pinned_git_context.sh rev skala-document-ai)" >> "$GITHUB_OUTPUT"
+
       # 토큰은 클론에만 쓰고 저장하지 않는다(persist-credentials: false). 이미지에도 들어가지 않는다.
       - name: document-ai 클론
         if: matrix.target == 'extract-worker'
@@ -83,12 +90,18 @@ jobs:
         with:
           repository: FinalProjP05-6/document-ai
           token: ${{ steps.document-ai-token.outputs.token }}
-          path: .document-ai
-          fetch-depth: 0
+          ref: ${{ steps.document-ai-rev.outputs.rev }}
+          path: .document-ai-src
+          fetch-depth: 1
           persist-credentials: false
 
-      # review-worker also needs a private package. Keep the token repository-scoped/read-only.
-      # CI_APP must be installed for decision-ai; no key/token is copied into an image.
+      # 지문(fingerprint)이 이전 실행과 같으면 의존성 레이어 캐시가 맞는다.
+      - name: document-ai 빌드 컨텍스트
+        if: matrix.target == 'extract-worker'
+        run: scripts/pinned_git_context.sh build skala-document-ai .document-ai-src .document-ai
+
+      # review-worker는 비공개 decision-ai가 필요하다(#75). document-ai와 같은 방식으로 읽기 전용, 한 레포로 좁힌
+      # 토큰으로 고정 커밋만 받아 최소 저장소를 넘긴다. 키·토큰은 이미지에 들어가지 않는다.
       - name: decision-ai 읽기 토큰 발급
         if: matrix.target == 'review-worker'
         id: decision-ai-token
@@ -100,15 +113,25 @@ jobs:
           repositories: decision-ai
           permission-contents: read
 
+      - name: decision-ai 고정 커밋 확인
+        if: matrix.target == 'review-worker'
+        id: decision-ai-rev
+        run: echo "rev=$(scripts/pinned_git_context.sh rev skala-decision-ai)" >> "$GITHUB_OUTPUT"
+
       - name: decision-ai 클론
         if: matrix.target == 'review-worker'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FinalProjP05-6/decision-ai
           token: ${{ steps.decision-ai-token.outputs.token }}
-          path: .decision-ai
-          fetch-depth: 0
+          ref: ${{ steps.decision-ai-rev.outputs.rev }}
+          path: .decision-ai-src
+          fetch-depth: 1
           persist-credentials: false
+
+      - name: decision-ai 빌드 컨텍스트
+        if: matrix.target == 'review-worker'
+        run: scripts/pinned_git_context.sh build skala-decision-ai .decision-ai-src .decision-ai
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
