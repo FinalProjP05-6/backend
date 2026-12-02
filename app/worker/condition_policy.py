@@ -53,7 +53,7 @@ class RuntimeConditionProvider:
 
 class RuntimeObservationProvider:
     """Version-bound technical observations, deliberately outside payment conditions."""
-    VERSION = 'be-observations-v1'
+    VERSION = 'be-observations-v2-no-seal'
 
     def __init__(self, policy):
         self.policy = PolicyResolver([policy]).resolve(policy.ref.program_code, policy.ref.policy_version, for_execution=True)
@@ -62,7 +62,7 @@ class RuntimeObservationProvider:
         from decision_ai import ConditionPlan
         from decision_ai.criteria import get_criterion, CURRENT_POLICY_VERSION
         from decision_ai.models import Clause
-        if condition_id not in {'doc_seal','readability'} or policy_version != self.policy.ref.policy_version:
+        if condition_id not in {'readability'} or policy_version != self.policy.ref.policy_version:
             raise PolicyValidationError('기술 관찰 대상·정책 버전이 다릅니다.')
         criterion = replace(get_criterion(condition_id,policy_version=CURRENT_POLICY_VERSION),
             policy_version=policy_version,grounding='none',clause_ids=(),

@@ -8,7 +8,7 @@ from app.worker.automatic_context import (DocumentApproval,build_text_context,TE
                                          IMAGE_CONDITIONS,SENSITIVE)
 from app.worker.bundle import bundle_sha256
 
-VERSION='upload-context-v3-linked-evidence-unreviewed'
+VERSION='upload-context-v4-no-seal-unreviewed'
 PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address')
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
 
@@ -91,15 +91,12 @@ class BoundUploadContexts:
         from PIL import Image
         from app.worker.automatic_context import ImageApproval
         x=bundle['extraction'];evidence=x.get('evidence',[])
-        if cid=='readability':
-            refs=set()
-            for part in ('extraction','review'):
-                for f in bundle[part].get('fields',{}).values():
-                    if f.get('value_type')=='money' and f.get('status')=='extracted':refs.update(f.get('evidence_refs',[]))
-            candidates=[e for e in evidence if e['id'] in refs and e['id'] not in private]
-        else:
-            candidates=[e for e in evidence if e['id'] not in private and
-                re.search(r'총장|학교장|직인|날인|수납인|등록담당',_compact(e.get('text','')))]
+        if cid != 'readability':return None
+        refs=set()
+        for part in ('extraction','review'):
+            for f in bundle[part].get('fields',{}).values():
+                if f.get('value_type')=='money' and f.get('status')=='extracted':refs.update(f.get('evidence_refs',[]))
+        candidates=[e for e in evidence if e['id'] in refs and e['id'] not in private]
         if not candidates:return None
         # One explicit region/page, not a statement about the entire document.
         page=candidates[0].get('page')
@@ -116,10 +113,6 @@ class BoundUploadContexts:
             if any(b is None for b in boxes):return None
             region=[max(0,min(b[0] for b in boxes)-8),max(0,min(b[1] for b in boxes)-8),
                     min(w,max(b[2] for b in boxes)+8),min(h,max(b[3] for b in boxes)+8)]
-            if cid=='doc_seal':
-                # Issuer line is only an anchor; include the adjacent mark area.
-                height=max(1,region[3]-region[1]);region=[max(0,region[0]-8*height),
-                    max(0,region[1]-4*height),min(w,region[2]+height),min(h,region[3]+6*height)]
             redactions=[]
             for e in evidence:
                 if e['id'] not in private or e.get('page')!=page:continue
