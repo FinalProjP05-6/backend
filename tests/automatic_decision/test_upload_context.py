@@ -79,7 +79,7 @@ def test_setup_requires_explicit_opt_in(policy,tmp_path,monkeypatch):
     monkeypatch.setattr(settings, 'review_automatic_context', True)
     setup=load_setup(p,None)
     assert isinstance(setup.contexts,UploadContexts)
-    assert set(setup.observation_ids)=={'doc_seal','readability'}
+    assert set(setup.observation_ids)=={'readability'}
 
 
 def test_reviewed_file_takes_precedence_over_automatic_flag(policy,data,tmp_path,monkeypatch):
