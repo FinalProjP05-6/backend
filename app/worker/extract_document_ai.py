@@ -34,12 +34,16 @@ def installed_commit() -> str:
 
 
 class DocumentAiExtractor:
-    def __init__(self, *, model_dir: Path | None, mode: str = "auto", version: str | None = None) -> None:
+    def __init__(self, *, model_dir: Path | None, mode: str = "auto", version: str | None = None,
+                 include_items: bool = False) -> None:
         commit = version or installed_commit()
         # Stored as document_ai_version and used as the reuse key with input_sha256. Results of
         # another mode must not be reused, so non-default modes are marked; auto keeps the plain
         # commit so results saved before modes were configurable stay reusable.
         self.version = commit if mode == "auto" else f"{commit}+{mode}"
+        self._include_items = include_items
+        if include_items:
+            self.version += "+items-v1"
         self._model_dir = model_dir
         self._mode = mode
         # One OCR reader per worker process, created in warm_up() and passed to every call.
@@ -47,7 +51,8 @@ class DocumentAiExtractor:
 
     @classmethod
     def from_settings(cls) -> "DocumentAiExtractor":
-        return cls(model_dir=settings.document_ai_model_dir, mode=settings.document_ai_mode)
+        return cls(model_dir=settings.document_ai_model_dir, mode=settings.document_ai_mode,
+                   include_items=settings.document_ai_include_items)
 
     def warm_up(self) -> float:
         """Load the OCR models once at worker start. A deployment problem (MODEL_NOT_CONFIGURED,
@@ -73,7 +78,7 @@ class DocumentAiExtractor:
 
     def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
         try:
-            return extract_for_review(
+            result = extract_for_review(
                 path,
                 document_id=document_id,
                 extraction_run_id=extraction_run_id,
@@ -83,6 +88,10 @@ class DocumentAiExtractor:
                 document_quality=None,
                 mode=self._mode,
                 **self._reader_options(),
+                **({"include_items": True} if self._include_items else {}),
             )
+            if self._include_items and not isinstance(result.get("item_result"), dict):
+                raise ExtractionError("UNEXPECTED_RESULT", "requested item projection is absent")
+            return result
         except DocumentAiError as e:
             raise ExtractionError(e.code, str(e)) from e

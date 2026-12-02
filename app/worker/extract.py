@@ -25,6 +25,7 @@ from app.models import Document, ExtractionResult
 from app.storage import Storage, StorageError, StorageObjectMissing, StorageUnavailable, get_storage
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256
+from app.worker.source_items import validate_item_result
 from app.worker.extractor import (
     EXTRACTION_SCHEMA_VERSION,
     FOLLOWUP_ACTIONS,
@@ -61,8 +62,11 @@ def _load(job: ClaimedJob, version: str, session_factory: Callable[[], Session])
         doc = session.get(Document, job.document_id)
         if doc is None:
             raise PermanentError(error_codes.DOCUMENT_NOT_FOUND, "document not found")
+        reuse = select(ExtractionResult)
+        if version.endswith("+items-v1"):
+            reuse = reuse.where(ExtractionResult.item_result.is_not(None))
         prior = session.scalars(
-            select(ExtractionResult)
+            reuse
             .where(ExtractionResult.input_sha256 == job.input_sha256,
                    ExtractionResult.document_ai_version == version)
             .order_by(ExtractionResult.id.desc())
@@ -146,6 +150,7 @@ def _valid(result: Any, *, source_sha256: str, document_id: str | None = None,
             and review["followup"]["action"] in FOLLOWUP_ACTIONS
             and isinstance(result["timing"], dict)
             and _api_shape_ok(result)
+            and (result.get("item_result") is None or validate_item_result(extraction, result["item_result"]))
             and extraction["document_id"] == review["document_id"]
             and extraction["extraction_run_id"] == review["extraction_run_id"]
             and extraction["source_sha256"] == review["source_sha256"] == source_sha256
@@ -201,6 +206,7 @@ def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: Ex
         extraction=data["extraction"],
         review=data["review"],
         timing=data["timing"],
+        item_result=data.get("item_result"),
         bundle_sha256=bundle,
     )
     summary = {
@@ -223,7 +229,8 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         # A reusable result does not prove the current upload still exists or matches its DB hash.
         with _input_file(job, store, rel) as path:
             if prior is not None:
-                data = {"extraction": prior.extraction, "review": prior.review, "timing": prior.timing}
+                data = {"extraction": prior.extraction, "review": prior.review, "timing": prior.timing,
+                        "item_result": prior.item_result}
                 if not _valid(data, source_sha256=job.input_sha256):
                     # Saved before the current checks existed (or altered since): never reuse it.
                     # Run document-ai again; the new valid row becomes the one reused next time.
