@@ -13,8 +13,12 @@ name: Release
 # 수동 실행에서 다른 브랜치를 골라도 배포되지 않도록 build에 main 조건을 둔다.
 # push·deploy는 build에 의존하므로 함께 건너뛴다.
 #
-# 순서: build(GitHub 러너, 빌드만) → push(캠퍼스 self-hosted runner, ECR push) → deploy(GitHub 러너, deploy 태그 갱신).
+# 순서: build(GitHub 러너, 빌드 후 GHCR에 임시 push) → push(캠퍼스 self-hosted runner, GHCR → ECR 복사)
+#       → deploy(GitHub 러너, deploy 태그 갱신).
 # ECR push 역할은 캠퍼스 IP에서만 받을 수 있어서(SKALA p5-6 안내문) push만 캠퍼스 runner에서 돈다.
+# 이전에는 이미지 tar 전체를 artifact로 runner에 내려받아 extract-worker 한 개에 약 13분이 걸렸다.
+# 지금은 crane이 레지스트리끼리 복사해서 ECR에 이미 있는 레이어는 받지도 올리지도 않는다(바뀐 레이어만 runner를 지난다).
+# GHCR(ghcr.io/finalprojp05-6/backend)은 중간 보관용 비공개 패키지다. 클러스터는 계속 ECR에서만 받는다.
 # 실행 전에 캠퍼스 PC의 runner(라벨 p5-6-campus)가 켜져 있어야 한다. 꺼져 있으면 push가 대기열에서 기다린다.
 #   vars.CI_APP_CLIENT_ID      GitHub App Client ID (비밀 아님)
 #   secrets.CI_APP_PRIVATE_KEY GitHub App private key. 실행마다 1시간짜리 토큰을 레포·권한을 좁혀 발급한다
@@ -38,10 +42,12 @@ env:
   # deploy 레포 apps/backend/kustomization.yaml의 images(name, newName, newTag 형식)와 같아야 한다.
   # ECR 태그는 덮어쓸 수 없다.
   IMAGE_REPO: 881490135253.dkr.ecr.ap-northeast-2.amazonaws.com/teams/p5-6/app
+  # 중간 보관소. GHCR 이름은 소문자만 된다. 태그는 <target>-<커밋 SHA>.
+  STAGING_REPO: ghcr.io/finalprojp05-6/backend
 
 jobs:
-  # 1단계: GitHub 러너에서 빌드만 한다(amd64 기본 러너라 에뮬레이션이 없고 빠르다). AWS 자격 증명을 쓰지 않는다.
-  # 빌드한 이미지는 docker 형식 tar로 이 실행의 artifact(보관 1일)에 둔다.
+  # 1단계: GitHub 러너에서 빌드한다(amd64 기본 러너라 에뮬레이션이 없고 빠르다). AWS 자격 증명을 쓰지 않는다.
+  # 빌드한 이미지는 이 실행의 GITHUB_TOKEN으로 GHCR 비공개 패키지에 올린다. 키나 토큰은 이미지에 들어가지 않는다.
   build:
     # main이 아닌 브랜치로 수동 실행하면 아무것도 하지 않는다(push·deploy도 함께 건너뜀).
     if: github.ref == 'refs/heads/main'
@@ -49,6 +55,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      packages: write  # GHCR 중간 보관소에 push
     strategy:
       fail-fast: true
       matrix:
@@ -105,46 +112,50 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # 클러스터 노드는 전부 amd64다. 태그는 backend-<target>-<커밋 SHA>이며 latest를 쓰지 않는다.
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 클러스터 노드는 전부 amd64다. ECR 태그는 push job에서 backend-<target>-<커밋 SHA>로 붙이고 latest를 쓰지 않는다.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: ${{ matrix.target }}
           platforms: linux/amd64
-          push: false
-          outputs: type=docker,dest=${{ runner.temp }}/image.tar
-          tags: ${{ env.IMAGE_REPO }}:backend-${{ matrix.target }}-${{ github.sha }}
+          push: true
+          tags: ${{ env.STAGING_REPO }}:${{ matrix.target }}-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || matrix.target == 'review-worker' && 'decision-ai=./.decision-ai' || '' }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           provenance: false
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: backend-${{ matrix.target }}
-          path: ${{ runner.temp }}/image.tar
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 1
-
-  # 2단계: 캠퍼스 안 self-hosted runner에서 ECR에 올린다. gha-p5-6 역할은 캠퍼스 IP에서 온 요청만
+  # 2단계: 캠퍼스 안 self-hosted runner에서 GHCR 이미지를 ECR로 복사한다. gha-p5-6 역할은 캠퍼스 IP에서 온 요청만
   # 받는다(SKALA 안내문 2장: GitHub-hosted runner는 캠퍼스 밖 IP라 인증이 거부된다).
-  # runner에는 라벨 p5-6-campus를 붙이고 docker가 떠 있어야 한다. 빌드는 하지 않으므로 CPU 종류와 무관하다.
+  # runner에는 라벨 p5-6-campus를 붙이고 docker가 떠 있어야 한다(로그인 정보를 docker 자격 증명 저장소에 둔다).
+  # crane은 이미지를 로컬에 풀지 않고 레지스트리끼리 옮긴다. runner 디스크를 거의 쓰지 않는다.
   push:
     needs: build
     runs-on: [self-hosted, p5-6-campus]
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read    # 같은 실행의 artifact 내려받기
+      packages: read   # GHCR 중간 보관소에서 읽기
       id-token: write  # OIDC 토큰 발급(ECR 로그인용). push job에만 준다.
     strategy:
       fail-fast: true
-      max-parallel: 1  # 이미지 tar를 하나씩 풀어 runner 디스크를 아낀다
       matrix:
         target: [api, review-worker, extract-worker]
     env:
       IMAGE_TAG: backend-${{ matrix.target }}-${{ github.sha }}
+      SOURCE_TAG: ${{ matrix.target }}-${{ github.sha }}  # GHCR 쪽 태그(jobs.<id>.env에서는 env 컨텍스트를 못 쓴다)
+      # crane 실행 파일. 버전과 SHA-256을 고정한다(google/go-containerregistry 릴리스 checksums.txt).
+      CRANE_VERSION: v0.22.1
+      CRANE_SHA256_DARWIN_ARM64: 2231fc8df8806d20d680ff1225db44e095a55dd6ac1ae8eced4faf4b278b78fb
+      CRANE_SHA256_DARWIN_X86_64: 6fedd06a648c11335f0e8b9547e4783002c30e9336047fec292942cd518bb799
+      CRANE_SHA256_LINUX_X86_64: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
       # 안내문의 허용 네트워크(판교 캠퍼스). deploy 레포 Ingress 허용 목록과 같다.
       CAMPUS_IPS: "211.45.60.1 211.45.60.2 211.45.60.3 211.45.60.4 211.45.60.5"
     steps:
@@ -171,35 +182,53 @@ jobs:
         with:
           registries: "881490135253"
 
+      # GITHUB_TOKEN 로그인. 두 로그인 모두 job이 끝나면 로그아웃한다(post 단계).
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # runner PC에 따로 설치하지 않고 실행마다 고정 버전을 받아 체크섬을 확인한다.
+      - name: crane 준비
+        run: |
+          case "$(uname -s)_$(uname -m)" in
+            Darwin_arm64)  asset=Darwin_arm64;  sum=$CRANE_SHA256_DARWIN_ARM64 ;;
+            Darwin_x86_64) asset=Darwin_x86_64; sum=$CRANE_SHA256_DARWIN_X86_64 ;;
+            Linux_x86_64)  asset=Linux_x86_64;  sum=$CRANE_SHA256_LINUX_X86_64 ;;
+            *) echo "::error::crane 체크섬이 없는 플랫폼이다: $(uname -s) $(uname -m)"; exit 1 ;;
+          esac
+          dir="$RUNNER_TEMP/crane"
+          mkdir -p "$dir"
+          f="$dir/crane.tar.gz"
+          curl -fsSL --retry 3 -o "$f" \
+            "https://github.com/google/go-containerregistry/releases/download/$CRANE_VERSION/go-containerregistry_$asset.tar.gz"
+          echo "$sum  $f" | shasum -a 256 -c -
+          tar -xzf "$f" -C "$dir" crane
+          echo "$dir" >> "$GITHUB_PATH"
+
       # 태그는 덮어쓸 수 없으므로, 같은 커밋을 다시 실행하면 이미 있는 이미지는 건너뛴다.
       - name: 이미 올라간 태그인지 확인
         id: existing
         run: |
-          if docker manifest inspect "$IMAGE_REPO:$IMAGE_TAG" >/dev/null 2>&1; then
+          if crane manifest "$IMAGE_REPO:$IMAGE_TAG" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "이미 있다: $IMAGE_TAG. 올리지 않는다."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.existing.outputs.skip != 'true'
-        with:
-          name: backend-${{ matrix.target }}
-          path: ${{ runner.temp }}/backend-${{ matrix.target }}
-
-      - name: ECR에 올리기
+      # ECR에 이미 있는 레이어(의존성 등 바뀌지 않은 부분)는 건너뛰고 나머지만 옮긴다. 다이제스트는 그대로다.
+      - name: GHCR → ECR 복사
         if: steps.existing.outputs.skip != 'true'
         run: |
-          docker load -i "$RUNNER_TEMP/backend-${{ matrix.target }}/image.tar"
-          docker push "$IMAGE_REPO:$IMAGE_TAG"
+          start=$(date +%s)
+          crane copy "$STAGING_REPO:$SOURCE_TAG" "$IMAGE_REPO:$IMAGE_TAG"
+          echo "복사 완료: $IMAGE_TAG ($(( $(date +%s) - start ))초, $(crane digest "$IMAGE_REPO:$IMAGE_TAG"))"
 
-      # runner는 계속 쓰는 PC라 이미지와 tar를 남기지 않는다.
       - name: 정리
         if: always()
-        run: |
-          rm -rf "$RUNNER_TEMP/backend-${{ matrix.target }}"
-          docker image rm "$IMAGE_REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
+        run: rm -rf "$RUNNER_TEMP/crane"
 
   deploy:
     needs: push
