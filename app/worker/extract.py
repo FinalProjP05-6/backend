@@ -25,7 +25,7 @@ from app.models import Document, ExtractionResult
 from app.storage import Storage, StorageError, StorageObjectMissing, StorageUnavailable, get_storage
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256
-from app.worker.source_items import validate_item_result
+from app.worker.source_items import ITEM_PROFILE_SUFFIX, validate_item_result
 from app.worker.extractor import (
     EXTRACTION_SCHEMA_VERSION,
     FOLLOWUP_ACTIONS,
@@ -63,7 +63,7 @@ def _load(job: ClaimedJob, version: str, session_factory: Callable[[], Session])
         if doc is None:
             raise PermanentError(error_codes.DOCUMENT_NOT_FOUND, "document not found")
         reuse = select(ExtractionResult)
-        if version.endswith("+items-v1"):
+        if version.endswith(ITEM_PROFILE_SUFFIX):
             reuse = reuse.where(ExtractionResult.item_result.is_not(None))
         prior = session.scalars(
             reuse

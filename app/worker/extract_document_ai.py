@@ -17,6 +17,7 @@ from document_ai.review import extract_for_review
 
 from app.config import settings
 from app.worker.extractor import ExtractionError
+from app.worker.source_items import ITEM_PROFILE_SUFFIX
 
 log = logging.getLogger("extract-worker")
 
@@ -43,7 +44,7 @@ class DocumentAiExtractor:
         self.version = commit if mode == "auto" else f"{commit}+{mode}"
         self._include_items = include_items
         if include_items:
-            self.version += "+items-v1"
+            self.version += ITEM_PROFILE_SUFFIX
         self._model_dir = model_dir
         self._mode = mode
         # One OCR reader per worker process, created in warm_up() and passed to every call.
