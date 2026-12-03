@@ -1,8 +1,9 @@
 """What the applicant enters with a claim. Stored as submitted (claims.application) and never edited.
 
-Only requested_amount feeds the Rule Engine today (money.requested_amount, source=application).
-The other values are shown to HR next to the document values; comparing them is the policy's job,
-not BE's. Names and the student are personal data: never log them.
+requested_amount feeds the Rule Engine as money.requested_amount. academic_year and semester feed it as
+application.* facts (rule_facts), so a policy can compare them with the document's values; comparing
+is the policy's job, not BE's. Names and the student are personal data: never log them, and they are
+not offered as facts.
 """
 import hashlib
 import json
@@ -36,3 +37,24 @@ def application_sha256(application: dict[str, Any] | None) -> str | None:
         return None
     canonical = json.dumps(application, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+# Fact keys a policy can read from the application (app/worker/review_inputs.py).
+APPLICATION_PREFIX = "application."
+# Regular semesters as document-ai normalizes them (document.semester: int 1|2). 계절학기 has no
+# document counterpart, so it is not offered and a check that reads it goes to review.
+_SEMESTER_NUMBER = {"1": 1, "2": 2}
+
+
+def rule_facts(application: dict[str, Any] | None) -> dict[str, int]:
+    """Application values offered to the Rule Engine, by name (without the prefix), in the form the
+    document gives them. Only values a policy compares with the document: not the student name and not
+    the amount (money input). A value that has no such form (계절학기) is left out."""
+    if application is None:
+        return {}
+    facts: dict[str, int] = {}
+    if type(application.get("academic_year")) is int:
+        facts["academic_year"] = application["academic_year"]
+    if application.get("semester") in _SEMESTER_NUMBER:
+        facts["semester"] = _SEMESTER_NUMBER[application["semester"]]
+    return facts

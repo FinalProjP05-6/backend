@@ -122,6 +122,36 @@ python "$DOC_AI_PATH/examples/evaluate_grounded_items_private.py" --targets "$PR
 | main/클러스터 | 이번 변경 미반영, DB migration/소비자 합의 후 순차 적용 |
 | 8774 | 변경 없음. 로컬 #173 overlay와 서비스 main을 구분 |
 
+## Decision 소비자 리뷰 후 계약 검사 보완 (2026-12-02)
+
+Backend #89의 리뷰에서 기간/라벨 근거가 달라도 기존 대응으로 표시되는 문제와 필수 키 누락을 허용하는 문제를 재현했다.
+초기 11개 실패 검사를 추가하고 다음을 보완했다.
+
+- `LEGACY_TARGET_CORRESPONDENCE`는 행 ID/원문 라벨/금액/역할/값 ID 외에 라벨 근거의 원본 행 소속과 원문 텍스트 대응을 검사한다.
+- 행 납부월이 없으면 원 extraction의 추출 완료 학년도/학기/납부월과 비교하며, 해당 기간 근거 ID도 그 필드의 근거 범위 안에 있어야 한다.
+- 행 납부월이 있으면 그 행의 실제 납부월 원문 ID를 요구한다. 문서 기간/학기와 행별 기간을 조용히 섞지 않는다.
+- 필수 envelope/item/calculation/period 키와 타입·nullable·enum을 검사한다. 누락/잘못된 타입을 보정하지 않고 거부한다.
+- item.category: tuition/student_fee/other/scholarship/loan/role_unconfirmed.
+- item.amount_state: present/zero/unavailable/unreadable/blank/conflict.
+- period.source: row/document/unknown/derived_from_row_month/document_term. academic_year는 null 또는1900~2100 정수,
+  semester는 null 또는1/2 정수, payment_month는 null 또는YYYY-MM이다.
+- zone은 null 또는 zone_id/role/bbox 객체. breakdown_status는 not_applicable/not_available,
+  aggregation은 not_automatically_summed다. 계산식은 sum/subtract, 원 관측과 별도다.
+- 어댑터와 워커가 +items-v1 접미사 상수를 공유한다. 기존 버전 문자열/캐시 결과는 바꾸지 않는다.
+
+이는 전달 구조/기존 근거의 대응 검사이며 #173의 독립 기하·역할 증명이나 새 J5 target 채택이 아니다.
+재평가에서도 생산자313항목/상태/원값/근거는 불변이고 기존 J5 대상은31→31이다.
+소비자가 승인/동의한 것은 기본 off/분리 저장/기존 J5 유지 방향이며, 새 target의 실행 계약은 아직 합의 전이다.
+
+### 기간 근거 일부 누락 후속 (#88, 2026-12-03)
+
+문서의 학년도·학기·납부월 값을 비교할 때는 각 추출 완료 필드의 원문 근거가 항목의
+`period.evidence_refs`에 모두 포함되어야 기존 J5 대응으로 표시한다. 값이 같아도 학기 등
+일부 필드의 근거가 빠지거나 원 필드의 근거 자체가 비어 있으면 `CONTRACT_PENDING`으로 남긴다.
+같은 원문 한 줄이 여러 기간 필드를 함께 뒷받침하는 경우는 그대로 수용한다.
+행 납부월에서 학년도·학기를 파생하는 기존 경로는 해당 행의 납부월 근거로 판단한다.
+이번 보완은 HR 대응 진단의 범위이며 원본·항목 상태·J5 호출·지원액 계산은 변경하지 않는다.
+
 ## J5 분류 연결 후속 초안 — #91
 
 2026-12-02: `REVIEW_SOURCE_ITEM_CLASSIFICATION` 명시 opt-in으로 저장된 원문 항목을 `source_item` 대상으로 분류한다. 기존 tables 계산 입력은 유지하며 추가 분류 결과를 계산에 편입하지 않는다. 기존 행과 같은 원문 금액 셀은 중복 호출하지 않는다. DocumentApproval 또는 명시 context의 전송 검토를 요구한다. 새 대상/스키마는 Decision AI #77과 공동 검토해야 하며 운영 기본 활성화·분류 정확도 확인과 구분한다.

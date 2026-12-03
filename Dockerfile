@@ -85,6 +85,11 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         policies/examples/tuition_automatic_authoring.yaml \
         --bindings policies/examples/tuition_automatic_bindings.yaml \
         --runtime-output /srv/review-policies/examples/tuition_automatic.json --require-executable
+# v2 (#92): 문서 종류·학교·학기를 규칙으로 대조한다. 배포에서 REVIEW_POLICY_PATH로 선택한다.
+RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/tuition_automatic_v2_authoring.yaml \
+        --bindings policies/examples/tuition_automatic_v2_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/tuition_automatic_v2.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
 

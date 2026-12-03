@@ -49,7 +49,9 @@ def observed_bundle():
     item={'item_id':'item-1','page':1,'row_id':'amount','raw_label':'수업료',
         'raw_amount':'0원','normalized_amount':0,'unit':'KRW','amount_role':'cost',
         'kind':'detail','origin':'observed','status':'extracted','amount_status':'extracted',
-        'role_status':'extracted','period':{'payment_month':'2026-08','evidence_refs':[]},
+        'role_status':'extracted','period':{'payment_month':None,'academic_year':None,'semester':None,'source':'unknown','evidence_refs':[]},
+        'canonical_label':'수업료','category':'tuition','method':'same_row','reason':'',
+        'amount_state':'zero','zone':None,'breakdown_status':'not_applicable','aggregation':'not_automatically_summed',
         'evidence_refs':['label','amount'],'label_evidence_refs':['label'],
         'value_evidence_refs':['amount']}
     view=projection(ex);view['items']=[item]
@@ -115,6 +117,10 @@ def test_numeric_equality_does_not_prove_legacy_correspondence():
     ex['tables']=[row]
     assert j5_alignment(ex,v)['items'][0]['code']=='CONTRACT_PENDING'
     v['items'][0]['row_id']='legacy'
+    ex['evidence'].append({'id':'month','page':1,'bbox':[20,20,110,40],'text':'2026/08'})
+    row['evidence_refs'].append('month')
+    v['evidence']=copy.deepcopy(ex['evidence'])
+    v['items'][0]['period'].update(payment_month='2026-08',academic_year=2026,semester=2,source='derived_from_row_month',evidence_refs=['month'])
     assert j5_alignment(ex,v)['items'][0]['code']=='LEGACY_TARGET_CORRESPONDENCE'
     row['payment_month']='2026-02'
     assert j5_alignment(ex,v)['items'][0]['code']=='CONTRACT_PENDING'

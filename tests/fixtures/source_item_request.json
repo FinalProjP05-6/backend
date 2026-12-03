@@ -157,10 +157,16 @@
             "evidence_refs": [
               "term"
             ]
-          }
+          },
+          "zone": null,
+          "reason": "",
+          "method": "existing_public_table_cell",
+          "aggregation": "not_automatically_summed"
         }
       ],
-      "calculations": []
+      "calculations": [],
+      "diagnostics": [],
+      "notice": "Synthetic source-item consumer fixture"
     },
     "external_text_reviewed": true,
     "text_origin": "synthetic"
