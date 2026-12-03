@@ -169,7 +169,7 @@ def _scope_corresponds(extraction, row, item):
     if not label or label not in "".join(compact(evidence[r]["text"]) for r in labels):
         return False
     period=item["period"]; fields=extraction.get("fields", {})
-    allowed=set(); expected={}
+    allowed=set(); required=set(); expected={}
     row_month=row.get("payment_month")
     if row_month:
         try:
@@ -187,7 +187,11 @@ def _scope_corresponds(extraction, row, item):
         for key in ("payment_month", "academic_year", "semester"):
             f=fields.get(key, {})
             if f.get("status")=="extracted" and f.get("normalized_value") is not None:
-                expected[key]=f["normalized_value"];allowed.update(f.get("evidence_refs", []))
+                field_refs=f.get("evidence_refs", [])
+                if not field_refs:
+                    return False
+                expected[key]=f["normalized_value"]
+                allowed.update(field_refs);required.update(field_refs)
             else:
                 expected[key]=None
     if any(period.get(key) != value for key,value in expected.items()):
@@ -195,7 +199,7 @@ def _scope_corresponds(extraction, row, item):
     refs=period.get("evidence_refs", [])
     if any(v is not None for v in expected.values()) and not refs:
         return False
-    return set(refs) <= allowed
+    return required <= set(refs) <= allowed
 
 
 def j5_alignment(extraction: dict, view: dict) -> dict:

@@ -82,3 +82,35 @@ def test_observed_document_period_must_match_all_available_components(key,value)
     ex,v=matched_bundle();v['items'][0]['period'][key]=value
     assert validate_item_result(ex,v)
     assert j5_alignment(ex,v)['items'][0]['code']=='CONTRACT_PENDING'
+
+
+def split_period_bundle():
+    ex,v=matched_bundle()
+    refs=[]
+    for key,value,text in [('academic_year',2026,'2026학년도'),
+                           ('semester',2,'2학기'),('payment_month','2026-08','2026/08')]:
+        ref='period-'+key;refs.append(ref)
+        ex['evidence'].append({'id':ref,'page':1,'bbox':[20,150,180,170],'text':text})
+        ex['fields'][key]={'normalized_value':value,'status':'extracted','evidence_refs':[ref]}
+        v['items'][0]['period'][key]=value
+    v['evidence']=copy.deepcopy(ex['evidence'])
+    v['items'][0]['period']['evidence_refs']=refs
+    return ex,v
+
+
+@pytest.mark.parametrize('missing',['academic_year','semester','payment_month'])
+def test_each_document_period_component_needs_its_complete_evidence(missing):
+    ex,v=split_period_bundle()
+    assert validate_item_result(ex,v)
+    assert j5_alignment(ex,v)['items'][0]['code']=='LEGACY_TARGET_CORRESPONDENCE'
+    v['items'][0]['period']['evidence_refs'].remove('period-'+missing)
+    assert validate_item_result(ex,v)  # legal transport; incomplete correspondence proof
+    assert j5_alignment(ex,v)['items'][0]['code']=='CONTRACT_PENDING'
+
+
+def test_missing_original_semester_proof_cannot_be_borrowed_from_year():
+    ex,v=split_period_bundle()
+    ex['fields']['semester']['evidence_refs']=[]
+    v['items'][0]['period']['evidence_refs'].remove('period-semester')
+    assert validate_item_result(ex,v)
+    assert j5_alignment(ex,v)['items'][0]['code']=='CONTRACT_PENDING'
