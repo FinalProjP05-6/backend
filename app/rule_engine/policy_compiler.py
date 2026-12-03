@@ -34,6 +34,8 @@ class CheckBinding(AuthoringModel):
     operator: Literal["lt", "lte", "gt", "gte"] | None = None
     # Result when an equals/allowed_values check is not met. Omitted: fail.
     on_miss: Literal["fail", "review"] | None = None
+    # Mismatch wording for an equals/allowed_values check. Omitted: the engine's generic sentence.
+    miss_reason: str | None = None
 
 
 class ConditionBinding(AuthoringModel):
@@ -374,18 +376,21 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         for block in row.checks:
             raw = block.model_dump(exclude_none=True)
             on_miss = raw.pop("on_miss", None)
+            miss_reason = raw.pop("miss_reason", None)
             if set(raw) - {"kind"} != requirements[block.kind]:
                 raise PolicyValidationError(
                     "검사 종류와 입력·기준 참조 필드가 일치하지 않습니다."
                 )
-            if on_miss is not None and block.kind not in {"equals", "allowed_values"}:
+            if (on_miss is not None or miss_reason is not None) and block.kind not in {"equals", "allowed_values"}:
                 raise PolicyValidationError(
-                    "불일치 결과(on_miss)는 일치·허용값 검사에만 지정합니다."
+                    "불일치 결과(on_miss)와 문구(miss_reason)는 일치·허용값 검사에만 지정합니다."
                 )
             validate_block_inputs(raw, row)
             output = {"kind": block.kind}
             if on_miss is not None:
                 output["on_miss"] = on_miss
+            if miss_reason is not None:
+                output["miss_reason"] = miss_reason
             for field in requirements[block.kind]:
                 value = raw[field]
                 if field == "fields":

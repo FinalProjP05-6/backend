@@ -77,7 +77,9 @@ def check(request: CheckRequest, *, resolver: PolicyResolver) -> CheckResult:
         results.append(RuleResult(
             condition_id=condition.id,
             status=status,
-            reason=" ".join(dict.fromkeys(block.reason for block in blocks)),
+            # Only the checks that produced the status explain it: a passing check next to a review one
+            # would read as a contradiction ("일치합니다. 일치하지 않아…"). Evidence keeps every check's input.
+            reason=" ".join(dict.fromkeys(block.reason for block in blocks if block.status == status)),
             clauses=[ClauseRef(**clauses[key].model_dump(mode="json")) for key in condition.clauses],
             evidence_refs=list(collect_evidence(tuple(request.facts.get(key) for key in keys))),
         ))

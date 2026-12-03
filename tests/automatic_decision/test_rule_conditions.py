@@ -70,11 +70,34 @@ def test_matching_application_and_document_pass_without_jev(policy):
         {k: v for k, v in inputs.facts.items() if k.startswith("application.")})
 
 
-@pytest.mark.parametrize("change", [{"academic_year": 2025}, {"semester": "1"}])
-def test_application_mismatch_goes_to_review_not_fail(policy, change):
+@pytest.mark.parametrize(("change", "reason"), [
+    ({"academic_year": 2025}, "신청 학년도와 문서 학년도가 달라 확인이 필요합니다."),
+    ({"semester": "1"}, "신청 학기와 문서 학기가 달라 확인이 필요합니다."),
+])
+def test_application_mismatch_goes_to_review_not_fail(policy, change, reason):
     _, _, _, results = run(policy, application={**APPLICATION, **change})
     assert results["term_regular"].status == "review"
-    assert "일치하지 않아 확인" in results["term_regular"].reason
+    # Only the check that made it review explains it, in the policy's words (#99). The matching
+    # year/semester check is not appended ("일치합니다. 달라 확인…" read as a contradiction).
+    assert results["term_regular"].reason == reason
+
+
+def test_unknown_document_type_reason_names_the_supported_kinds(policy):
+    data = bundle()
+    data["extraction"]["document_type"] = "unknown"
+    _, _, _, results = run(policy, data)
+    assert results["document_kind"].reason.startswith("지원하는 증빙 종류")
+
+
+def test_miss_reason_is_only_accepted_on_equals_and_allowed_values():
+    from app.rule_engine.errors import PolicyValidationError
+    p = ROOT / "policies/examples"
+    authoring = (p / "tuition_automatic_v2_authoring.yaml").read_bytes()
+    raw = (p / "tuition_automatic_v2_bindings.yaml").read_text().replace(
+        "  - kind: required\n    fields:\n    - eligible\n",
+        "  - kind: required\n    miss_reason: 문구\n    fields:\n    - eligible\n", 1)
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(authoring, parse_policy_yaml(raw.encode()))
 
 
 @pytest.mark.parametrize("application", [None, {**APPLICATION, "semester": "summer"}])

@@ -395,5 +395,6 @@ v1에서는 문서 종류(J1)·학교(J3)·학기(J4)가 Jev 판단이 필요한
 
 - 입력 연결: `application.<id>`는 `app.application.rule_facts`(학년도, 정규 학기 1·2를 문서와 같은 정수로)에서, `extraction.document_type`은 document-ai 결과에서 읽는다. 학생 이름 등 개인정보는 fact로 내보내지 않는다. 고정 입력(fixture)으로 이 값들을 채울 수 없다. `INPUT_RULES_VERSION`을 `review-inputs-v4`로 올려 이전 입력의 검수 결과를 재사용하지 않는다.
 - 규칙 확장: `equals`·`allowed_values` 검사에 `on_miss: review`를 지정하면 불일치가 fail이 아니라 HR 확인이 된다. 생략하면 기존처럼 fail이다. 정책 v1 형식에서는 쓸 수 없다.
+- 사유 표시(#99): 조건 사유는 최종 판정을 만든 검사의 사유만 보여준다(review면 review 검사 사유). 같은 두 검사에 `miss_reason`으로 불일치 문구를 정할 수 있다. 예: 학년도는 같고 학기만 다르면 "신청 학기와 문서 학기가 달라 확인이 필요합니다."만 나온다. 근거(evidence_refs)는 모든 검사 입력을 그대로 남긴다.
 - HR이 J1·J4 예외나 J6·J7을 Jev로 판단 요청하는 기능은 별도 작업이다.
 - 선택: Dockerfile이 `/srv/review-policies/examples/tuition_automatic_v2.json`으로 컴파일한다. 배포 반영은 deploy 레포에서 `REVIEW_POLICY_PATH`를 바꾼다.

@@ -281,3 +281,11 @@ def test_engine_requires_a_request_model_and_does_not_treat_invalid_input_as_a_v
     policy = executable()
     with pytest.raises(CheckInputError):
         check(invalid, resolver=PolicyResolver([policy]))
+
+
+def test_miss_reason_replaces_only_the_mismatch_sentence():
+    block = EqualsCheck(kind="equals", left="x", right="y", on_miss="review", miss_reason="신청 값과 문서 값이 다릅니다.")
+    assert evaluate_block(block, {"x": value(1), "y": value(2)}).reason == "신청 값과 문서 값이 다릅니다."
+    assert evaluate_block(block, {"x": value(1), "y": value(1)}).reason == "두 값이 일치합니다."
+    # A missing or uncertain value is not a mismatch: the policy's mismatch wording does not apply.
+    assert evaluate_block(block, {"x": value(1), "y": value(None, "unavailable")}).reason != block.miss_reason
