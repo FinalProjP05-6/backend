@@ -71,3 +71,35 @@ def test_zero_cost_is_preserved_without_spending_a_model_call(policy,data):
         attempt_count=1,max_attempts=1)
     assert sdk.calls==[] and out.responses[0]['reasons']==['ZERO_COST_NOT_SENT']
     assert view['items'][0]['normalized_amount']==0
+
+
+def test_retry_does_not_repeat_an_already_classified_source_item(policy,data,monkeypatch):
+    bundle,view=projection(data)
+    for ref in ('fee','value'):
+        e=copy.deepcopy(next(e for e in bundle['extraction']['evidence'] if e['id']==ref))
+        e['id']=ref+'-2';e['bbox'][1]+=60;e['bbox'][3]+=60
+        bundle['extraction']['evidence'].append(e)
+    view['evidence']=copy.deepcopy(bundle['extraction']['evidence'])
+    second=copy.deepcopy(view['items'][0]);second.update(item_id='source-fee-2',row_id='value-2',
+        evidence_refs=['fee-2','value-2'],label_evidence_refs=['fee-2'],value_evidence_refs=['value-2'])
+    view['items'].append(second)
+    class Both(Contexts):
+        def resolve(self,*args):
+            return super().resolve(*args)|{'approved_evidence_ids':['term','fee','value','fee-2','value-2']}
+    consumer=client(SDK());original=consumer.decide;calls=[]
+    def decide(request,**kwargs):
+        item=request['target']['item_id'];calls.append(item)
+        result=original(request,**kwargs)
+        if item=='source-fee-2' and calls.count(item)==1:
+            result.update(execution_status='failed',condition_status='error',model_result=None,
+                judgment={'value':None,'treatment':None},document_evidence_refs=[],
+                error={'code':'service_unavailable','retryable':True})
+        return result
+    consumer.decide=decide
+    monkeypatch.setattr('app.worker.source_item_decisions.time.sleep',lambda _:None)
+    out=execute_source_item_decisions(view=view,bundle=bundle,client=consumer,policy=policy,
+        initial=data[2],checked=data[3],contexts=Both(),run_id='retry-items',result_id=1,
+        attempt_count=2,max_attempts=3)
+    assert calls==['source-fee','source-fee-2','source-fee-2']
+    assert len(out.responses)==2 and out.errors==[]
+    assert [len(e['attempts']) for e in out.execution]==[1,2]

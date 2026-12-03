@@ -4,7 +4,8 @@ import hashlib
 import time
 from app.rule_engine.runtime import select_plan
 from app.worker.source_items import validate_item_result
-from app.worker.decision_flow import Decisions, DecisionRetry, stored_request
+from app.worker.decision_flow import Decisions, stored_request
+from app.config import settings
 
 
 def execute_source_item_decisions(*, view, bundle, client, policy, initial, checked,
@@ -58,6 +59,7 @@ def execute_source_item_decisions(*, view, bundle, client, policy, initial, chec
                     'target':target,'policy_version':policy.ref.policy_version,'rule_results':rules,
                     'execution_status':'skipped','condition_status':'needs_review','judgment':{'value':None,'treatment':None},
                     'model_result':None,'error':None,'reasons':[],'document_evidence_refs':[]}
+        attempts = []
         reason = None
         if any(r.status == 'fail' for r in checked.results): reason = 'INITIAL_CHECK_FAILED'
         elif bundle['review'].get('followup',{}).get('action') == 'reject_and_request_reupload': reason = 'DOCUMENT_REUPLOAD_REQUIRED'
@@ -68,38 +70,46 @@ def execute_source_item_decisions(*, view, bundle, client, policy, initial, chec
         if reason:
             response['reasons'] = [reason]
         else:
-            started = time.perf_counter()
-            try:
-                response = client.decide(copy.deepcopy(request),policy=policy,plan=plan)
-                from decision_ai import CommonDecisionResult
-                parsed = CommonDecisionResult.model_validate(response)
-                if (parsed.request_id != rid or parsed.condition_id != 'item_class'
-                        or parsed.target.model_dump() != target or parsed.policy_version != policy.ref.policy_version
-                        or parsed.rule_results != checked_rule_models(rules)):
-                    raise ValueError('response_binding')
-                if any(ref.document_id != x['document_id'] or ref.extraction_run_id != x['extraction_run_id']
-                       or ref.evidence_id not in refs for ref in parsed.document_evidence_refs):
-                    raise ValueError('response_evidence')
-                if parsed.condition_status == 'classified' and not parsed.document_evidence_refs:
-                    raise ValueError('response_evidence_missing')
-            except (ValueError, TypeError, KeyError, ImportError):
-                response = {**request,'schema_version':'decision-common-result-v3-draft',
-                    'execution_status':'failed','condition_status':'error','judgment':{'value':None,'treatment':None},
-                    'model_result':None,'error':{'code':'SOURCE_ITEM_RESPONSE_INVALID','retryable':False},
-                    'reasons':['SOURCE_ITEM_RESPONSE_INVALID']}
-                response.pop('documents',None);response.pop('context',None)
-            finally:
-                out.seconds += time.perf_counter() - started
+            for retry_index in range(max(1, max_attempts - attempt_count + 1)):
+                started = time.perf_counter()
+                try:
+                    response = client.decide(copy.deepcopy(request),policy=policy,plan=plan)
+                    from decision_ai import CommonDecisionResult
+                    parsed = CommonDecisionResult.model_validate(response)
+                    if (parsed.request_id != rid or parsed.condition_id != 'item_class'
+                            or parsed.target.model_dump() != target or parsed.policy_version != policy.ref.policy_version
+                            or parsed.rule_results != checked_rule_models(rules)):
+                        raise ValueError('response_binding')
+                    if any(ref.document_id != x['document_id'] or ref.extraction_run_id != x['extraction_run_id']
+                           or ref.evidence_id not in refs for ref in parsed.document_evidence_refs):
+                        raise ValueError('response_evidence')
+                    if parsed.condition_status == 'classified' and not parsed.document_evidence_refs:
+                        raise ValueError('response_evidence_missing')
+                except (ValueError, TypeError, KeyError, ImportError):
+                    response = {**request,'schema_version':'decision-common-result-v3-draft',
+                        'execution_status':'failed','condition_status':'error','judgment':{'value':None,'treatment':None},
+                        'model_result':None,'error':{'code':'SOURCE_ITEM_RESPONSE_INVALID','retryable':False},
+                        'reasons':['SOURCE_ITEM_RESPONSE_INVALID']}
+                    response.pop('documents',None);response.pop('context',None)
+                finally:
+                    out.seconds += time.perf_counter() - started
+                attempts.append({'attempt': attempt_count + retry_index,
+                    'execution_status': response.get('execution_status'),
+                    'error_code': (response.get('error') or {}).get('code')})
+                if response.get('execution_status') != 'failed' or not client.is_retryable(response):
+                    break
+                if attempt_count + retry_index >= max_attempts:
+                    break
+                time.sleep(min(settings.job_retry_cap_seconds,
+                    settings.job_retry_base_seconds * 2 ** (attempt_count + retry_index - 1)))
         if response.get('execution_status') == 'failed':
-            if client.is_retryable(response) and attempt_count < max_attempts:
-                raise DecisionRetry()
             out.errors.append({'condition_id':'item_class','target':target,
                                'code':(response.get('error') or {}).get('code','DECISION_FAILED')})
         out.requests.append(stored_request(request,result_id))
         out.responses.append(response)
         out.execution.append({'condition_id':'item_class','target':target,'execution_status':response['execution_status'],
                               'projection_version':projection['j5_projection_version'],
-                              'purpose':'classification_only','calculation_eligible':False})
+                              'purpose':'classification_only','calculation_eligible':False,'attempts':attempts})
     return out
 
 

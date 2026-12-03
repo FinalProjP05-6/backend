@@ -434,7 +434,27 @@ def get_source_items(
         return {"schema_version":"be-source-items-v1-draft", "status":"not_available",
                 "reason":"EXTRACTION_NOT_COMPLETED", "item_result":None}
     record = session.get(ExtractionResult, document.reading.result_id)
-    return hr_handoff(record)
+    result = hr_handoff(record)
+    # Source-item IDs belong to the saved projection, never calculation table rows.
+    # Use the same latest review selected by the claim view, bound to this extraction.
+    result["source_item_decisions"] = {"status": "not_available", "results": [], "errors": []}
+    if isinstance(document.policy_check, PolicyCheck):
+        reviewed = session.get(ReviewResult, document.policy_check.result_id)
+        if reviewed is not None and reviewed.extraction_result_id == record.id:
+            item_ids = {i["item_id"] for i in (record.item_result or {}).get("items", [])}
+            responses = [r for r in reviewed.decision_responses if isinstance(r, dict)
+                and r.get("condition_id") == "item_class"
+                and r.get("target", {}).get("kind") == "source_item"
+                and r["target"].get("item_id") in item_ids
+                and r["target"].get("document_id") == record.extraction["document_id"]
+                and r["target"].get("extraction_run_id") == record.extraction["extraction_run_id"]]
+            errors = [e for e in reviewed.error or []
+                if e.get("target", {}).get("kind") == "source_item"
+                or e.get("code", "").startswith("SOURCE_ITEM_")]
+            result["source_item_decisions"] = {"status": "available" if responses or errors else "not_available",
+                "review_result_id": reviewed.id, "results": responses, "errors": errors,
+                "calculation_eligible": False}
+    return result
 
 
 def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:

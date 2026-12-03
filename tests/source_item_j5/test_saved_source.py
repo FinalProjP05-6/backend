@@ -1,6 +1,7 @@
 """Synthetic native-PDF -> saved projection -> real Decision/fixed SDK -> HR query."""
 import copy
 import json
+import pytest
 from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import ExtractionResult,ReviewResult
@@ -13,7 +14,8 @@ from tests.test_source_items_e2e import pdf,NoOCR,SDK
 from tests.decision_flow.test_real_pipeline import client as decision_client
 
 
-def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,policy_path,tmp_path,monkeypatch):
+@pytest.mark.parametrize('failure_mode', ['none', 'transient', 'exhausted'])
+def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,policy_path,tmp_path,monkeypatch,failure_mode):
     from app.worker.extract_document_ai import DocumentAiExtractor
     class SourceOnlyExtractor(DocumentAiExtractor):
         def extract(self,*args,**kwargs):
@@ -39,17 +41,42 @@ def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,p
     context_path.write_text(json.dumps(dict(schema_version='be-decision-context-v2',records=[],document_approvals=[approval])))
     setup=review.load_setup(policy_path,DEMO_FIXTURE,context_path)
     sdk=SDK();consumer=decision_client(sdk)
+    original_decide=consumer.decide
+    calls=[]
+    def decide(request, **kwargs):
+        calls.append(request['request_id'])
+        response=original_decide(request, **kwargs)
+        if failure_mode=='exhausted' or (failure_mode=='transient' and len(calls)==1):
+            response.update(execution_status='failed',condition_status='error',model_result=None,
+                judgment={'value':None,'treatment':None},document_evidence_refs=[],
+                error={'code':'service_unavailable','retryable':True})
+        return response
+    consumer.decide=decide
+    monkeypatch.setattr('app.worker.source_item_decisions.time.sleep',lambda _:None)
     monkeypatch.setattr(settings,'review_source_item_classification',True)
     assert review.run_once(PostgresJobQueue(),setup,consumer)
     with SessionLocal() as session:
         result=session.scalar(select(ReviewResult))
         source=[r for r in result.decision_responses if r['target']['kind']=='source_item']
-        assert len(source)==1 and source[0]['condition_status']=='classified',source
-        assert source[0]['model_result']['model']=='offline-fixed-sdk'
+        expected='error' if failure_mode=='exhausted' else 'classified'
+        assert len(source)==1 and source[0]['condition_status']==expected,source
+        if expected=='classified':
+            assert source[0]['model_result']['model']=='offline-fixed-sdk'
         assert result.calculation_request['items']==[]
         assert result.calculation_result['amount'] is None
-        assert len(sdk.calls)==1 and producer._reader.calls==0
+        expected_calls={'none':1,'transient':2,'exhausted':3}[failure_mode]
+        assert len(sdk.calls)==len(calls)==expected_calls and producer._reader.calls==0
+        assert len(set(calls))==1  # same item/request, no whole-job retry
+        execution=next(e for e in result.inputs['decision_execution'] if e.get('purpose')=='classification_only' and e.get('target'))
+        assert len(execution['attempts'])==expected_calls
         assert session.scalar(select(ExtractionResult)).extraction==ex
+    assert not review.run_once(PostgresJobQueue(),setup,consumer)
     api=client.get(f'/claims/{up["claim_id"]}')
     assert api.status_code==200
-    assert 'source_item' in json.dumps(api.json(),ensure_ascii=False)
+    assert api.json()['documents'][0]['policy_check']['items']==[]
+    assert api.json()['decisions']==[]  # HR decisions are not model decisions
+    source_api=client.get(f'/claims/{up["claim_id"]}/documents/{up["document_id"]}/items')
+    assert source_api.status_code==200
+    results=source_api.json()['source_item_decisions']
+    assert results['status']=='available' and results['calculation_eligible'] is False
+    assert results['results']==source

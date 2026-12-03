@@ -63,9 +63,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # extract-worker만 비공개 document-ai가 필요하다. 읽기 전용, document-ai 한 레포로 좁힌 토큰.
+      # extract/review-worker가 비공개 document-ai가 필요하다. 읽기 전용, document-ai 한 레포로 좁힌 토큰.
       - name: document-ai 읽기 토큰 발급
-        if: matrix.target == 'extract-worker'
+        if: matrix.target == 'extract-worker' || matrix.target == 'review-worker'
         id: document-ai-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -79,13 +79,13 @@ jobs:
       # 일반 클론을 그대로 넘기면 .git 내용이 실행마다 달라 의존성 설치 단계 캐시가 한 번도 맞지 않았다(#78).
       # 그래서 고정 커밋 하나만 받아, 그 커밋에만 의존하는 최소 저장소를 만들어 넘긴다.
       - name: document-ai 고정 커밋 확인
-        if: matrix.target == 'extract-worker'
+        if: matrix.target == 'extract-worker' || matrix.target == 'review-worker'
         id: document-ai-rev
         run: echo "rev=$(scripts/pinned_git_context.sh rev skala-document-ai)" >> "$GITHUB_OUTPUT"
 
       # 토큰은 클론에만 쓰고 저장하지 않는다(persist-credentials: false). 이미지에도 들어가지 않는다.
       - name: document-ai 클론
-        if: matrix.target == 'extract-worker'
+        if: matrix.target == 'extract-worker' || matrix.target == 'review-worker'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FinalProjP05-6/document-ai
@@ -97,7 +97,7 @@ jobs:
 
       # 지문(fingerprint)이 이전 실행과 같으면 의존성 레이어 캐시가 맞는다.
       - name: document-ai 빌드 컨텍스트
-        if: matrix.target == 'extract-worker'
+        if: matrix.target == 'extract-worker' || matrix.target == 'review-worker'
         run: scripts/pinned_git_context.sh build skala-document-ai .document-ai-src .document-ai
 
       # review-worker는 비공개 decision-ai가 필요하다(#75). document-ai와 같은 방식으로 읽기 전용, 한 레포로 좁힌
@@ -150,7 +150,9 @@ jobs:
           push: true
           tags: ${{ env.STAGING_REPO }}:${{ matrix.target }}-${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || matrix.target == 'review-worker' && 'decision-ai=./.decision-ai' || '' }}
+          build-contexts: |
+            ${{ matrix.target != 'api' && 'document-ai=./.document-ai' || '' }}
+            ${{ matrix.target == 'review-worker' && 'decision-ai=./.decision-ai' || '' }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           provenance: false

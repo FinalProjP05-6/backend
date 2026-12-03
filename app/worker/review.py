@@ -140,9 +140,7 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
                application: dict[str, Any] | None, item_result=None) -> str:
     # The application is an input too (requested_amount): the same file under another claim with a
     # different application must not reuse this result.
-    return canonical_sha256({
-        "source_item_classification": {"enabled":settings.review_source_item_classification,
-            "version":"source-item-j5-v1-draft", "sha256":canonical_sha256(item_result)} if settings.review_source_item_classification else None,
+    payload = {
         "input_sha256": job.input_sha256,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
@@ -152,7 +150,11 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "school_registry_version": setup.school_registry.version if setup.school_registry else None,
         "decision_context_version": setup.contexts.version if setup.contexts else None,
         "observation_ids": setup.observation_ids,
-    })
+    }
+    if settings.review_source_item_classification:
+        payload["source_item_classification"] = {"enabled":True,
+            "version":"source-item-j5-v2-draft", "sha256":canonical_sha256(item_result)}
+    return canonical_sha256(payload)
 
 
 def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,

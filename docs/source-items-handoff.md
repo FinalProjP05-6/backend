@@ -152,6 +152,18 @@ PYTHONPATH=/path/to/decision-ai-j5:/path/to/document-ai-j5 python scripts/probe_
 
 기존에 미호출·보류가 있던 동일13개 문서를 점검했다. 앞선3회와 추가14회로 실제 Jev17회(자동 재시도0·새 OCR0·호출 오류0), 새 분류13개·호출 후 보류4개였다. 기존 성공1개를 유지해 같은 문서군의 분류 완료 항목은1→14개, 모델 응답 후 보류 항목은1→4개, 모델이 전혀 호출되지 않은 문서는12→1개다. 비용 항목과 문서 단위를 혼합해 정확도나 개선율로 계산하지 않는다.
 
-현재 검증 요약의 기준 문서는 [Decision AI J5 검증 요약](https://github.com/FinalProjP05-6/decision-ai/blob/fix/77-source-item-j5/docs/j5-validation-summary.md)이다. 실제 문서·원문·금액·전체 응답·HTML은 개인 로컬에 보존하고 공개 저장소에는 코드·가상 fixture·요약만 포함한다. 건강공제회비→건강공제비는 모델98%에도 정책 명칭 대응 검사로 보류되며, 일반 등록금/기관별 비용의 판단 불가와 OCR 누락·저판독·묶음 비용은 남아 있다.
+현재 검증 요약의 기준 문서는 [Decision AI J5 검증 요약](https://github.com/FinalProjP05-6/decision-ai/blob/main/docs/j5-validation-summary.md)이다. 실제 문서·원문·금액·전체 응답·HTML은 개인 로컬에 보존하고 공개 저장소에는 코드·가상 fixture·요약만 포함한다. 건강공제회비→건강공제비는 모델98%에도 정책 명칭 대응 검사로 보류되며, 일반 등록금/기관별 비용의 판단 불가와 OCR 누락·저판독·묶음 비용은 남아 있다.
 
 이 변경은 선행 PR과 함께 검토할 Draft다. Document AI #173(검증), Backend #89(저장), Decision AI #76/Backend #90(현재 범위) 및 #73/#81(입력 계약)의 병합·리뷰 후 main 기준으로 이력을 정리해야 한다. Backend의 선언된 의존성/lock·review-worker 설치 및 이미지에서 **이 J5 생산자와 소비자 버전**을 함께 사용할 수 있도록 고정하는 작업도 병합 전 조건이다. 현재 review 기본 설치만으로 새 Document AI 검증 모듈이 있다고 가정하지 않으며, 없으면 SOURCE_ITEM_VERIFIER_UNAVAILABLE로 종료한다. 로컬3개 소스 연결 검증을 고정 설치/운영 배포 검증으로 표현하지 않는다.
+
+## #94 리뷰 보완 계약 (2026-12-03)
+
+review 그룹은 Decision AI main `7020f90`과 Document AI main `3255e67`을 고정하고 Document AI는 OCR/preprocess extras 없이 설치한다. review-build/Compose/Release에 두 소스 컨텍스트를 전달하며 실제 SDK import와 OCR 미설치를 smoke 검사한다. 기능 기본값은 false다.
+
+원문 항목 재시도는 실패한 해당 항목 안에서 남은 작업 시도 예산만 사용한다. 완료된 기존 J5·다른 항목을 다시 실행하기 위해 작업 전체를 재큐잉하지 않는다. 각 시도 상태·오류 코드와 소진 후 오류를 저장한다. 프로세스 중단/저장 실패 후의 작업 재실행까지 영속 중복 방지를 보장하는 것은 아니다.
+
+HR 전용 GET /claims/{claim_id}/documents/{document_id}/items는 저장 원문 item_result를 그대로 유지하고 source_item_decisions를 별도 필드로 반환한다. 현재 문서/추출 결과에 연결된 최신 완료 review의 source_item 응답만 포함한다. 기존 policy_check.items(계산 행)과 claim.decisions(HR 승인 이력)에 새 항목을 섞지 않는다. 현재 FE는 이 결과를 렌더링하지 않으므로 알 수 없는 계산 행으로 표시하지도 않는다. 새 분류 상세 화면은 별도 FE 범위다.
+
+선행 저장 PR #89는 아직 Draft이며 계약 검토가 남았다. 최신 main을 통합해 이미 병합된 #90의 코드 중복은 main diff에서 제거한다. #89 병합 후 비교 기준을 main으로 옮겨 J5 diff만 남겨야 하며, #89 변경을 이 PR에서 몰래 병합하지 않는다.
+
+검증 기록: 병합된 고정 SDK만 설치한 새 review/dev 환경에서 전체1,313 tests 통과 후, 기능 off에서 키에 null을 추가하던 호환 문제도 수정했다. off이면 기존 main 키를 그대로 유지하고 on에서만 투영 해시/버전을 추가한다. 실제 review-worker Docker 빌드와 네트워크 차단 컨테이너에서 두 고정 revision·OCR 미설치/미로딩·컴파일된 정책 로딩도 확인했다. 운영 Release·배포·실제 Jev 호출은 실행하지 않았다. 최신 검사 수/CI는 PR 본문의 최종 기록을 따른다.
