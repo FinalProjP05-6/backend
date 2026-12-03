@@ -17,6 +17,7 @@ from document_ai.review import extract_for_review
 
 from app.config import settings
 from app.worker.extractor import ExtractionError
+from app.worker.source_items import ITEM_PROFILE_SUFFIX
 
 log = logging.getLogger("extract-worker")
 
@@ -34,12 +35,16 @@ def installed_commit() -> str:
 
 
 class DocumentAiExtractor:
-    def __init__(self, *, model_dir: Path | None, mode: str = "auto", version: str | None = None) -> None:
+    def __init__(self, *, model_dir: Path | None, mode: str = "auto", version: str | None = None,
+                 include_items: bool = False) -> None:
         commit = version or installed_commit()
         # Stored as document_ai_version and used as the reuse key with input_sha256. Results of
         # another mode must not be reused, so non-default modes are marked; auto keeps the plain
         # commit so results saved before modes were configurable stay reusable.
         self.version = commit if mode == "auto" else f"{commit}+{mode}"
+        self._include_items = include_items
+        if include_items:
+            self.version += ITEM_PROFILE_SUFFIX
         self._model_dir = model_dir
         self._mode = mode
         # One OCR reader per worker process, created in warm_up() and passed to every call.
@@ -47,7 +52,8 @@ class DocumentAiExtractor:
 
     @classmethod
     def from_settings(cls) -> "DocumentAiExtractor":
-        return cls(model_dir=settings.document_ai_model_dir, mode=settings.document_ai_mode)
+        return cls(model_dir=settings.document_ai_model_dir, mode=settings.document_ai_mode,
+                   include_items=settings.document_ai_include_items)
 
     def warm_up(self) -> float:
         """Load the OCR models once at worker start. A deployment problem (MODEL_NOT_CONFIGURED,
@@ -76,8 +82,10 @@ class DocumentAiExtractor:
         # Tuition is document-ai's default: the call stays exactly as before, so a document-ai
         # without scenarios (the pinned ca067a8) keeps working. Others are passed explicitly.
         scenario = {} if scenario_id == "tuition" else {"scenario_id": scenario_id}
+        # Source items are a tuition projection; document-ai refuses them for other scenarios.
+        items = self._include_items and scenario_id == "tuition"
         try:
-            return extract_for_review(
+            result = extract_for_review(
                 path,
                 document_id=document_id,
                 extraction_run_id=extraction_run_id,
@@ -88,6 +96,10 @@ class DocumentAiExtractor:
                 mode=self._mode,
                 **scenario,
                 **self._reader_options(),
+                **({"include_items": True} if items else {}),
             )
+            if items and not isinstance(result.get("item_result"), dict):
+                raise ExtractionError("UNEXPECTED_RESULT", "requested item projection is absent")
+            return result
         except DocumentAiError as e:
             raise ExtractionError(e.code, str(e)) from e

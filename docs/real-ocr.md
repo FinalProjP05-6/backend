@@ -34,7 +34,7 @@ cd backend && docker compose up
 - extract-worker 이미지에는 `EXTRACTOR=document_ai`, `DOCUMENT_AI_MODEL_DIR=/opt/models`가 기본으로 들어 있습니다. `.env`에 `EXTRACTOR=mock`을 쓰면 목업으로 돌릴 수 있습니다.
 - 판독 모드는 `DOCUMENT_AI_MODE`(`auto` 기본, `paddle`, `accurate`). `accurate`는 기울기·회전 보정, PDF 대조, 제한된 확대 재판독, 누락값 복구를 더 하며 외부 모델은 부르지 않습니다(`preprocess` extra 필요, extract 그룹에 포함). 클러스터는 deploy의 extract-worker 환경변수로 켭니다(#85).
 - 추출 결과 재사용 키는 `input_sha256` + `document_ai_version`입니다. `auto`가 아닌 모드는 `document_ai_version`에 `<커밋>+<모드>`로 표시해 다른 모드의 결과를 재사용하지 않습니다. `auto`는 커밋만 써서 이전 결과와 호환됩니다.
-- 문서 시나리오(#95): 신청의 `program_code`로 서버가 시나리오를 고르고(`app/worker/scenarios.py`), 시나리오별로 허용하는 계약 버전이 따로 있습니다. 신청값이 없는 신청은 학자금입니다. 학자금이 아닌 시나리오는 `document_ai_version`에 `+scenario=<id>`를 붙여, 같은 파일이라도 학자금 결과를 재사용하지 않습니다. 학자금 호출은 이전과 같아서(document-ai에 `scenario_id`를 넘기지 않음) 기존 결과도 그대로 재사용됩니다. 지금 등록된 지원 종류는 학자금뿐이고, 자동차등록증(document-ai #177)은 지원 종류 코드·정책·검수 처리를 정한 뒤 추가합니다.
+- 문서 시나리오(#95): 신청의 `program_code`로 서버가 시나리오를 고르고(`app/worker/scenarios.py`), 시나리오별로 허용하는 계약 버전이 따로 있습니다. 신청값이 없는 신청은 학자금입니다. 학자금이 아닌 시나리오는 `document_ai_version`에 `+scenario=<id>`를 붙여, 같은 파일이라도 학자금 결과를 재사용하지 않습니다. 학자금 호출은 이전과 같아서(document-ai에 `scenario_id`를 넘기지 않음) 기존 결과도 그대로 재사용됩니다. 원문 항목(`+items-v1`)은 학자금에서만 요청하므로 다른 시나리오의 버전에서는 뺍니다. 표시가 길어져 `document_ai_version`을 128자로 늘렸습니다(마이그레이션 0012). 지금 등록된 지원 종류는 학자금뿐이고, 자동차등록증(document-ai #177)은 지원 종류 코드·정책·검수 처리를 정한 뒤 추가합니다.
 
 ## 비공개 레포 의존성: 토큰 대신 옆 폴더 clone
 
@@ -205,3 +205,12 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
 - ~~**#18 머지 후 SHA 교체**~~ → **교체함 (11/13, 이슈 #25, main `4d0e2cf`)**. 당시 기록: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.
+
+### 원문 항목 선택적 저장 (계약 검토용)
+
+`DOCUMENT_AI_INCLUDE_ITEMS=false`가 기본입니다. 켜면 `include_items=True`로 받은
+원문 항목을 `extraction_results.item_result`에 별도 저장합니다(마이그레이션 0011 선행).
+HR 전용 `GET /claims/{claim_id}/documents/{document_id}/items`로 조회할 수 있으며,
+기존 reading·J5·금액 계산에는 섞지 않습니다. 계약 검토와 전후 검증은
+[source-items-handoff.md](source-items-handoff.md),
+[문서별 결과](source-items-evaluation.md)를 참조하세요.

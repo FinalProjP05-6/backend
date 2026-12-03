@@ -126,3 +126,23 @@ def test_mock_refuses_other_scenarios_instead_of_answering_with_tuition(upload, 
     run_once(PostgresJobQueue(), MockExtractor(sleep=lambda _: None))
     job = _job(up["job_id"])
     assert (job.status, job.last_error_code) == ("failed", "INVALID_SCENARIO")
+
+
+def test_longest_version_is_saved_and_drops_the_tuition_items_mark(upload, monkeypatch):
+    # <commit>+accurate+items-v1 read as vehicle_registration: over 64 characters before 0012.
+    vehicle = Scenario("vehicle_registration", OTHER.extraction_schema_versions, OTHER.review_schema_versions)
+    monkeypatch.setitem(scenarios.SCENARIOS, "OTHER", vehicle)
+
+    class Long(Recording):
+        version = "a" * 40 + "+accurate+items-v1"
+
+        def extract(self, path, *, scenario_id="tuition", **ids):
+            result = super().extract(path, scenario_id=OTHER.scenario_id, **ids)
+            self.scenarios[-1] = scenario_id
+            return result
+
+    up = upload()
+    _set_program(up["claim_id"], "OTHER")
+    run_once(PostgresJobQueue(), Long())
+    assert _job(up["job_id"]).status == "succeeded"
+    assert _result(up["document_id"]).document_ai_version == "a" * 40 + "+accurate+scenario=vehicle_registration"

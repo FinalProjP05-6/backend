@@ -110,13 +110,16 @@ class ExtractionResult(Base):
     extraction_schema_version: Mapped[str] = mapped_column(String(64))
     review_schema_version: Mapped[str] = mapped_column(String(64))
     # document-ai commit that produced the JSON, or "mock".
-    document_ai_version: Mapped[str] = mapped_column(String(64))
+    # <commit>[+<mode>][+items-v1 | +scenario=<id>] (app/worker/scenarios.py). 128 since #95.
+    document_ai_version: Mapped[str] = mapped_column(String(128))
     # Set when the JSON was copied from an earlier row (same input_sha256 + document_ai_version)
     # instead of running document-ai again. The JSON then keeps that row's document/run ids.
     reused_from_id: Mapped[int | None] = mapped_column(ForeignKey("extraction_results.id"))
     extraction: Mapped[dict[str, Any]] = mapped_column(JSONB)
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
     timing: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Opt-in producer sidecar, never merged into fields/tables or calculation inputs.
+    item_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # app.worker.bundle.bundle_sha256(extraction, review). The review job queued for this row has the
     # same value as input_sha256; that is how a review is tied to this extraction (not by job ids).
     bundle_sha256: Mapped[str] = mapped_column(String(64))

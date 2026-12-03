@@ -416,6 +416,27 @@ def get_claim(
     return _claim_view(session, visible_claim(session, claim_id, actor))
 
 
+@router.get("/{claim_id}/documents/{document_id}/items")
+def get_source_items(
+    claim_id: int,
+    document_id: int,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("hr")),
+) -> dict[str, Any]:
+    """Opt-in saved source items for HR; original reading and J5 contracts stay unchanged."""
+    from app.worker.source_items import hr_handoff
+    claim = visible_claim(session, claim_id, actor)
+    view = _claim_view(session, claim)
+    document = next((d for d in view.documents if d.id == document_id), None)
+    if document is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+    if not isinstance(document.reading, Reading):
+        return {"schema_version":"be-source-items-v1-draft", "status":"not_available",
+                "reason":"EXTRACTION_NOT_COMPLETED", "item_result":None}
+    record = session.get(ExtractionResult, document.reading.result_id)
+    return hr_handoff(record)
+
+
 def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
     if not isinstance(pc, PolicyCheck):
         return pc
