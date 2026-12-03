@@ -63,6 +63,9 @@ def test_required_preserves_the_meaning_of_missing_and_uncertain_states(state, r
 @pytest.mark.parametrize("block,facts,expected", [
     (EqualsCheck(kind="equals", left="x", right="y"), {"x": value(1), "y": value(1)}, "pass"),
     (EqualsCheck(kind="equals", left="x", right="y"), {"x": value(1), "y": value(2)}, "fail"),
+    # on_miss=review: only the mismatch result changes; types and missing values behave the same.
+    (EqualsCheck(kind="equals", left="x", right="y", on_miss="review"), {"x": value(1), "y": value(2)}, "review"),
+    (EqualsCheck(kind="equals", left="x", right="y", on_miss="review"), {"x": value(1), "y": value(1)}, "pass"),
     (EqualsCheck(kind="equals", left="x", right="y"), {"x": value(1), "y": value(True)}, "review"),
     (EqualsCheck(kind="equals", left="x", right="y"), {"x": value(1), "y": value("1")}, "review"),
     (EqualsCheck(kind="equals", left="x", right="y"), {"x": value("a"), "y": value(" a")}, "fail"),

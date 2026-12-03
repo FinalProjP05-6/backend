@@ -380,3 +380,20 @@ Decision AI #73이 main의 `225f6a541bb9eaa907732d35baa12cf355ea7edd`로 병합�
 ### #87 승인 후 정리 (2026-12-03)
 
 형민님의 승인 코멘트에 따라 observe 허용 목록에서도 doc_seal을 제거해 readability만 유지하고, 현재 합의와 충돌하는 개선 우선순위 문장을 삭제했다. 선행 #81의 병합된 SDK 고정을 포함한 기준에서 전체 `1,275 passed`를 확인했다. 이번 변경은 날인 제외 범위이며 판독성·J5/J7·계산과 전송 승인 기준은 유지한다. 원격 CI와 main 기준 정리 후 병합하며 운영 배포는 별도다.
+
+
+### 자동 연결 예제 v2: 문서 종류·학교·학기 규칙 대조 (#92)
+
+v1에서는 문서 종류(J1)·학교(J3)·학기(J4)가 Jev 판단이 필요한 조건이라, 미검토 발췌를 보내지 않는 위 규칙 때문에 새 업로드에서 항상 보류됐다. 12/3 팀 결정에 따라 신청값·명부·문서 판독 결과로 직접 대조할 수 있는 조건은 규칙으로 판단하는 `TUITION-AUTOMATIC-v2-draft`(`policies/examples/tuition_automatic_v2_*.yaml`)를 추가한다. v1 파일과 검토 문맥 경로는 그대로 둔다.
+
+| 조건 | v2 판단 | 확정 못 하면 |
+|---|---|---|
+| J1 문서 종류 | `extraction.document_type`이 지원 종류(증명서·납입표·영수증) | `unknown`이면 HR 확인(review). 납입 영수증 제출 요건(`doc_required`)은 별도 검사 그대로 |
+| J3 학교 | 학교 명부의 단일 후보 종류(`registry.school_type`) | 명부에 없거나 후보가 여럿이면 HR 확인. 유사 후보·부설기관 표기의 J3 기관 유형 후보는 기존처럼 검수 기록에 보충 정보로만 남김 |
+| J4 학기 | 신청 `academic_year`·`semester`와 증빙 `document.academic_year`·`document.semester`가 같음 | 다르거나 읽지 못했으면 HR 확인(OCR 오독일 수 있어 fail로 보지 않음). 계절학기 신청은 비교 값이 없어 HR 확인 |
+| J5·J6·J7 | v1과 같음 | v1과 같음 |
+
+- 입력 연결: `application.<id>`는 `app.application.rule_facts`(학년도, 정규 학기 1·2를 문서와 같은 정수로)에서, `extraction.document_type`은 document-ai 결과에서 읽는다. 학생 이름 등 개인정보는 fact로 내보내지 않는다. 고정 입력(fixture)으로 이 값들을 채울 수 없다. `INPUT_RULES_VERSION`을 `review-inputs-v4`로 올려 이전 입력의 검수 결과를 재사용하지 않는다.
+- 규칙 확장: `equals`·`allowed_values` 검사에 `on_miss: review`를 지정하면 불일치가 fail이 아니라 HR 확인이 된다. 생략하면 기존처럼 fail이다. 정책 v1 형식에서는 쓸 수 없다.
+- HR이 J1·J4 예외나 J6·J7을 Jev로 판단 요청하는 기능은 별도 작업이다.
+- 선택: Dockerfile이 `/srv/review-policies/examples/tuition_automatic_v2.json`으로 컴파일한다. 배포 반영은 deploy 레포에서 `REVIEW_POLICY_PATH`를 바꾼다.
