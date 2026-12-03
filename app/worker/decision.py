@@ -201,7 +201,7 @@ class DecisionAiClient:
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 
     def observe(self, request, *, policy):
-        if request.get("condition_id") not in {"doc_seal","readability"} or request.get("policy_version")!=policy.ref.policy_version:
+        if request.get("condition_id") not in {"readability"} or request.get("policy_version")!=policy.ref.policy_version:
             raise PolicyValidationError("기술 관찰 요청과 정책이 다릅니다.")
         model=self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model,provider=RuntimeObservationProvider(policy),client=self._client).model_dump(mode="json")
