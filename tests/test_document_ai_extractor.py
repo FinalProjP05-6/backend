@@ -31,7 +31,10 @@ def fake(monkeypatch):
         calls["review"].append(kwargs)
         if state["raise"]:
             raise FakeDocumentAiError(state["raise"], "fail")
-        return {"extraction": {}, "review": {}, "timing": {}}
+        result = {"extraction": {}, "review": {}, "timing": {}}
+        if kwargs.get("include_items"):
+            result["item_result"] = {}
+        return result
 
     pkg = types.ModuleType("document_ai")
     errors = types.ModuleType("document_ai.errors")
@@ -121,3 +124,25 @@ def test_api_and_default_worker_do_not_import_document_ai():
 
     assert isinstance(make_extractor(), MockExtractor)
     assert "document_ai" not in sys.modules
+
+
+def test_source_items_are_explicitly_opt_in_and_have_a_separate_reuse_key(fake, tmp_path):
+    module,calls,_=fake
+    off=module.DocumentAiExtractor(model_dir=tmp_path,mode='accurate',version='a'*40)
+    on=module.DocumentAiExtractor(model_dir=tmp_path,mode='accurate',version='a'*40,include_items=True)
+    off.extract(tmp_path/'a.pdf',document_id='7',extraction_run_id='run-1')
+    on.extract(tmp_path/'a.pdf',document_id='7',extraction_run_id='run-1')
+    assert 'include_items' not in calls['review'][0]
+    assert calls['review'][1]['include_items'] is True
+    assert off.version=='a'*40+'+accurate'
+    assert on.version==off.version+'+items-v1'
+    assert len(on.version)<=64
+
+
+def test_requested_but_missing_projection_is_a_system_contract_error(fake, tmp_path, monkeypatch):
+    module,_,_=fake
+    monkeypatch.setattr(module,"extract_for_review",lambda *a,**k:{"extraction":{},"review":{},"timing":{}})
+    producer=module.DocumentAiExtractor(model_dir=tmp_path,version='abc',include_items=True)
+    with pytest.raises(ExtractionError) as error:
+        producer.extract(tmp_path/'a.pdf',document_id='7',extraction_run_id='run-1')
+    assert error.value.code=='UNEXPECTED_RESULT'

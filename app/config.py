@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # accurate: also deskew/rotation, PDF cross-check, limited zoomed re-reading and missing-value
     # recovery; no external model calls. Slower and needs the `preprocess` extra (in the extract group).
     document_ai_mode: Literal["auto", "paddle", "accurate"] = "auto"
+    # Draft HR sidecar only. Does not change J5 or calculation inputs; consumer review first.
+    document_ai_include_items: bool = False
 
     # review-worker. Must exceed the longest check + Decision AI run (see extract_lease_seconds).
     review_lease_seconds: int = 300

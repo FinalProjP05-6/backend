@@ -204,3 +204,12 @@ extract-worker는 문서(작업 시도)마다 JSON 한 줄을 남깁니다(`app/
 - **태관 님과 12MP 사진 처리 방식 결정**: 위 "확인 필요" 참고.
 - **Reader 주입 인터페이스**: document-ai에 추가되면 `_reader_options()`를 바꾸고 위 표를 다시 잽니다.
 - ~~**#18 머지 후 SHA 교체**~~ → **교체함 (11/13, 이슈 #25, main `4d0e2cf`)**. 당시 기록: #18이 머지되고 main SHA를 받을 때까지 `4f8af6f`를 유지합니다(11/12). squash 머지면 커밋이 바뀌고 `feature/15-port-document-reading` 브랜치가 지워질 수 있습니다. 그러면 새 clone에 `4f8af6f`가 없어 빌드가 실패하므로, SHA를 받으면 바로 `pyproject.toml`의 `rev`와 lock을 바꿔야 합니다.
+
+### 원문 항목 선택적 저장 (계약 검토용)
+
+`DOCUMENT_AI_INCLUDE_ITEMS=false`가 기본입니다. 켜면 `include_items=True`로 받은
+원문 항목을 `extraction_results.item_result`에 별도 저장합니다(마이그레이션 0011 선행).
+HR 전용 `GET /claims/{claim_id}/documents/{document_id}/items`로 조회할 수 있으며,
+기존 reading·J5·금액 계산에는 섞지 않습니다. 계약 검토와 전후 검증은
+[source-items-handoff.md](source-items-handoff.md),
+[문서별 결과](source-items-evaluation.md)를 참조하세요.

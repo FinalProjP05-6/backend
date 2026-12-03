@@ -117,6 +117,8 @@ class ExtractionResult(Base):
     extraction: Mapped[dict[str, Any]] = mapped_column(JSONB)
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
     timing: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Opt-in producer sidecar, never merged into fields/tables or calculation inputs.
+    item_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # app.worker.bundle.bundle_sha256(extraction, review). The review job queued for this row has the
     # same value as input_sha256; that is how a review is tied to this extraction (not by job ids).
     bundle_sha256: Mapped[str] = mapped_column(String(64))
