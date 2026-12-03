@@ -47,4 +47,4 @@ extract = [
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "ca067a8837536d49989e5316e991a18b657892ec" }
 
 # Decision AI #72 evidence linkage, pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "11c9bdd4c65da7a0623019524dd968384b462ce6" }
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "225f6a541bb9eaa907732d35baa12cf355ea7edd" }

@@ -133,7 +133,7 @@ dev = [
 extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=ca067a8837536d49989e5316e991a18b657892ec" }]
 review = [
     { name = "pymupdf", specifier = ">=1.26,<2" },
-    { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=11c9bdd4c65da7a0623019524dd968384b462ce6" },
+    { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=225f6a541bb9eaa907732d35baa12cf355ea7edd" },
 ]
 
 [[package]]
@@ -1399,7 +1399,7 @@ wheels = [
 [[package]]
 name = "skala-decision-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/decision-ai?rev=11c9bdd4c65da7a0623019524dd968384b462ce6#11c9bdd4c65da7a0623019524dd968384b462ce6" }
+source = { git = "https://github.com/FinalProjP05-6/decision-ai?rev=225f6a541bb9eaa907732d35baa12cf355ea7edd#225f6a541bb9eaa907732d35baa12cf355ea7edd" }
 dependencies = [
     { name = "pydantic" },
     { name = "python-dotenv" },
