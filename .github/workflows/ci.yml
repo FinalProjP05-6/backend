@@ -36,7 +36,7 @@ jobs:
     env:
       # CI-only throwaway database credentials, not secrets.
       DATABASE_URL: postgresql+psycopg://app:app@localhost:5432/app
-      # document-ai (private) lives in the `extract` dependency group, which CI never installs.
+      # Private SDKs live in optional extract/review groups, which keyless CI never installs.
       EXTRACTOR: mock
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # API and keyless review target. Real review-worker needs the private Decision AI context.
+      # API and keyless review target. Real review-worker needs both private SDK contexts.
       - run: docker build --target api -t backend-api:ci .
       # Also compiles the integration example policy (--require-executable fails the build).
       - run: docker build --target review-worker-mock -t backend-review-worker:ci .

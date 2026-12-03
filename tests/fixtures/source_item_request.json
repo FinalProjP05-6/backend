@@ -1,0 +1,174 @@
+{
+  "schema_version": "decision-common-request-v3-draft",
+  "request_id": "source-request",
+  "condition_id": "item_class",
+  "target": {
+    "kind": "source_item",
+    "document_id": "SYNTHETIC-SOURCE-FEE",
+    "extraction_run_id": "RUN-SOURCE-FEE",
+    "item_id": "source-fee"
+  },
+  "documents": [
+    {
+      "schema_version": "document-result-v1-draft",
+      "document_id": "SYNTHETIC-SOURCE-FEE",
+      "extraction_run_id": "RUN-SOURCE-FEE",
+      "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scenario_id": "tuition",
+      "document_type": "tuition_receipt",
+      "extraction_status": "completed",
+      "quality_status": "extracted",
+      "authenticity_status": "not_checked",
+      "fields": {},
+      "tables": [],
+      "evidence": [
+        {
+          "id": "term",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "2026학년도 2학기",
+          "bbox": [
+            10,
+            10,
+            160,
+            30
+          ],
+          "recognition_score": 0.99
+        },
+        {
+          "id": "fee",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "수업료",
+          "bbox": [
+            10,
+            60,
+            80,
+            80
+          ],
+          "recognition_score": 0.99
+        },
+        {
+          "id": "value",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "1,200,000",
+          "bbox": [
+            180,
+            60,
+            260,
+            80
+          ],
+          "recognition_score": 0.99
+        }
+      ],
+      "issues": [],
+      "pages": [
+        {
+          "page": 1,
+          "width": 300,
+          "height": 200
+        }
+      ]
+    }
+  ],
+  "policy_version": "TEST-REG-v1",
+  "rule_results": [],
+  "context": {
+    "item_result": {
+      "schema_version": "document-items-v1-draft",
+      "document_id": "SYNTHETIC-SOURCE-FEE",
+      "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": [
+        {
+          "id": "term",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "2026학년도 2학기",
+          "bbox": [
+            10,
+            10,
+            160,
+            30
+          ],
+          "recognition_score": 0.99
+        },
+        {
+          "id": "fee",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "수업료",
+          "bbox": [
+            10,
+            60,
+            80,
+            80
+          ],
+          "recognition_score": 0.99
+        },
+        {
+          "id": "value",
+          "document_id": "SYNTHETIC-SOURCE-FEE",
+          "page": 1,
+          "text": "1,200,000",
+          "bbox": [
+            180,
+            60,
+            260,
+            80
+          ],
+          "recognition_score": 0.99
+        }
+      ],
+      "items": [
+        {
+          "item_id": "source-fee",
+          "page": 1,
+          "row_id": "value",
+          "raw_label": "수업료",
+          "canonical_label": "수업료",
+          "category": "tuition",
+          "raw_amount": "1,200,000",
+          "normalized_amount": 1200000,
+          "unit": "KRW",
+          "amount_role": "cost",
+          "kind": "detail",
+          "origin": "observed",
+          "status": "extracted",
+          "amount_status": "extracted",
+          "role_status": "extracted",
+          "breakdown_status": "not_applicable",
+          "amount_state": "present",
+          "label_evidence_refs": [
+            "fee"
+          ],
+          "value_evidence_refs": [
+            "value"
+          ],
+          "evidence_refs": [
+            "fee",
+            "value"
+          ],
+          "period": {
+            "payment_month": null,
+            "academic_year": 2026,
+            "semester": 2,
+            "source": "document_term",
+            "evidence_refs": [
+              "term"
+            ]
+          },
+          "zone": null,
+          "reason": "",
+          "method": "existing_public_table_cell",
+          "aggregation": "not_automatically_summed"
+        }
+      ],
+      "calculations": [],
+      "diagnostics": [],
+      "notice": "Synthetic source-item consumer fixture"
+    },
+    "external_text_reviewed": true,
+    "text_origin": "synthetic"
+  }
+}
