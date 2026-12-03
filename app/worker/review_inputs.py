@@ -6,8 +6,10 @@ Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" 
   paid_amount <- review.fields.paid_amount, items <- extraction.tables rows of kind=detail with their
   cells.paid_amount. Each value goes through the Rule Engine's to_rule_value(), so not_found stays
   unavailable and is never turned into 0 or "미기재".
-- application: what the applicant entered with the claim (claims.application). Today only
-  requested_amount, which wins over the fixture.
+- application: what the applicant entered with the claim (claims.application). requested_amount, which
+  wins over the fixture, and application.<id> facts from app.application.rule_facts (academic_year,
+  semester) for policies that compare them with the document.
+- document type: document-ai's extraction.document_type as the fact extraction.document_type.
 - fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
   (HR records, application history, requested amount, scholarship review).
 - none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
@@ -25,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from app.application import APPLICATION_PREFIX, rule_facts
 from app.rule_engine.document_values import to_rule_value
 from app.rule_engine.engine import referenced_fact_keys
 from app.rule_engine.policy_schemas import PolicyDefinition
@@ -34,12 +37,13 @@ FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
 # How inputs are derived from the saved results. Part of the review reuse key (app/worker/review.py):
 # change it whenever this module starts producing different inputs for the same extraction, so results
 # computed with the old rule are not copied.
-INPUT_RULES_VERSION = "review-inputs-v3"
+INPUT_RULES_VERSION = "review-inputs-v4"
 # document-ai document-result-v1-draft (docs/contract.md): the document types it recognizes. `unknown`
 # is the unsupported layout; it always comes with the issue code below (document_ai/contracts.py).
 SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_payment_table", "tuition_receipt"})
 UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
+DOCUMENT_TYPE_FACT = "extraction.document_type"
 MONEY_FIELDS = ("requested_amount", "deductible_amount")  # paid_amount comes from the document only
 _BE = "be_review_worker"
 
@@ -101,8 +105,9 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     unknown = sorted(set(facts) - set(input_keys))
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
-    if any(k.startswith((DOCUMENT_PREFIX, "registry.")) for k in facts):
-        raise FixtureError("document.* and registry.* values come from verified sources, not the fixture")
+    if any(k.startswith((DOCUMENT_PREFIX, "registry.", APPLICATION_PREFIX)) or k == DOCUMENT_TYPE_FACT for k in facts):
+        raise FixtureError("document.*, registry.*, application.* and extraction.document_type values come from "
+                           "verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
         raise FixtureError("fixture facts must be strings, integers or booleans")
     if any(type(v) is not int or v < 0 for v in money.values()):
@@ -142,6 +147,21 @@ def _items_add_up(items: list[dict[str, Any]], paid: dict[str, Any]) -> bool:
 def _application_value(amount: int) -> dict[str, Any]:
     return {"state": "available", "value": amount, "reason": "신청자가 입력한 금액입니다.",
             "method": "claim_application", "evidence_refs": []}
+
+
+def _entered(value: int) -> dict[str, Any]:
+    return {"state": "available", "value": value, "reason": "신청자가 입력한 값입니다.",
+            "method": "claim_application", "evidence_refs": []}
+
+
+def _document_type(extraction: dict[str, Any]) -> dict[str, Any]:
+    # `unknown` is a value (document-ai did not recognize the layout), not a missing one; the policy's
+    # allowed values decide what it means.
+    value = extraction.get("document_type")
+    if not isinstance(value, str) or not value.strip():
+        return _unavailable("문서 결과에 문서 종류가 없습니다.")
+    return {"state": "available", "value": value, "reason": "Document AI가 판정한 문서 종류입니다.",
+            "method": "document_ai_document_type", "evidence_refs": []}
 
 
 def _unsupported_layout(extraction: dict[str, Any]) -> bool:
@@ -189,6 +209,7 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
     # and Decision AI checks targets and evidence against exactly these.
     document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
     fields = review["fields"]
+    entered = rule_facts(application)
     facts: dict[str, dict[str, Any]] = {}
     sources: dict[str, dict[str, Any]] = {}
     for key in input_keys:
@@ -196,6 +217,20 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
             field_id = key.removeprefix(DOCUMENT_PREFIX)
             facts[key] = _document_value(fields.get(field_id), document, "문서 결과에 해당 필드가 없습니다.")
             sources[key] = {"source": "document", "field": f"review.fields.{field_id}"}
+        elif key.startswith(APPLICATION_PREFIX):
+            name = key.removeprefix(APPLICATION_PREFIX)
+            if name in entered:
+                facts[key] = _entered(entered[name])
+                sources[key] = {"source": "application", "field": f"claims.application.{name}"}
+            else:
+                # Entered but not comparable (계절학기), or not entered at all.
+                facts[key] = _unavailable("신청값을 증빙과 비교할 형식으로 확인할 수 없습니다."
+                                          if application and name in application else "신청서에 이 값이 없습니다.")
+                sources[key] = {"source": "application" if application and name in application else "none",
+                                "field": f"claims.application.{name}"}
+        elif key == DOCUMENT_TYPE_FACT:
+            facts[key] = _document_type(extraction)
+            sources[key] = {"source": "document", "field": "extraction.document_type"}
         elif key.startswith("registry."):
             facts[key] = _unavailable("학교 명부 조회 전입니다.")
             sources[key] = {"source": "none"}

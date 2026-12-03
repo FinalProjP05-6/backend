@@ -118,7 +118,7 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             for c in loaded.definition.conditions):
         from app.worker.upload_context import UploadContexts
         contexts=UploadContexts()
-    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("doc_seal","readability") if contexts else ())
+    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("readability",) if contexts else ())
 
 
 @dataclass
