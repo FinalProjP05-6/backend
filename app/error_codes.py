@@ -1,6 +1,6 @@
 """Job error codes and how the worker and the API treat them.
 
-document-ai codes are taken as-is from document_ai.ExtractionError (main 4d0e2cf, #18 and #27 merged).
+document-ai codes are taken as-is from document_ai.ExtractionError (main 4d0e2cf, #18 and #27 merged; unchanged through ca067a8, #83).
 BE adds its own codes only for failures that happen outside document-ai.
 Rule Engine codes (POLICY_*, RULE_ENGINE_ERROR) are not listed here: review-worker takes their
 retry flag from app/rule_engine/be_adapter.py (ERROR_CATALOG), as tests/rule_engine expects.
@@ -30,7 +30,7 @@ SCHOOL_REGISTRY_INVALID = "SCHOOL_REGISTRY_INVALID"
 CONFIG = frozenset({
     "MODEL_NOT_CONFIGURED", "MODEL_FILES_MISSING",
     "OCR_DEPENDENCY_MISSING", "PDF_DEPENDENCY_MISSING", "PREPROCESS_DEPENDENCY_MISSING",
-    "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT",
+    "INVALID_MODE", "INVALID_IDENTIFIER", "INVALID_LIMIT", "INVALID_OCR_CONFIGURATION",
     POLICY_NOT_CONFIGURED, REVIEW_FIXTURE_INVALID, DECISION_CLIENT_UNAVAILABLE,
     REVIEW_CONTEXT_INVALID,
     SCHOOL_REGISTRY_INVALID,

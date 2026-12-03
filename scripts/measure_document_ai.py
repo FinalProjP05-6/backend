@@ -11,10 +11,11 @@ which does not contain scripts/, so mount it (DATABASE_URL only satisfies settin
 One process per mode:
     python -m scripts.measure_document_ai --mode auto   FILE [--repeat 3]
     python -m scripts.measure_document_ai --mode paddle FILE
+    python -m scripts.measure_document_ai --mode accurate FILE
     python -m scripts.measure_document_ai --reader-init      # PaddleReader() alone, N times
 
-Call 1 includes loading Paddle into the process. Calls 2..N show what each document still pays
-while document-ai builds a new PaddleReader per call (see DocumentAiExtractor._reader_options).
+Like the extract-worker, the OCR models are loaded once (warm_up_seconds) and reused by every
+call (see DocumentAiExtractor._reader_options), so call times are per-document work only.
 Prints one JSON object. Only timings and statuses, no field values.
 """
 
@@ -39,6 +40,8 @@ def _rss_mb() -> float:
 
 def measure_extract(path: Path, mode: str, repeat: int) -> dict:
     extractor = DocumentAiExtractor(model_dir=settings.document_ai_model_dir, mode=mode)
+    # Same as the extract-worker: load the OCR models once, then reuse them for every call.
+    warm_up_seconds = round(extractor.warm_up(), 3)
     calls = []
     for i in range(1, repeat + 1):
         t = time.perf_counter()
@@ -47,11 +50,12 @@ def measure_extract(path: Path, mode: str, repeat: int) -> dict:
             "call": i,
             "wall_seconds": round(time.perf_counter() - t, 3),
             "timing": result["timing"],
-            "page_methods": [p["method"] for p in result["extraction"]["pages"]],
+            "page_methods": [p.get("method") for p in result["extraction"]["pages"]],
             "followup_action": result["review"]["followup"]["action"],
             "max_rss_mb": _rss_mb(),
         })
-    return {"mode": mode, "file_suffix": path.suffix, "document_ai_version": extractor.version, "calls": calls}
+    return {"mode": mode, "file_suffix": path.suffix, "document_ai_version": extractor.version,
+            "warm_up_seconds": warm_up_seconds, "calls": calls}
 
 
 def measure_reader_init(repeat: int) -> dict:
@@ -68,7 +72,7 @@ def measure_reader_init(repeat: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("file", nargs="?", type=Path)
-    parser.add_argument("--mode", choices=["auto", "paddle"], default="auto")
+    parser.add_argument("--mode", choices=["auto", "paddle", "accurate"], default="auto")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--reader-init", action="store_true")
     args = parser.parse_args()

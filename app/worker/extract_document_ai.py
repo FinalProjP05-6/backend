@@ -35,11 +35,14 @@ def installed_commit() -> str:
 
 class DocumentAiExtractor:
     def __init__(self, *, model_dir: Path | None, mode: str = "auto", version: str | None = None) -> None:
-        self.version = version or installed_commit()
+        commit = version or installed_commit()
+        # Stored as document_ai_version and used as the reuse key with input_sha256. Results of
+        # another mode must not be reused, so non-default modes are marked; auto keeps the plain
+        # commit so results saved before modes were configurable stay reusable.
+        self.version = commit if mode == "auto" else f"{commit}+{mode}"
         self._model_dir = model_dir
         self._mode = mode
-        # One OCR reader per worker process, created in warm_up(). document-ai cannot take it yet
-        # (extract_document builds its own PaddleReader per call); see _reader_options().
+        # One OCR reader per worker process, created in warm_up() and passed to every call.
         self._reader: PaddleReader | None = None
 
     @classmethod
@@ -60,9 +63,12 @@ class DocumentAiExtractor:
     def _reader_options(self) -> dict[str, Any]:
         """The only place that tells document-ai how to read with OCR.
 
-        TODO(document-ai): once extract_for_review accepts an injected reader (agreed 11/11, not
-        built yet), return {"reader": self._reader} here so the models loaded in warm_up() are reused.
-        Until then document-ai loads the models again for every document that needs OCR."""
+        After warm_up() the reader loaded there is reused (document-ai `ocr_reader`, #21), so the
+        models are not loaded again for every document. Without warm_up() (scripts, tests)
+        document-ai loads them from model_dir. document-ai refuses both at once.
+        One reader per worker process: the worker handles one job at a time."""
+        if self._reader is not None:
+            return {"ocr_reader": self._reader}
         return {"model_dir": str(self._model_dir) if self._model_dir is not None else None}
 
     def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
