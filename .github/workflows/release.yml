@@ -63,9 +63,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # extract-worker만 비공개 document-ai가 필요하다. 읽기 전용, document-ai 한 레포로 좁힌 토큰.
+      # extract-worker(OCR)와 review-worker(원문 항목 검증, OCR extras 없이 #94)가 비공개 document-ai를 쓴다.
+      # 읽기 전용, document-ai 한 레포로 좁힌 토큰.
       - name: document-ai 읽기 토큰 발급
-        if: matrix.target == 'extract-worker'
+        if: matrix.target != 'api'
         id: document-ai-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -79,13 +80,13 @@ jobs:
       # 일반 클론을 그대로 넘기면 .git 내용이 실행마다 달라 의존성 설치 단계 캐시가 한 번도 맞지 않았다(#78).
       # 그래서 고정 커밋 하나만 받아, 그 커밋에만 의존하는 최소 저장소를 만들어 넘긴다.
       - name: document-ai 고정 커밋 확인
-        if: matrix.target == 'extract-worker'
+        if: matrix.target != 'api'
         id: document-ai-rev
         run: echo "rev=$(scripts/pinned_git_context.sh rev skala-document-ai)" >> "$GITHUB_OUTPUT"
 
       # 토큰은 클론에만 쓰고 저장하지 않는다(persist-credentials: false). 이미지에도 들어가지 않는다.
       - name: document-ai 클론
-        if: matrix.target == 'extract-worker'
+        if: matrix.target != 'api'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FinalProjP05-6/document-ai
@@ -97,7 +98,7 @@ jobs:
 
       # 지문(fingerprint)이 이전 실행과 같으면 의존성 레이어 캐시가 맞는다.
       - name: document-ai 빌드 컨텍스트
-        if: matrix.target == 'extract-worker'
+        if: matrix.target != 'api'
         run: scripts/pinned_git_context.sh build skala-document-ai .document-ai-src .document-ai
 
       # review-worker는 비공개 decision-ai가 필요하다(#75). document-ai와 같은 방식으로 읽기 전용, 한 레포로 좁힌
@@ -133,6 +134,17 @@ jobs:
         if: matrix.target == 'review-worker'
         run: scripts/pinned_git_context.sh build skala-decision-ai .decision-ai-src .decision-ai
 
+      # 타깃별로 Dockerfile이 마운트하는 비공개 SDK 빌드 컨텍스트. review-worker는 두 개라 줄마다 하나씩 넘긴다.
+      - name: 빌드 컨텍스트 목록
+        id: contexts
+        run: |
+          case "${{ matrix.target }}" in
+            extract-worker) list="document-ai=./.document-ai" ;;
+            review-worker) list=$'decision-ai=./.decision-ai\ndocument-ai=./.document-ai' ;;
+            *) list="" ;;
+          esac
+          { echo "list<<CONTEXTS"; echo "$list"; echo "CONTEXTS"; } >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
@@ -150,7 +162,7 @@ jobs:
           push: true
           tags: ${{ env.STAGING_REPO }}:${{ matrix.target }}-${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          build-contexts: ${{ matrix.target == 'extract-worker' && 'document-ai=./.document-ai' || matrix.target == 'review-worker' && 'decision-ai=./.decision-ai' || '' }}
+          build-contexts: ${{ steps.contexts.outputs.list }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           provenance: false
