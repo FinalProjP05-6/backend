@@ -52,6 +52,16 @@ class DecisionContexts:
     def resolve(self, condition_id, target, policy, bundle, submission_id, *, source_path=None):
         if condition_id == "doc_seal":
             return {}
+        if condition_id == "item_class" and target.get("kind") == "source_item":
+            document_target = {k:v for k,v in target.items() if k != "item_id"} | {"kind":"document"}
+            key = self._key("document_approval", document_target, policy.model_dump(mode="json"),
+                bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
+            approval = self.approvals.get(key)
+            if approval is None or approval.text is None:
+                return {}
+            return {"external_text_reviewed": approval.text.external_text_reviewed,
+                    "text_origin": approval.text.text_origin, "approved_evidence_ids": approval.text.evidence_ids}
+
         key = self._key(condition_id, target, policy.model_dump(mode="json"),
                         bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
         # 원문 객체를 공유하지 않는다. 이전 제출본·정책의 문맥으로 대체하지 않는다.

@@ -133,13 +133,16 @@ class _Loaded:
     reuse_key: str
     prior: ReviewResult | None
     storage_key: str | None = None
+    item_result: dict | None = None
 
 
 def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
-               application: dict[str, Any] | None) -> str:
+               application: dict[str, Any] | None, item_result=None) -> str:
     # The application is an input too (requested_amount): the same file under another claim with a
     # different application must not reuse this result.
     return canonical_sha256({
+        "source_item_classification": {"enabled":settings.review_source_item_classification,
+            "version":"source-item-j5-v1-draft", "sha256":canonical_sha256(item_result)} if settings.review_source_item_classification else None,
         "input_sha256": job.input_sha256,
         "policy": setup.policy.ref.model_dump(),
         "fixture_sha256": setup.fixture.sha256 if setup.fixture else None,
@@ -170,13 +173,13 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         application = session.scalar(
             select(Claim.application).join(Document, Document.claim_id == Claim.id)
             .where(Document.id == job.document_id))
-        reuse_key = _reuse_key(job, setup, client, application)
+        reuse_key = _reuse_key(job, setup, client, application, row.item_result)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
-                       application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)))
+                       application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result)
 
 
 @dataclass
@@ -267,6 +270,21 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         raise RetryLater() from None
     except StorageError as error:
         raise PermanentError(error.code) from None
+    if settings.review_source_item_classification:
+        from app.worker.source_item_decisions import execute_source_item_decisions
+        try:
+            extra = execute_source_item_decisions(
+                view=data.item_result, bundle=bundle, client=client, policy=setup.policy,
+                legacy_responses=decisions.responses,
+                initial=initial, checked=checked, contexts=contexts, run_id=job.run_id,
+                result_id=data.result_id, attempt_count=job.attempt_count, max_attempts=job.max_attempts)
+        except DecisionRetry:
+            raise RetryLater() from None
+        decisions.requests.extend(extra.requests)
+        decisions.responses.extend(extra.responses)
+        decisions.errors.extend(extra.errors)
+        decisions.execution.extend(extra.execution)
+        decisions.seconds += extra.seconds
     inputs.record["decision_client"] = {"version":client.version,"provenance":getattr(client,"provenance",None)}
     inputs.record["decision_execution"] = decisions.execution + observations.execution
     inputs.record["decision_context_source"] = {"version": setup.contexts.version if setup.contexts else None,
