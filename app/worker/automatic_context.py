@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 VERSION = 'automatic-context-v1'
 TEXT_CONDITIONS = frozenset({'document_kind','school_official','term_regular','scholarship_class','payment_status'})
-IMAGE_CONDITIONS = frozenset({'doc_seal','readability'})
+IMAGE_CONDITIONS = frozenset({'readability'})
 PATTERNS = {
     'document_kind': r'교육비납입|등록금.*확인|등록금납입|납입금증명|등록사실확인|수납영수',
     'school_official': r'대학교|전문대|대학원|고등학교|평생교육|학점은행|어학|언어과정',

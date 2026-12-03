@@ -50,6 +50,8 @@ class DecisionContexts:
         return json.dumps([condition_id, target, policy, digest, submission_id], sort_keys=True, ensure_ascii=False)
 
     def resolve(self, condition_id, target, policy, bundle, submission_id, *, source_path=None):
+        if condition_id == "doc_seal":
+            return {}
         key = self._key(condition_id, target, policy.model_dump(mode="json"),
                         bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
         # 원문 객체를 공유하지 않는다. 이전 제출본·정책의 문맥으로 대체하지 않는다.

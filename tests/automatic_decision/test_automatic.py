@@ -75,15 +75,15 @@ def test_image_material_is_prepared_only_from_bound_reviewed_original(policy,dat
     b=data[0];f=tmp_path/'original.png';Image.new('RGB',(800,320),'white').save(f)
     b['extraction']['source_sha256']=hashlib.sha256(f.read_bytes()).hexdigest()
     b['review']['source_sha256']=b['extraction']['source_sha256']
-    def modify(a):a['images']={'doc_seal':{'page':1,'render_size':[800,320],'region':[0,0,800,320],
+    def modify(a):a['images']={'readability':{'page':1,'render_size':[800,320],'region':[0,0,800,320],
         'evidence_ids':['auto-title'],'image_origin':'synthetic','external_image_reviewed':True,'region_confirmed':True}}
     ctx=contexts(policy,data,tmp_path,modify);target={'kind':'document',**data[1].document.model_dump()}
-    raw=ctx.resolve('doc_seal',target,policy.ref,b,'submission-test',source_path=f)
-    assert raw['seal_region_confirmed'] and raw['image_base64']
+    raw=ctx.resolve('readability',target,policy.ref,b,'submission-test',source_path=f)
+    assert raw['text_region_confirmed'] and raw['image_base64']
     stored=stored_request({'context':raw,'documents':[b]},1)
     assert 'image_base64' not in stored['context'] and stored['context']['image_sha256']==raw['image_sha256']
     f.write_bytes(b'changed')
-    assert ctx.resolve('doc_seal',target,policy.ref,b,'submission-test',source_path=f)=={}
+    assert ctx.resolve('readability',target,policy.ref,b,'submission-test',source_path=f)=={}
 
 
 def test_observation_results_are_stored_separately_from_calculation(policy,data,tmp_path):
@@ -91,7 +91,7 @@ def test_observation_results_are_stored_separately_from_calculation(policy,data,
     b,inputs,initial,checked,_=data
     obs=execute_observations(condition_ids=('doc_seal','readability'),initial=initial,checked=checked,
         policy=policy,bundle=b,client=client(sdk),contexts=ctx,run_id='run',result_id=1,attempt_count=1,max_attempts=2)
-    assert len(obs.responses)==2 and all(r['execution_status']=='skipped' for r in obs.responses)
+    assert len(obs.responses)==1 and all(r['execution_status']=='skipped' for r in obs.responses)
     assert not obs.conditions
     assert finish(policy,data,base).amount==3_000_000
 
@@ -134,11 +134,12 @@ def test_worker_uses_storage_images_and_keeps_observations_out_of_money(policy,d
         SimpleNamespace(**b,result_id=1,application=None,storage_key=key),setup,consumer)
     assert outcome.calculation_result['status']=='calculated', [(r['condition_id'],r['status'],r['reason']) for r in outcome.calculation_result['condition_results']]
     assert outcome.calculation_result['amount']==3_000_000
-    assert {'doc_seal','readability'} <= {next(iter(k['questions'])) for k in sdk.calls}
+    assert 'readability' in {next(iter(k['questions'])) for k in sdk.calls}
+    assert 'doc_seal' not in {next(iter(k['questions'])) for k in sdk.calls}
     assert all(d['condition_id'] not in {'doc_seal','readability'} for d in outcome.calculation_request['decisions'])
-    assert len(outcome.decision_responses)==8
+    assert len(outcome.decision_responses)==7
     assert all('image_base64' not in r['context'] for r in outcome.decision_requests)
-    assert sum(r.get('purpose')=='technical_observation_not_calculation' for r in outcome.inputs.record['decision_execution'])==2
+    assert sum(r.get('purpose')=='technical_observation_not_calculation' for r in outcome.inputs.record['decision_execution'])==1
 
 
 def test_real_client_version_fits_database_and_retains_full_provenance(monkeypatch):
@@ -151,3 +152,14 @@ def test_real_client_version_fits_database_and_retains_full_provenance(monkeypat
     assert len(consumer.version)<=64
     assert consumer.provenance['library']=='a'*40
     assert consumer.version.startswith('jev-')
+
+
+def test_retired_seal_does_not_prepare_even_legacy_reviewed_image(policy,data,tmp_path):
+    from unittest.mock import Mock
+    from app.worker.decision_material import build_image_context
+    ctx=contexts(policy,data,tmp_path)
+    target={'kind':'document',**data[1].document.model_dump()}
+    assert ctx.resolve('doc_seal',target,policy.ref,data[0],'submission-test')=={}
+    path=Mock()
+    assert build_image_context('doc_seal',data[0],Mock(),path)=={}
+    assert path.mock_calls==[]

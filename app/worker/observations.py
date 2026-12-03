@@ -10,7 +10,9 @@ def execute_observations(*, condition_ids, initial, checked, policy, bundle, cli
                          run_id,result_id,attempt_count,max_attempts):
     out=Decisions();rules=[r.to_decision_rule() for r in checked.results]
     for cid in condition_ids:
-        if cid not in {'doc_seal','readability'}:raise ValueError('Unsupported technical observation')
+        if cid == 'doc_seal':
+            continue  # Permanently retired; no material preparation or SDK call.
+        if cid not in {'readability'}:raise ValueError('Unsupported technical observation')
         for document in initial.documents:
             target={'kind':'document',**document.model_dump()}
             ctx=contexts.resolve(cid,target,policy.ref,bundle,initial.submission_id) if contexts else {}

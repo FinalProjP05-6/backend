@@ -6,7 +6,7 @@ from PIL import Image, ImageOps, ImageDraw
 
 
 def build_image_context(condition_id,bundle,approval,path):
-    if approval is None or condition_id not in approval.images or path is None:
+    if condition_id != 'readability' or approval is None or condition_id not in approval.images or path is None:
         return {}
     spec=approval.images[condition_id];extraction=bundle['extraction']
     if not spec.external_image_reviewed or not spec.region_confirmed:
@@ -46,5 +46,5 @@ def build_image_context(condition_id,bundle,approval,path):
         'image_base64':base64.b64encode(data).decode(),'source_sha256':extraction['source_sha256'],
         'image_sha256':hashlib.sha256(data).hexdigest(),'page':spec.page,
         'image_origin':spec.image_origin,'external_image_reviewed':True}
-    result['text_region_confirmed' if condition_id=='readability' else 'seal_region_confirmed']=True
+    result['text_region_confirmed']=True
     return result
