@@ -1,0 +1,105 @@
+"""Synthetic linkage regressions; no personal OCR or live model calls."""
+import copy
+from types import SimpleNamespace
+
+import pytest
+
+from app.worker.automatic_context import build_text_context
+
+
+def sample(count=26):
+    evidence = [{'id': f'line-{i}', 'document_id': 'synthetic', 'page': 1,
+                 'text': '금액 근거' if i else '실납부액'} for i in range(count)]
+    evidence[1]['text'] = '4,657,000'
+    evidence.extend([{'id': 'title', 'document_id': 'synthetic', 'page': 1, 'text': '등록금 납부확인서'},
+                     {'id': 'assertion', 'document_id': 'synthetic', 'page': 1,
+                      'text': '위와 같이 등록금을 납부하였음을 확인합니다.'}])
+    field = {'normalized_value': 4_657_000, 'status': 'extracted', 'unit': 'KRW',
+             'evidence_refs': [f'line-{i}' for i in range(count)]}
+    fields = {'paid_amount': field}
+    bundle = {'extraction': {'document_id': 'synthetic', 'extraction_run_id': 'run',
+                            'evidence': evidence, 'fields': fields, 'tables': []},
+              'review': {'fields': copy.deepcopy(fields)}}
+    approval = SimpleNamespace(text=SimpleNamespace(evidence_ids=[e['id'] for e in evidence],
+        readability='readable', text_origin='synthetic', external_text_reviewed=True))
+    return bundle, approval
+
+
+def ids(context):
+    return [ref['evidence_id'] for ref in context['evidence_refs']]
+
+
+def test_payment_preserves_complete_field_and_completion_assertion():
+    bundle, approval = sample()
+    before = copy.deepcopy(bundle)
+    result = build_text_context('payment_status', bundle, approval)
+    assert set(f'line-{i}' for i in range(26)) <= set(ids(result))
+    assert 'assertion' in ids(result)
+    assert bundle == before
+
+
+@pytest.mark.parametrize('reason', ['unapproved', 'sensitive', 'oversize-count', 'oversize-text'])
+def test_incomplete_field_group_is_not_truncated_or_recovered_as_keywords(reason):
+    bundle, approval = sample(49 if reason == 'oversize-count' else 26)
+    if reason == 'unapproved':
+        approval.text.evidence_ids.remove('line-1')
+    if reason == 'sensitive':
+        bundle['extraction']['evidence'][1]['text'] = '학번 123456789'
+    if reason == 'oversize-text':
+        for entry in bundle['extraction']['evidence'][:26]:
+            entry['text'] = '납부액' * 90
+    result = build_text_context('payment_status', bundle, approval)
+    assert not any(ref.startswith('line-') for ref in ids(result))
+    assert 'assertion' in ids(result)
+
+
+@pytest.mark.parametrize('change', ['status', 'value', 'refs', 'unit'])
+def test_uncertain_or_conflicting_field_cannot_supply_bare_value(change):
+    bundle, approval = sample()
+    field = bundle['review']['fields']['paid_amount']
+    if change == 'status': field['status'] = 'needs_review'
+    if change == 'value': field['normalized_value'] = 10
+    if change == 'refs': field['evidence_refs'] = ['line-1']
+    if change == 'unit': field['unit'] = 'USD'
+    result = build_text_context('payment_status', bundle, approval)
+    assert 'line-1' not in ids(result)
+
+
+def test_scholarship_links_two_columns_and_zero_without_using_payment_total():
+    bundle, approval = sample()
+    x = bundle['extraction']
+    for ref, text in [('reduction-header', '학비 감면'), ('reduction-value', '1,000,000'),
+                      ('direct-header', '직접 지급'), ('direct-value', '0')]:
+        x['evidence'].append({'id': ref, 'document_id': 'synthetic', 'page': 1, 'text': text})
+        approval.text.evidence_ids.append(ref)
+    for name, prefix, value in [('scholarship_reduction', 'reduction', 1_000_000),
+                                ('scholarship_direct', 'direct', 0)]:
+        field = {'status': 'extracted', 'normalized_value': value, 'unit': 'KRW',
+                 'evidence_refs': [f'{prefix}-header', f'{prefix}-value']}
+        x['fields'][name] = field
+        bundle['review']['fields'][name] = copy.deepcopy(field)
+    result = build_text_context('scholarship_class', bundle, approval)
+    assert {'reduction-value', 'direct-value'} <= set(ids(result))
+    assert 'line-1' not in ids(result)
+
+
+def test_document_title_and_assertion_are_both_selected_and_no_approval_is_inferred():
+    bundle, approval = sample()
+    approval.text.external_text_reviewed = False
+    approval.text.text_origin = None
+    result = build_text_context('document_kind', bundle, approval)
+    assert result['title'] == '등록금 납부확인서'
+    assert {'title', 'assertion'} <= set(ids(result))
+    assert result['external_text_reviewed'] is False and result['text_origin'] is None
+
+
+def test_school_field_can_link_spaced_name_without_inventing_course_type():
+    bundle, approval = sample()
+    bundle['extraction']['evidence'][1]['text'] = '가 상 대 학 교'
+    field = {'status': 'extracted', 'normalized_value': '가상대학교', 'unit': None,
+             'evidence_refs': ['line-1']}
+    bundle['extraction']['fields']['school_name'] = field
+    bundle['review']['fields']['school_name'] = copy.deepcopy(field)
+    result = build_text_context('school_official', bundle, approval)
+    assert ids(result) == ['line-1']
+    assert 'course_type' not in str(result)
