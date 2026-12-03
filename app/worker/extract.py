@@ -21,18 +21,13 @@ from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue, NewJob
 from app.logging_config import configure_logging
-from app.models import Document, ExtractionResult
+from app.models import Claim, Document, ExtractionResult
 from app.storage import Storage, StorageError, StorageObjectMissing, StorageUnavailable, get_storage
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256
-from app.worker.extractor import (
-    EXTRACTION_SCHEMA_VERSION,
-    FOLLOWUP_ACTIONS,
-    REVIEW_SCHEMA_VERSION,
-    ExtractionError,
-    Extractor,
-)
+from app.worker.extractor import FOLLOWUP_ACTIONS, ExtractionError, Extractor
 from app.worker.loop import JobCrashed, run_forever
+from app.worker.scenarios import SCENARIOS, Scenario, UnsupportedProgram, for_program, result_version
 
 log = logging.getLogger("extract-worker")
 _SAFE_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
@@ -54,13 +49,20 @@ class RetryableError(Exception):
         self.code = code
 
 
-def _load(job: ClaimedJob, version: str, session_factory: Callable[[], Session]) -> tuple[str, ExtractionResult | None]:
+def _load(job: ClaimedJob, extractor_version: str, session_factory: Callable[[], Session]
+          ) -> tuple[str, Scenario, str, ExtractionResult | None]:
     """Short read-only session, closed before the slow extraction call.
-    Returns the file's storage path and an earlier result to reuse, if any."""
+    Returns the file's storage path, the scenario its claim is read as, the result version (reuse key)
+    and an earlier result to reuse, if any."""
     with session_factory() as session:
         doc = session.get(Document, job.document_id)
         if doc is None:
             raise PermanentError(error_codes.DOCUMENT_NOT_FOUND, "document not found")
+        try:
+            scenario = for_program(session.scalar(select(Claim.program_code).where(Claim.id == doc.claim_id)))
+        except UnsupportedProgram:
+            raise PermanentError(error_codes.UNSUPPORTED_PROGRAM, "program has no document scenario") from None
+        version = result_version(extractor_version, scenario)
         prior = session.scalars(
             select(ExtractionResult)
             .where(ExtractionResult.input_sha256 == job.input_sha256,
@@ -68,7 +70,7 @@ def _load(job: ClaimedJob, version: str, session_factory: Callable[[], Session])
             .order_by(ExtractionResult.id.desc())
             .limit(1)
         ).first()
-        return doc.storage_path, prior
+        return doc.storage_path, scenario, version, prior
 
 
 @contextmanager
@@ -136,13 +138,13 @@ def _api_shape_ok(result: dict[str, Any]) -> bool:
 
 
 def _valid(result: Any, *, source_sha256: str, document_id: str | None = None,
-           extraction_run_id: str | None = None) -> bool:
+           extraction_run_id: str | None = None, scenario: Scenario = SCENARIOS["TUITION"]) -> bool:
     try:
         extraction, review = result["extraction"], result["review"]
         return bool(
-            extraction["schema_version"] == EXTRACTION_SCHEMA_VERSION
+            extraction["schema_version"] in scenario.extraction_schema_versions
             and extraction["extraction_status"] == "completed"
-            and review["schema_version"] == REVIEW_SCHEMA_VERSION
+            and review["schema_version"] in scenario.review_schema_versions
             and review["followup"]["action"] in FOLLOWUP_ACTIONS
             and isinstance(result["timing"], dict)
             and _api_shape_ok(result)
@@ -215,26 +217,29 @@ def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: Ex
 def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session],
              job: ClaimedJob, claim_ms: float, store: Storage) -> None:
     t1 = time.perf_counter()
+    # Until the claim is loaded the log shows the extractor's own version.
+    version = extractor.version
     data: dict[str, Any] | None = None
     prior: ExtractionResult | None = None
     error_code: str | None = None
     try:
-        rel, prior = _load(job, extractor.version, session_factory)
+        rel, scenario, version, prior = _load(job, extractor.version, session_factory)
         # A reusable result does not prove the current upload still exists or matches its DB hash.
         with _input_file(job, store, rel) as path:
             if prior is not None:
                 data = {"extraction": prior.extraction, "review": prior.review, "timing": prior.timing}
-                if not _valid(data, source_sha256=job.input_sha256):
+                if not _valid(data, source_sha256=job.input_sha256, scenario=scenario):
                     # Saved before the current checks existed (or altered since): never reuse it.
                     # Run document-ai again; the new valid row becomes the one reused next time.
                     log.warning("stored result id=%s fails the contract check; extracting again", prior.id)
                     prior = data = None
             if prior is None:
                 data = extractor.extract(
-                    path, document_id=str(job.document_id), extraction_run_id=str(job.run_id)
+                    path, document_id=str(job.document_id), extraction_run_id=str(job.run_id),
+                    scenario_id=scenario.scenario_id,
                 )
                 _check(data, source_sha256=job.input_sha256, document_id=str(job.document_id),
-                       extraction_run_id=str(job.run_id))
+                       extraction_run_id=str(job.run_id), scenario=scenario)
     except (ExtractionError, PermanentError, RetryableError) as e:
         code = e.code if isinstance(e.code, str) and _SAFE_CODE.fullmatch(e.code) else error_codes.WORKER_ERROR
         retryable = isinstance(e, RetryableError) or (isinstance(e, ExtractionError) and error_codes.retryable(code))
@@ -249,7 +254,7 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         # Every followup action (also reject_and_request_reupload) is a normal result: saved, never
         # auto-rejected. HR sees reject_and_request_reupload as a re-upload candidate.
         try:
-            record, summary, review_job = _prepare_save(job, extractor.version, data, prior)
+            record, summary, review_job = _prepare_save(job, version, data, prior)
         except Exception as e:
             # Same input, same failure on every attempt (e.g. a lone surrogate in OCR text cannot be
             # encoded for the hash; a structure outside the contract raises KeyError). Not retried.
@@ -276,7 +281,7 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
                 outcome = "succeeded" if saved else None
     process_seconds = time.perf_counter() - t1
     # On failure `data` may be absent or not match the contract, so it is not logged.
-    _emit(job, extractor.version, outcome, error_code, data if error_code is None else None,
+    _emit(job, version, outcome, error_code, data if error_code is None else None,
           reused=prior is not None,
           claim_ms=claim_ms, process_seconds=process_seconds)
 
@@ -318,7 +323,9 @@ def _emit(job: ClaimedJob, version: str, outcome: str | None, error_code: str | 
 
 def make_extractor() -> Extractor:
     if settings.extractor == "document_ai":
-        from app.worker.extract_document_ai import DocumentAiExtractor  # extract group only
+        from app.worker.extract_document_ai import (
+            DocumentAiExtractor,  # extract group only
+        )
 
         return DocumentAiExtractor.from_settings()
     from app.worker.extract_mock import MockExtractor

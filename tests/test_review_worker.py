@@ -54,7 +54,7 @@ class TableExtractor(MockExtractor):
         super().__init__(sleep=lambda _: None)
         self._rows = rows
 
-    def extract(self, path, *, document_id, extraction_run_id):
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
         result["extraction"]["document_type"] = "tuition_payment_table"
         template = result["review"]["fields"]["paid_amount"]
@@ -81,7 +81,7 @@ class LayoutExtractor(TableExtractor):
         super().__init__(rows)
         self._document_type, self._issues = document_type, list(issues)
 
-    def extract(self, path, *, document_id, extraction_run_id):
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
         extraction = result["extraction"]
         extraction["document_type"] = self._document_type

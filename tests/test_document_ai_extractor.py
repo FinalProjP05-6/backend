@@ -121,3 +121,15 @@ def test_api_and_default_worker_do_not_import_document_ai():
 
     assert isinstance(make_extractor(), MockExtractor)
     assert "document_ai" not in sys.modules
+
+
+def test_tuition_call_is_unchanged_and_other_scenarios_are_named(fake, tmp_path):
+    # The pinned document-ai has no scenario_id parameter: tuition must not send one (#95).
+    module, calls, _ = fake
+    ex = module.DocumentAiExtractor(model_dir=tmp_path, mode="auto", version="abc")
+    ex.extract(tmp_path / "a.pdf", document_id="7", extraction_run_id="run-1", scenario_id="tuition")
+    ex.extract(tmp_path / "a.pdf", document_id="7", extraction_run_id="run-2",
+               scenario_id="vehicle_registration")
+    tuition, vehicle = calls["review"]
+    assert "scenario_id" not in tuition
+    assert vehicle["scenario_id"] == "vehicle_registration"

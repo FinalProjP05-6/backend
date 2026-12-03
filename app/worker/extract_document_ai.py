@@ -71,7 +71,11 @@ class DocumentAiExtractor:
             return {"ocr_reader": self._reader}
         return {"model_dir": str(self._model_dir) if self._model_dir is not None else None}
 
-    def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
+    def extract(self, path: Path, *, document_id: str, extraction_run_id: str,
+                scenario_id: str = "tuition") -> dict[str, Any]:
+        # Tuition is document-ai's default: the call stays exactly as before, so a document-ai
+        # without scenarios (the pinned ca067a8) keeps working. Others are passed explicitly.
+        scenario = {} if scenario_id == "tuition" else {"scenario_id": scenario_id}
         try:
             return extract_for_review(
                 path,
@@ -82,6 +86,7 @@ class DocumentAiExtractor:
                 # HR decides re-upload requests (docs/real-ocr.md).
                 document_quality=None,
                 mode=self._mode,
+                **scenario,
                 **self._reader_options(),
             )
         except DocumentAiError as e:
