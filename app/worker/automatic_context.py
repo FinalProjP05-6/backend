@@ -6,11 +6,11 @@ import re
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-VERSION = 'automatic-context-v1'
+VERSION = 'automatic-context-v2-linked-evidence'
 TEXT_CONDITIONS = frozenset({'document_kind','school_official','term_regular','scholarship_class','payment_status'})
 IMAGE_CONDITIONS = frozenset({'readability'})
 PATTERNS = {
-    'document_kind': r'교육비납입|등록금.*확인|등록금납입|납입금증명|등록사실확인|수납영수',
+    'document_kind': r'교육비납입|등록금.*확인|등록금납입|납입금증명|등록사실확인|수납영수|(?:납부|납입|수납).*?(?:확인합니다|증명합니다)',
     'school_official': r'대학교|전문대|대학원|고등학교|평생교육|학점은행|어학|언어과정',
     'term_regular': r'학기|정규|계절|하계|동계|특별과정|어학|언어과정',
     'scholarship_class': r'장학|감면|학비보조|직접지급|대출|환불|근로',
@@ -58,6 +58,7 @@ class DocumentApproval(StrictModel):
     bundle_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     submission_id: str = Field(min_length=1)
     text: TextApproval | None = None
+    # Accept historic seal entries for parsing only; material preparation rejects them.
     images: dict[Literal['readability','doc_seal'],ImageApproval] = Field(default_factory=dict)
 
     @model_validator(mode='after')
@@ -75,18 +76,15 @@ class DocumentApproval(StrictModel):
 def build_text_context(condition_id,bundle,approval):
     if condition_id not in TEXT_CONDITIONS or approval is None or approval.text is None:
         return {}
-    spec=approval.text;extraction=bundle['extraction'];approved=set(spec.evidence_ids)
-    selected=[]
-    for e in extraction.get('evidence',[]):
-        text=e.get('text','');compact=re.sub(r'\s+','',text)
-        if (e.get('id') in approved and isinstance(text,str) and 0<len(text)<=600
-                and not SENSITIVE.search(compact) and re.search(PATTERNS[condition_id],compact)):
-            selected.append(e)
-    selected=selected[:8]
+    from app.worker.evidence_selection import select_evidence
+    spec=approval.text;extraction=bundle['extraction']
+    selected=select_evidence(condition_id,bundle,spec.evidence_ids,PATTERNS[condition_id],SENSITIVE)
     identity={k:extraction[k] for k in ('document_id','extraction_run_id')}
     context={'evidence_refs':[{**identity,'evidence_id':e['id']} for e in selected],
         'readability':spec.readability,'text_origin':spec.text_origin,
         'external_text_reviewed':spec.external_text_reviewed}
     if condition_id=='document_kind':
-        context['title']=selected[0]['text'][:300] if selected else ''
+        # Select a title-like line rather than the prioritized completion assertion.
+        title=next((e['text'] for e in selected if re.search(r'확인서|증명서|영수증',re.sub(r'\s+','',e['text']))), '')
+        context['title']=title[:300]
     return context

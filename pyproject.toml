@@ -46,5 +46,5 @@ extract = [
 # document-ai main ca067a8 (#83). Extractor upgrades change OCR results: AI behavior review required.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "ca067a8837536d49989e5316e991a18b657892ec" }
 
-# decision-ai main 9e219f2 (#67·#70·#71 merged), pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "9e219f2dedd6b6e425d908b889ab2e91e907e5b3" }
+# Decision AI #72 evidence linkage, pinned for the review-worker only.
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "225f6a541bb9eaa907732d35baa12cf355ea7edd" }
