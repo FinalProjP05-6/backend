@@ -213,3 +213,11 @@ HR 전용 GET /claims/{claim_id}/documents/{document_id}/items는 저장 원문 
 - 성공·보류·오류/재시도 저장의 오프라인 검사와 이번 단일 실제 성공 사례를 구분한다. 실제 모델의 보류/호출 오류를 이번에 새로 발생시킨 것은 아니다.
 
 실제 모델을 부르지 않는 재현 회귀는 `python -m pytest -q tests/source_item_j5/test_saved_source.py`다. 실제 producer 출력의 원문 비용 경로와 별도의 consumer fixture 경로를 모두 사용해 고정 SDK 성공/일시 실패/예산 소진을 검사한다. 기능은 기본 off이며 기존 서비스·HTML·키·개인 문서·운영 Release는 변경하지 않았다.
+
+### 차량 작업과 분리한 적용 범위 (2026-12-03)
+
+#94는 Document AI `3255e674750575f4496a6b1bd65af2d26c3b06aa`를 유지한다. 이 버전은 기존 ca067a8에 #173과 #179만 병합한 결과이며, 진행 중인 자동차등록증 #177과 별도 학자금 accurate 복구 #181의 커밋을 포함하지 않는다. 두 PR의 완료/병합을 #94의 선행 조건으로 두지 않는다.
+
+ca067a8→3255e67에서 pipeline/contracts/review/reading/ocr 및 pyproject는 변경되지 않았고 J5 검증용 별도 모듈·검사·문서/UI 보완이 추가됐다. 다만 현재 BE는 extract/review가 고정을 공유하므로 extract-worker의 기록 버전·재사용 키도 새 버전으로 바뀐다. 이 고정 사용에 대한 형민님 리뷰의 태관님 확인 조건은 차량 PR 완료와 구분해 유지한다. 검증되지 않은 #177/#181 HEAD나 미래 main을 자동 채택하지 않는다.
+
+Release 보완 #98은 main78dd552로 병합했고 #94는 그 타깃별 두 SDK 컨텍스트 전달 방식을 그대로 사용한다. 이 단계는 workflow/문서만 정리하며 원문 판단 로직·SDK 고정·실제 Jev 호출·운영 배포를 추가하지 않는다.
