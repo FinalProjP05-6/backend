@@ -2,6 +2,7 @@
 import copy
 import json
 import pytest
+pymupdf=pytest.importorskip('pymupdf')
 from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import ExtractionResult,ReviewResult
@@ -14,8 +15,23 @@ from tests.test_source_items_e2e import pdf,NoOCR,SDK
 from tests.decision_flow.test_real_pipeline import client as decision_client
 
 
+def native_source_pdf():
+    """Real producer input whose source cost has no legacy detail row."""
+    with pymupdf.open() as document:
+        page=document.new_page()
+        lines=['SYNTHETIC ONLY - NOT AN ISSUED DOCUMENT','등록금 납부확인서',
+            '학교명: 가상대학교','학생명: 테스트학생','2026학년도 2학기','발급일: 2026/08/25']
+        for index,text in enumerate(lines):
+            page.insert_text((25,30+index*25),text,fontname='korea',fontsize=9)
+        page.insert_text((25,220),'수업료',fontname='korea',fontsize=9)
+        page.insert_text((240,220),'1,200,000원',fontname='korea',fontsize=9)
+        page.insert_text((25,270),'위 금액을 전액 납부하였음을 증명합니다.',fontname='korea',fontsize=9)
+        return document.tobytes()
+
+
 @pytest.mark.parametrize('failure_mode', ['none', 'transient', 'exhausted'])
-def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,policy_path,tmp_path,monkeypatch,failure_mode):
+@pytest.mark.parametrize('producer_mode', ['consumer_fixture', 'native_source'])
+def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,policy_path,tmp_path,monkeypatch,failure_mode,producer_mode):
     from app.worker.extract_document_ai import DocumentAiExtractor
     class SourceOnlyExtractor(DocumentAiExtractor):
         def extract(self,*args,**kwargs):
@@ -23,9 +39,10 @@ def test_saved_projection_with_no_legacy_rows_reaches_sdk_and_hr(client,upload,p
             # Consumer fixture: a source-only output, not a production parser change.
             result['extraction']['tables']=[]
             return result
-    producer=SourceOnlyExtractor(model_dir=None,mode='auto',version='synthetic-source-only',include_items=True)
+    extractor=DocumentAiExtractor if producer_mode=='native_source' else SourceOnlyExtractor
+    producer=extractor(model_dir=None,mode='auto',include_items=True)
     producer._reader=NoOCR()
-    up=upload(pdf(8,5000000,1000000))
+    up=upload(native_source_pdf() if producer_mode=='native_source' else pdf(8,5000000,1000000))
     assert extract.run_once(PostgresJobQueue(),producer)
     with SessionLocal() as session:
         saved=session.scalar(select(ExtractionResult))

@@ -197,3 +197,19 @@ HR 전용 GET /claims/{claim_id}/documents/{document_id}/items는 저장 원문 
 선행 저장 PR #89는 아직 Draft이며 계약 검토가 남았다. 최신 main을 통합해 이미 병합된 #90의 코드 중복은 main diff에서 제거한다. #89 병합 후 비교 기준을 main으로 옮겨 J5 diff만 남겨야 하며, #89 변경을 이 PR에서 몰래 병합하지 않는다.
 
 검증 기록: 병합된 고정 SDK만 설치한 새 review/dev 환경에서 전체1,313 tests 통과 후, 기능 off에서 키에 null을 추가하던 호환 문제도 수정했다. off이면 기존 main 키를 그대로 유지하고 on에서만 투영 해시/버전을 추가한다. 실제 review-worker Docker 빌드와 네트워크 차단 컨테이너에서 두 고정 revision·OCR 미설치/미로딩·컴파일된 정책 로딩도 확인했다. 운영 Release·배포·실제 Jev 호출은 실행하지 않았다. 최신 검사 수/CI는 PR 본문의 최종 기록을 따른다.
+
+## #94 최신 main 통합 및 실제 연결 검증 (2026-12-03)
+
+선행 #89는 main df3d008로 병합되었다. #93의 학교·학기·문서 종류 규칙과 #89의 필수 필드/기간 전체 근거 검사를 유지해 #94를 main에 통합했다. 합성 source_item fixture도 새 필수 계약에 맞췄다. 위의 선행 Draft/미병합 설명은 해당 단계의 과거 기록이다.
+
+단일 가상 native PDF를 업로드 API에 제출하고 실제 Document AI(3255e67, auto/include_items)로 추출했다. 생산자 결과를 변형하지 않아도 기존 detail 행은 없고 원문 수업료 항목이 생성되는 입력이다. 승인한 문서/정책/원문 해시의 synthetic DocumentApproval을 사용하고 실제 Decision AI(7020f90)와 Jev1.14.0을 연결했다.
+
+- 실제 외부 Jev HTTP POST **1회**, HTTP200, SDK/worker 재시도0회. 앞선17회와 합쳐 J5 실제 호출18회 기록이며 이번에는 새 학교 문서 재평가를 하지 않았다.
+- source_item 비용 **수업료, 확신도0.99, classified/completed**. 원문 근거3개·실제 모델·요청 투영 해시·결과를 DB에 저장했다.
+- HR 전용 항목 API200에서 저장 응답과 동일함을 대조했다. 신청자 같은 endpoint403, HR 승인 이력과 계산 행은 비어 있고 원본 extraction/review/item_result는 불변이다.
+- 네이티브 PDF 텍스트 추출이므로 OCR 호출0회다. 로컬 전용 DB의 API/worker 검증이며 실제 클러스터·운영 OCR 배포 검증은 아니다.
+- 판독성 요청은 이미지 입력 미준비로 skipped이며 모델 호출0회다. worker의 decision_calls=2는 저장 요청 수(이 미호출 관찰 포함)이고 실제 외부 HTTP 수는 별도 ledger의1회다.
+- 토큰 사용량 input1,321/output167. 비용·정답률 평가나 지급 승인을 뜻하지 않는다. 지원액은 undetermined/null이며 원문 분류를 계산에 자동 편입하지 않는다.
+- 성공·보류·오류/재시도 저장의 오프라인 검사와 이번 단일 실제 성공 사례를 구분한다. 실제 모델의 보류/호출 오류를 이번에 새로 발생시킨 것은 아니다.
+
+실제 모델을 부르지 않는 재현 회귀는 `python -m pytest -q tests/source_item_j5/test_saved_source.py`다. 실제 producer 출력의 원문 비용 경로와 별도의 consumer fixture 경로를 모두 사용해 고정 SDK 성공/일시 실패/예산 소진을 검사한다. 기능은 기본 off이며 기존 서비스·HTML·키·개인 문서·운영 Release는 변경하지 않았다.
