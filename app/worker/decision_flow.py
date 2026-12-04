@@ -31,6 +31,10 @@ class Decisions:
 def stored_request(request, result_id):
     """Persist references and material hashes, never image bytes."""
     context={k:v for k,v in request["context"].items() if k!="image_base64"}
+    if "item_result" in context:
+        from app.worker.bundle import canonical_sha256
+        context = {k:v for k,v in context.items() if k != "item_result"} | {
+            "item_projection_sha256": canonical_sha256(request["context"]["item_result"])}
     return {**request,"context":context,"documents":[{"extraction_result_id":result_id,
         "document_id":d["extraction"]["document_id"],"extraction_run_id":d["extraction"]["extraction_run_id"]}
         for d in request["documents"]]}

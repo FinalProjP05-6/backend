@@ -192,7 +192,7 @@ class FailingExtractor:
     def __init__(self, code):
         self.code = code
 
-    def extract(self, path, *, document_id, extraction_run_id):
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         raise ExtractionError(self.code, "boom")
 
 
@@ -235,7 +235,7 @@ def test_mock_failure_marker_raises_that_code(upload, code):
 class WrongSchema:
     version = "mock"
 
-    def extract(self, path, *, document_id, extraction_run_id):
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         return {"extraction": {"schema_version": "document-result-v0-draft", "extraction_status": "completed"},
                 "review": {}, "timing": {}}
 

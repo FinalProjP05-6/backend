@@ -151,3 +151,73 @@ Backend #89의 리뷰에서 기간/라벨 근거가 달라도 기존 대응으�
 같은 원문 한 줄이 여러 기간 필드를 함께 뒷받침하는 경우는 그대로 수용한다.
 행 납부월에서 학년도·학기를 파생하는 기존 경로는 해당 행의 납부월 근거로 판단한다.
 이번 보완은 HR 대응 진단의 범위이며 원본·항목 상태·J5 호출·지원액 계산은 변경하지 않는다.
+
+## J5 분류 연결 후속 초안 — #91
+
+2026-12-02: `REVIEW_SOURCE_ITEM_CLASSIFICATION` 명시 opt-in으로 저장된 원문 항목을 `source_item` 대상으로 분류한다. 기존 tables 계산 입력은 유지하며 추가 분류 결과를 계산에 편입하지 않는다. 기존 행과 같은 원문 금액 셀은 중복 호출하지 않는다. DocumentApproval 또는 명시 context의 전송 검토를 요구한다. 새 대상/스키마는 Decision AI #77과 공동 검토해야 하며 운영 기본 활성화·분류 정확도 확인과 구분한다.
+
+### 2026-12-03 로컬 검증 상태
+
+- 구현 브랜치: Decision AI `fix/77-source-item-j5`, Backend `fix/91-source-item-j5-pr`, Document AI `fix/178-j5-item-associations`.
+- 선행: Document AI PR #173의 선택적 연결 검증, Backend PR #89의 별도 항목 저장. Backend 쪽 구 J8 제외 동작은 PR #90의 변경과 동일하게 유지한다. 선행 PR을 병합하거나 운영 배포한 것은 아니다.
+- 비용 의미 분류만 추가한다. 원래 `tables`·실납입액·장학금 차감·계산 입력은 그대로이며 새 결과는 `source_item` 대상으로 저장/조회한다. 0원은 원값을 보존하고 추가 모델 호출에서 제외한다.
+- 명칭 허용 목록에 고정 비용명(춘추비·방송비·건강공제회비 등)을 추가한 것은 외부 전송 문법 확장이다. 사규 지원 항목으로 승인하거나 미정의 선택지를 자동 지원 처리하지 않는다.
+- 저장 OCR20건의 오프라인 구조 검사: 19건에서 하나 이상의 양수 비용 입력 준비 가능. 전체 비용 해결·전송 승인·실제 Jev 분류 성공·정답률 수치가 아니다. 원래20건의 실제 응답은 그대로 보존한다.
+- 이 오프라인 검사에서 추가 외부 OCR/LLM/Jev 호출은 0회였다. 가상 native PDF의 source-only 출력 → DB → 실제 Decision 코드 → 고정 SDK → DB 저장·HR 조회를 검증했다. 계산 입력에 원문 비용을 실납입액으로 넣지 않는 것도 확인했다.
+- 남은 항목: OCR에서 비용명이 실제로 빠진 경우, 낮은 글자 판독 점수, 묶음 비용/소계의 세부 내역, 일반 ‘등록금’의 모델 판단 불가. 임계값을 낮추거나 없는 글자를 복원해 확정하지 않는다.
+- 초기 로컬 입력 검사와 후속 실제 모델 검증은 분리한다. 후속 결과와 현재 Draft/의존성 상태는 아래 기록을 따른다.
+
+최종 로컬 회귀: 1,297 tests 통과. 외부 모델 호출 0회. 실제 모델 정답률과 구분한다.
+
+오프라인 재현(새 결과 경로 사용):
+
+```sh
+PYTHONPATH=/path/to/decision-ai-j5:/path/to/document-ai-j5 python scripts/probe_source_item_j5.py --input-dir /private/path/extraction --output /private/path/new-readiness.json
+```
+
+이 명령은 외부 전송 승인값을 false로 두고 구조만 검사한다. `ready`를 실행 성공으로 표시하지 않는다. 실제 review-worker 실행에는 새 두 라이브러리 설치, 원문 항목 저장 opt-in, `REVIEW_SOURCE_ITEM_CLASSIFICATION=true`, 해당 제출/정책/원문 해시에 연결된 DocumentApproval이 필요하다. 현재 실행 중인 로컬 데모는 자동 교체하지 않는다.
+
+
+### J5 실제 모델 후속 검증 및 Draft 적용 조건 (2026-12-03)
+
+기존에 미호출·보류가 있던 동일13개 문서를 점검했다. 앞선3회와 추가14회로 실제 Jev17회(자동 재시도0·새 OCR0·호출 오류0), 새 분류13개·호출 후 보류4개였다. 기존 성공1개를 유지해 같은 문서군의 분류 완료 항목은1→14개, 모델 응답 후 보류 항목은1→4개, 모델이 전혀 호출되지 않은 문서는12→1개다. 비용 항목과 문서 단위를 혼합해 정확도나 개선율로 계산하지 않는다.
+
+현재 검증 요약의 기준 문서는 [Decision AI J5 검증 요약](https://github.com/FinalProjP05-6/decision-ai/blob/main/docs/j5-validation-summary.md)이다. 실제 문서·원문·금액·전체 응답·HTML은 개인 로컬에 보존하고 공개 저장소에는 코드·가상 fixture·요약만 포함한다. 건강공제회비→건강공제비는 모델98%에도 정책 명칭 대응 검사로 보류되며, 일반 등록금/기관별 비용의 판단 불가와 OCR 누락·저판독·묶음 비용은 남아 있다.
+
+이 변경은 선행 PR과 함께 검토할 Draft다. Document AI #173(검증), Backend #89(저장), Decision AI #76/Backend #90(현재 범위) 및 #73/#81(입력 계약)의 병합·리뷰 후 main 기준으로 이력을 정리해야 한다. Backend의 선언된 의존성/lock·review-worker 설치 및 이미지에서 **이 J5 생산자와 소비자 버전**을 함께 사용할 수 있도록 고정하는 작업도 병합 전 조건이다. 현재 review 기본 설치만으로 새 Document AI 검증 모듈이 있다고 가정하지 않으며, 없으면 SOURCE_ITEM_VERIFIER_UNAVAILABLE로 종료한다. 로컬3개 소스 연결 검증을 고정 설치/운영 배포 검증으로 표현하지 않는다.
+
+## #94 리뷰 보완 계약 (2026-12-03)
+
+review 그룹은 Decision AI main `7020f90`과 Document AI main `3255e67`을 고정하고 Document AI는 OCR/preprocess extras 없이 설치한다. review-build/Compose/Release에 두 소스 컨텍스트를 전달하며 실제 SDK import와 OCR 미설치를 smoke 검사한다. 기능 기본값은 false다.
+
+원문 항목 재시도는 실패한 해당 항목 안에서 남은 작업 시도 예산만 사용한다. 완료된 기존 J5·다른 항목을 다시 실행하기 위해 작업 전체를 재큐잉하지 않는다. 각 시도 상태·오류 코드와 소진 후 오류를 저장한다. 프로세스 중단/저장 실패 후의 작업 재실행까지 영속 중복 방지를 보장하는 것은 아니다.
+
+HR 전용 GET /claims/{claim_id}/documents/{document_id}/items는 저장 원문 item_result를 그대로 유지하고 source_item_decisions를 별도 필드로 반환한다. 현재 문서/추출 결과에 연결된 최신 완료 review의 source_item 응답만 포함한다. 기존 policy_check.items(계산 행)과 claim.decisions(HR 승인 이력)에 새 항목을 섞지 않는다. 현재 FE는 이 결과를 렌더링하지 않으므로 알 수 없는 계산 행으로 표시하지도 않는다. 새 분류 상세 화면은 별도 FE 범위다.
+
+선행 저장 PR #89는 아직 Draft이며 계약 검토가 남았다. 최신 main을 통합해 이미 병합된 #90의 코드 중복은 main diff에서 제거한다. #89 병합 후 비교 기준을 main으로 옮겨 J5 diff만 남겨야 하며, #89 변경을 이 PR에서 몰래 병합하지 않는다.
+
+검증 기록: 병합된 고정 SDK만 설치한 새 review/dev 환경에서 전체1,313 tests 통과 후, 기능 off에서 키에 null을 추가하던 호환 문제도 수정했다. off이면 기존 main 키를 그대로 유지하고 on에서만 투영 해시/버전을 추가한다. 실제 review-worker Docker 빌드와 네트워크 차단 컨테이너에서 두 고정 revision·OCR 미설치/미로딩·컴파일된 정책 로딩도 확인했다. 운영 Release·배포·실제 Jev 호출은 실행하지 않았다. 최신 검사 수/CI는 PR 본문의 최종 기록을 따른다.
+
+## #94 최신 main 통합 및 실제 연결 검증 (2026-12-03)
+
+선행 #89는 main df3d008로 병합되었다. #93의 학교·학기·문서 종류 규칙과 #89의 필수 필드/기간 전체 근거 검사를 유지해 #94를 main에 통합했다. 합성 source_item fixture도 새 필수 계약에 맞췄다. 위의 선행 Draft/미병합 설명은 해당 단계의 과거 기록이다.
+
+단일 가상 native PDF를 업로드 API에 제출하고 실제 Document AI(3255e67, auto/include_items)로 추출했다. 생산자 결과를 변형하지 않아도 기존 detail 행은 없고 원문 수업료 항목이 생성되는 입력이다. 승인한 문서/정책/원문 해시의 synthetic DocumentApproval을 사용하고 실제 Decision AI(7020f90)와 Jev1.14.0을 연결했다.
+
+- 실제 외부 Jev HTTP POST **1회**, HTTP200, SDK/worker 재시도0회. 앞선17회와 합쳐 J5 실제 호출18회 기록이며 이번에는 새 학교 문서 재평가를 하지 않았다.
+- source_item 비용 **수업료, 확신도0.99, classified/completed**. 원문 근거3개·실제 모델·요청 투영 해시·결과를 DB에 저장했다.
+- HR 전용 항목 API200에서 저장 응답과 동일함을 대조했다. 신청자 같은 endpoint403, HR 승인 이력과 계산 행은 비어 있고 원본 extraction/review/item_result는 불변이다.
+- 네이티브 PDF 텍스트 추출이므로 OCR 호출0회다. 로컬 전용 DB의 API/worker 검증이며 실제 클러스터·운영 OCR 배포 검증은 아니다.
+- 판독성 요청은 이미지 입력 미준비로 skipped이며 모델 호출0회다. worker의 decision_calls=2는 저장 요청 수(이 미호출 관찰 포함)이고 실제 외부 HTTP 수는 별도 ledger의1회다.
+- 토큰 사용량 input1,321/output167. 비용·정답률 평가나 지급 승인을 뜻하지 않는다. 지원액은 undetermined/null이며 원문 분류를 계산에 자동 편입하지 않는다.
+- 성공·보류·오류/재시도 저장의 오프라인 검사와 이번 단일 실제 성공 사례를 구분한다. 실제 모델의 보류/호출 오류를 이번에 새로 발생시킨 것은 아니다.
+
+실제 모델을 부르지 않는 재현 회귀는 `python -m pytest -q tests/source_item_j5/test_saved_source.py`다. 실제 producer 출력의 원문 비용 경로와 별도의 consumer fixture 경로를 모두 사용해 고정 SDK 성공/일시 실패/예산 소진을 검사한다. 기능은 기본 off이며 기존 서비스·HTML·키·개인 문서·운영 Release는 변경하지 않았다.
+
+### 차량 작업과 분리한 적용 범위 (2026-12-03)
+
+#94는 Document AI `3255e674750575f4496a6b1bd65af2d26c3b06aa`를 유지한다. 이 버전은 기존 ca067a8에 #173과 #179만 병합한 결과이며, 진행 중인 자동차등록증 #177과 별도 학자금 accurate 복구 #181의 커밋을 포함하지 않는다. 두 PR의 완료/병합을 #94의 선행 조건으로 두지 않는다.
+
+ca067a8→3255e67에서 pipeline/contracts/review/reading/ocr 및 pyproject는 변경되지 않았고 J5 검증용 별도 모듈·검사·문서/UI 보완이 추가됐다. 다만 현재 BE는 extract/review가 고정을 공유하므로 extract-worker의 기록 버전·재사용 키도 새 버전으로 바뀐다. 이 고정 사용에 대한 형민님 리뷰의 태관님 확인 조건은 차량 PR 완료와 구분해 유지한다. 검증되지 않은 #177/#181 HEAD나 미래 main을 자동 채택하지 않는다.
+
+Release 보완 #98은 main78dd552로 병합했고 #94는 그 타깃별 두 SDK 컨텍스트 전달 방식을 그대로 사용한다. 이 단계는 workflow/문서만 정리하며 원문 판단 로직·SDK 고정·실제 Jev 호출·운영 배포를 추가하지 않는다.

@@ -34,7 +34,9 @@ class Extractor(Protocol):
         Returns the seconds it took."""
         ...
 
-    def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
+    def extract(self, path: Path, *, document_id: str, extraction_run_id: str,
+                scenario_id: str = "tuition") -> dict[str, Any]:
         """Same shape as document_ai.review.extract_for_review: {extraction, review, timing}.
+        scenario_id is chosen by the server from the claim (app/worker/scenarios.py).
         Raises ExtractionError on failure."""
         ...

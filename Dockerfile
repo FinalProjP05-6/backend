@@ -51,15 +51,20 @@ CMD ["python", "-m", "app.worker.extract"]
 
 FROM base AS review-build
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-# Fetch the exact locked Decision AI commit from a local clone. No token in layers.
+# Fetch both locked SDK commits from local clones. Document AI has no OCR extras here.
 RUN --mount=type=bind,from=decision-ai,target=/decision-ai \
+    --mount=type=bind,from=document-ai,target=/document-ai \
     --mount=type=cache,target=/root/.cache/uv \
-    GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_COUNT=3 \
     GIT_CONFIG_KEY_0=url.file:///decision-ai.insteadOf \
     GIT_CONFIG_VALUE_0=https://github.com/FinalProjP05-6/decision-ai \
-    GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1='*' \
+    GIT_CONFIG_KEY_1=url.file:///document-ai.insteadOf \
+    GIT_CONFIG_VALUE_1=https://github.com/FinalProjP05-6/document-ai \
+    GIT_CONFIG_KEY_2=safe.directory GIT_CONFIG_VALUE_2='*' \
     GIT_TERMINAL_PROMPT=0 \
     uv sync --frozen --no-dev --group review
+COPY scripts/check_review_dependencies.py ./scripts/check_review_dependencies.py
+RUN python scripts/check_review_dependencies.py
 
 # Keyless/private-source-free target for CI. Real deployment uses review-worker below.
 FROM base AS review-worker-mock
@@ -91,6 +96,7 @@ CMD ["python", "-m", "app.worker.review"]
 # Runtime image includes the pinned Decision AI package; default DECISION_CLIENT stays mock.
 FROM review-worker-mock AS review-worker
 COPY --from=review-build /opt/venv /opt/venv
+COPY scripts/check_review_dependencies.py ./scripts/check_review_dependencies.py
 
 # Last stage = default target, so a plain `docker build .` gives the api image.
 FROM base AS api
