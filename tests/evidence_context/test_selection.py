@@ -113,3 +113,36 @@ def test_payment_selects_reviewed_attestation(text):
     assert "assertion" in ids(build_text_context("payment_status", bundle, approval))
     approval.text.evidence_ids.remove("assertion")
     assert "assertion" not in ids(build_text_context("payment_status", bundle, approval))
+
+
+def test_j7_date_caption_requires_resolved_source():
+    bundle, approval = sample()
+    bundle["extraction"]["evidence"].append(
+        {"id": "date", "text": "등록일자: 2026.03.02", "page": 1}
+    )
+    approval.text.evidence_ids.append("date")
+    assert "date" in ids(build_text_context("payment_status", bundle, approval))
+    bundle["review"]["fields"]["payment_date"] = {
+        "status": "needs_review", "evidence_refs": ["date"],
+    }
+    assert "date" not in ids(build_text_context("payment_status", bundle, approval))
+
+
+def test_j7_monthly_rows_keep_both_periods_and_only_confirmed_detail_cells():
+    bundle, approval = sample()
+    for index, (month, kind, status) in enumerate([
+        ("2025-03", "detail", "extracted"), ("2026-09", "detail", "extracted"),
+        ("2026-09", "detail", "needs_review"), ("2026-09", "total", "extracted"),
+    ]):
+        label, amount = f"row-{index}", f"amount-{index}"
+        bundle["extraction"]["evidence"].extend(
+            [{"id": label, "text": month, "page": 1}, {"id": amount, "text": "12,000", "page": 1}]
+        )
+        approval.text.evidence_ids.extend([label, amount])
+        bundle["extraction"]["tables"].append({
+            "kind": kind, "payment_month": month, "evidence_refs": [label],
+            "cells": {"paid_amount": {"status": status, "evidence_refs": [amount]}},
+        })
+    selected = set(ids(build_text_context("payment_status", bundle, approval)))
+    assert {"row-0", "amount-0", "row-1", "amount-1"} <= selected
+    assert not selected & {"row-2", "amount-2", "row-3", "amount-3"}
