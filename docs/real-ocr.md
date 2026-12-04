@@ -34,6 +34,7 @@ cd backend && docker compose up
 - extract-worker 이미지에는 `EXTRACTOR=document_ai`, `DOCUMENT_AI_MODEL_DIR=/opt/models`가 기본으로 들어 있습니다. `.env`에 `EXTRACTOR=mock`을 쓰면 목업으로 돌릴 수 있습니다.
 - 판독 모드는 `DOCUMENT_AI_MODE`(`auto` 기본, `paddle`, `accurate`). `accurate`는 기울기·회전 보정, PDF 대조, 제한된 확대 재판독, 누락값 복구를 더 하며 외부 모델은 부르지 않습니다(`preprocess` extra 필요, extract 그룹에 포함). 클러스터는 deploy의 extract-worker 환경변수로 켭니다(#85).
 - 추출 결과 재사용 키는 `input_sha256` + `document_ai_version`입니다. `auto`가 아닌 모드는 `document_ai_version`에 `<커밋>+<모드>`로 표시해 다른 모드의 결과를 재사용하지 않습니다. `auto`는 커밋만 써서 이전 결과와 호환됩니다.
+- 문서 시나리오(#95): 신청의 `program_code`로 서버가 시나리오를 고르고(`app/worker/scenarios.py`), 시나리오별로 허용하는 계약 버전이 따로 있습니다. 신청값이 없는 신청은 학자금입니다. 학자금이 아닌 시나리오는 `document_ai_version`에 `+scenario=<id>`를 붙여, 같은 파일이라도 학자금 결과를 재사용하지 않습니다. 학자금 호출은 이전과 같아서(document-ai에 `scenario_id`를 넘기지 않음) 기존 결과도 그대로 재사용됩니다. 원문 항목(`+items-v1`)은 학자금에서만 요청하므로 다른 시나리오의 버전에서는 뺍니다. 표시가 길어져 `document_ai_version`을 128자로 늘렸습니다(마이그레이션 0012). 지금 등록된 지원 종류는 학자금뿐이고, 자동차등록증(document-ai #177)은 지원 종류 코드·정책·검수 처리를 정한 뒤 추가합니다.
 
 ## 비공개 레포 의존성: 토큰 대신 옆 폴더 clone
 

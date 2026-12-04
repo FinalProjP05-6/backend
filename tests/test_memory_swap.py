@@ -72,7 +72,7 @@ def test_failed_db_commit_drops_memory_job(client, monkeypatch):
 class Flaky:
     version = "mock"
 
-    def extract(self, path, *, document_id, extraction_run_id):
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         raise ExtractionError("EXTRACTION_FAILED", "boom")
 
 

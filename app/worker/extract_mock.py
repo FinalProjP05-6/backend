@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from app.error_codes import INVALID_SCENARIO
 from app.worker.extractor import ExtractionError
 
 _DATA = Path(__file__).with_name("mock_data")
@@ -58,7 +59,11 @@ class MockExtractor:
     def warm_up(self) -> float:
         return 0.0
 
-    def extract(self, path: Path, *, document_id: str, extraction_run_id: str) -> dict[str, Any]:
+    def extract(self, path: Path, *, document_id: str, extraction_run_id: str,
+                scenario_id: str = "tuition") -> dict[str, Any]:
+        if scenario_id != "tuition":
+            # The mock has tuition data only; it must not answer another scenario with tuition values.
+            raise ExtractionError(INVALID_SCENARIO, "(mock) 학자금 외 시나리오는 지원하지 않습니다.")
         source = Path(path).read_bytes()
         self._sleep(random.uniform(1.0, 2.0))
         if m := _FAIL.search(source):

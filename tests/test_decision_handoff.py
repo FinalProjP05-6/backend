@@ -20,7 +20,7 @@ from tests.test_review_worker import _extract, _rows
 def test_generic_decisions_are_saved_and_returned(client, upload, policy, data, tmp_path):
     class Synthetic:
         version = "synthetic-condition-handoff"
-        def extract(self, path, *, document_id, extraction_run_id):
+        def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
             bundle = copy.deepcopy(data[0])
             ids = dict(document_id=document_id, extraction_run_id=extraction_run_id,
                        source_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
