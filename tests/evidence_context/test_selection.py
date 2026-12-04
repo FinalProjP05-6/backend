@@ -103,3 +103,13 @@ def test_school_field_can_link_spaced_name_without_inventing_course_type():
     result = build_text_context('school_official', bundle, approval)
     assert ids(result) == ['line-1']
     assert 'course_type' not in str(result)
+
+
+@pytest.mark.parametrize("text", ["상기 학생은 등록하였음을 확인합니다", "교육비를 지출하였음을 증명합니다",
+                                  "다음과 같이 등록한 사실을 확인함"])
+def test_payment_selects_reviewed_attestation(text):
+    bundle, approval = sample()
+    bundle["extraction"]["evidence"][-1]["text"] = text
+    assert "assertion" in ids(build_text_context("payment_status", bundle, approval))
+    approval.text.evidence_ids.remove("assertion")
+    assert "assertion" not in ids(build_text_context("payment_status", bundle, approval))

@@ -397,3 +397,5 @@ v1에서는 문서 종류(J1)·학교(J3)·학기(J4)가 Jev 판단이 필요한
 - 규칙 확장: `equals`·`allowed_values` 검사에 `on_miss: review`를 지정하면 불일치가 fail이 아니라 HR 확인이 된다. 생략하면 기존처럼 fail이다. 정책 v1 형식에서는 쓸 수 없다.
 - HR이 J1·J4 예외나 J6·J7을 Jev로 판단 요청하는 기능은 별도 작업이다.
 - 선택: Dockerfile이 `/srv/review-policies/examples/tuition_automatic_v2.json`으로 컴파일한다. 배포 반영은 deploy 레포에서 `REVIEW_POLICY_PATH`를 바꾼다.
+
+J7은 전송 승인된 등록 사실 확인·교육비 지출 증명 문장을 우선 선택한다. 월별 표에서는 원문 기간과 금액 셀 근거가 있는 상세 행을 사용한다. 미확정 열과 공제용 합계를 실납부액으로 승격하지 않는다.
