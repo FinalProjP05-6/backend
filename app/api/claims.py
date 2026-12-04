@@ -22,6 +22,7 @@ from app.claim_status import (
     processing_status,
 )
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
+from app.api.review_codes import attention_fields, review_codes
 from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
@@ -132,6 +133,8 @@ class PolicyCheck(BaseModel):
     # Decision AI calls kept as not run, e.g. [{"item_id", "code"}]. Empty when none failed.
     decision_errors: list[dict[str, Any]]
     timing: dict[str, int]
+    # Same codes as the HR list (#108, app/api/review_codes.py). Set by _document_view from the reading.
+    review_codes: list[str] = []
 
 
 class DocumentView(BaseModel):
@@ -186,6 +189,10 @@ class PolicyCheckSummary(BaseModel):
     amount: int | None
     eligible_amount: int | None
     reasons: list[str]
+    # Why HR has to look, as fixed codes in a fixed order (app/api/review_codes.py, #108): DOC_TYPE_UNKNOWN,
+    # APPLICATION_MISMATCH, AMOUNT_MISMATCH, AMOUNT_UNREADABLE, FIELD_UNREADABLE, AI_PENDING,
+    # POLICY_VIOLATION, OTHER_REVIEW. Empty when nothing needs a look. A summary, never a decision.
+    review_codes: list[str]
 
 
 class DocumentSummary(BaseModel):
@@ -193,6 +200,11 @@ class DocumentSummary(BaseModel):
     original_filename: str
     screen_status: ScreenStatus
     superseded: bool  # see DocumentView
+    # document-ai document_type of the finished reading ("unknown" when not recognized); null before.
+    document_type: str | None
+    # Fields the reading did not confirm: [{field, status}], status needs_review / conflict /
+    # unreadable / not_found. Empty before the reading finishes. Values are in GET /claims/{id}.
+    attention_fields: list[dict[str, str]]
     policy_check: PolicyCheckSummary | PolicyCheckProgress | StageStatus
 
 
@@ -362,7 +374,7 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         processing=processing,
         reading=reading,
         authenticity=authenticity,
-        policy_check=_policy_check(policy, review_job, review),
+        policy_check=_with_review_codes(_policy_check(policy, review_job, review), reading),
         superseded=superseded,
     )
 
@@ -396,10 +408,7 @@ def list_claims(
             id=view.id, created_at=view.created_at, applicant_id=view.applicant_id,
             program_code=view.program_code, application=view.application, screen_status=view.screen_status,
             policy_check=view.policy_check, policy_amount=view.policy_amount, hr_decision=view.hr_decision,
-            documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
-                                       screen_status=d.screen_status, superseded=d.superseded,
-                                       policy_check=_policy_summary(d.policy_check))
-                       for d in view.documents],
+            documents=[_document_summary(d) for d in view.documents],
         ))
     # Same scope: next_before_id must not hint that someone else's older claim exists.
     more = len(claims) == limit and session.scalar(
@@ -457,11 +466,33 @@ def get_source_items(
     return result
 
 
-def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
+def _with_review_codes(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading: Reading | StageStatus
+                       ) -> PolicyCheck | PolicyCheckProgress | StageStatus:
+    if isinstance(pc, PolicyCheck):
+        pc.review_codes = review_codes(
+            document_type=reading.document_type if isinstance(reading, Reading) else None,
+            condition_results=pc.condition_results, pending_condition_ids=pc.pending_condition_ids,
+            decision_errors=pc.decision_errors)
+    return pc
+
+
+def _document_summary(d: DocumentView) -> DocumentSummary:
+    reading = d.reading if isinstance(d.reading, Reading) else None
+    return DocumentSummary(
+        id=d.id, original_filename=d.original_filename, screen_status=d.screen_status, superseded=d.superseded,
+        document_type=reading.document_type if reading else None,
+        attention_fields=attention_fields(reading.fields) if reading else [],
+        policy_check=_policy_summary(d.policy_check, reading),
+    )
+
+
+def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading: Reading | None
+                    ) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
     if not isinstance(pc, PolicyCheck):
         return pc
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
-                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons)
+                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
+                              review_codes=pc.review_codes)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:
