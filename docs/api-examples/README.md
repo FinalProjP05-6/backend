@@ -71,7 +71,7 @@ POST /claims
 
 모르는 필드, 문자열 숫자, 범위 밖 값은 422로 거절한다. 그 뒤 `POST /claims/{id}/documents`로 파일을 올린다.
 
-자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다.
+자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다. 지급 금액이 없으므로 HR 승인은 `approved_amount` 없이 한다(`{ "decision": "approved" }`, 사유 선택).
 
 ## HR 신청 목록 (`GET /claims`, #52)
 
@@ -118,7 +118,7 @@ POST /claims/12/decisions
 
 | `decision` | 의미 | 규칙 | 결정 뒤 `screen_status` |
 |---|---|---|---|
-| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
+| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 지급 금액이 없는 지원 종류(차량 `VEHICLE`)는 금액 없이 승인하고, 금액을 넣으면 422 `APPROVED_AMOUNT_NOT_ALLOWED`(사유는 선택). 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
 | `rejected` | 반려 (최종) | `reason` 필수 | `rejected`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
 | `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 새 서류의 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
