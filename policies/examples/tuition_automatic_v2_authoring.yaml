@@ -247,6 +247,7 @@ conditions:
   support:
   - tuition_discount
   - no_scholarship
+  - scholarship_row_absent
   exclude: []
   notes:
   - 이 조건의 확인 표시는 연결 설계의 확인이며 현업 정책 승인이 아닙니다. 사규 적용 해석 미확정은 검토로 남깁니다.

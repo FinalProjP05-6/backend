@@ -58,6 +58,13 @@ def verify_condition_evidence(value, bundle):
         or ref.evidence_id not in evidence_ids for ref in value.evidence_refs
     ):
         raise DecisionInputError("확정 판단에 현재 원본의 비어 있지 않은 근거가 필요합니다.")
+    if value.condition_id == "scholarship_class" and value.value == "scholarship_row_absent":
+        for layer in (extraction, review):
+            presence = layer.get("fields", {}).get("scholarship_row_absence", {})
+            if (presence.get("status") != "extracted" or presence.get("normalized_value") != value.value
+                    or presence.get("method") != "closed_receipt_scholarship_rows"
+                    or set(presence.get("evidence_refs", [])) != {ref.evidence_id for ref in value.evidence_refs}):
+                raise DecisionInputError("장학금 항목 부재 판단과 원본·검토 근거가 일치해야 합니다.")
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
