@@ -71,6 +71,8 @@ POST /claims
 
 모르는 필드, 문자열 숫자, 범위 밖 값은 422로 거절한다. 그 뒤 `POST /claims/{id}/documents`로 파일을 올린다.
 
+자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다.
+
 ## HR 신청 목록 (`GET /claims`, #52)
 
 최근 신청부터. HR은 전체, 신청자는 본인 신청만 본다(시연용 역할 헤더, 위 절). 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).

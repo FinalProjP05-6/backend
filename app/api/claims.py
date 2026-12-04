@@ -23,6 +23,7 @@ from app.claim_status import (
 )
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.application import Application, stored
+from app.worker.scenarios import policy_review
 from app.db import get_session
 from app.jobs import kinds
 from app.models import Claim, ClaimDecision, Document, ExtractionResult, Job, ReviewResult
@@ -334,7 +335,8 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
 
 
 def _document(d: Document, job: Job | None, result: ExtractionResult | None,
-              review_job: Job | None, review: ReviewResult | None, *, superseded: bool) -> DocumentView:
+              review_job: Job | None, review: ReviewResult | None, *, superseded: bool,
+              policy_review: bool = True) -> DocumentView:
     if job is None:  # cannot happen today: upload creates the job in the same transaction
         processing: Processing | StageStatus = PENDING
         proc_status: ProcessingStatus = "queued"
@@ -350,7 +352,10 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         # and the job status in one transaction, so a new job never ends up like this.
         reading = NOT_AVAILABLE if proc_status in ("failed", "succeeded") else PENDING
         authenticity = reading
-    policy = policy_check_status(proc_status, review_job.status if review_job else None, review is not None)
+    # A program without a policy (scenarios.Scenario.policy_review) never gets a review job: its check
+    # is not_available, not pending, so a finished reading shows hr_review instead of processing.
+    policy = (policy_check_status(proc_status, review_job.status if review_job else None, review is not None)
+              if policy_review else "not_available")
     return DocumentView(
         id=d.id,
         original_filename=d.original_filename,
@@ -531,7 +536,8 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         job, review_job = jobs.get(d.id), review_jobs.get(d.id)
         documents.append(_document(d, job, results.get(job.id) if job else None,
                                    review_job, reviews.get(review_job.id) if review_job else None,
-                                   superseded=cut is not None and d.created_at <= cut))
+                                   superseded=cut is not None and d.created_at <= cut,
+                                   policy_review=policy_review(claim.program_code)))
     effective = _effective(documents)
     # The latest decision is a supplement request and something was uploaded after it.
     answered = latest is not None and cut == latest.created_at

@@ -1,0 +1,131 @@
+"""자동차등록증 (VEHICLE): upload -> vehicle_registration scenario -> save -> HR detail and list.
+
+The fixtures are document-ai 77be138 output for two synthetic certificates (tests/fixtures/vehicle,
+made from a generated PDF with made-up values): a sole owner (ready_for_policy_check) and 공동명의
+"홍길동 외 1명" (owner_name needs_review, JOINT_OWNERSHIP). The fake extractor only binds them to the
+job (document id, run id, input hash) the way document-ai would; every field is kept as produced.
+"""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.jobs import kinds
+from app.jobs.postgres import PostgresJobQueue
+from app.models import ExtractionResult, Job
+from app.worker.extract import run_once
+from app.worker.extract_mock import MockExtractor
+from app.worker.extractor import ExtractionError
+from tests.conftest import make_pdf
+
+FIXTURES = Path(__file__).parent / "fixtures" / "vehicle"
+VEHICLE = {"program_code": "VEHICLE"}
+TUITION = {"program_code": "TUITION", "beneficiary": "self", "student_name": "가상직원",
+           "academic_year": 2026, "semester": "2", "requested_amount": 1_000_000}
+
+
+def fixture(name):
+    return json.loads((FIXTURES / f"{name}.json").read_text())
+
+
+class VehicleExtractor:
+    """document-ai's vehicle output for scenario_id=vehicle_registration; refuses anything else, like
+    document-ai would not read a tuition document as a vehicle one."""
+    version = "77be138+accurate"
+
+    def __init__(self, name="vehicle_ok"):
+        self.name, self.calls = name, []
+
+    def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
+        self.calls.append(scenario_id)
+        if scenario_id != "vehicle_registration":
+            raise ExtractionError("INVALID_SCENARIO", "test extractor reads vehicle only")
+        import hashlib
+        sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        result = copy.deepcopy(fixture(self.name))
+        for part in ("extraction", "review"):
+            result[part].update(document_id=document_id, extraction_run_id=extraction_run_id, source_sha256=sha)
+        for e in result["extraction"]["evidence"]:
+            e["document_id"] = document_id
+        return result
+
+
+def _detail(client, claim_id):
+    return client.get(f"/claims/{claim_id}").json()
+
+
+def _row(client, claim_id):
+    return next(c for c in client.get("/claims").json()["items"] if c["id"] == claim_id)
+
+
+def test_vehicle_application_takes_only_the_program(client):
+    created = client.post("/claims", json=VEHICLE)
+    assert created.status_code == 201
+    assert client.get(f"/claims/{created.json()['id']}").json()["application"] == {}
+    # Tuition fields are not accepted on a vehicle claim, and tuition still needs its own.
+    assert client.post("/claims", json={**VEHICLE, "requested_amount": 1}).status_code == 422
+    assert client.post("/claims", json={"program_code": "TUITION"}).status_code == 422
+    assert client.post("/claims", json={"program_code": "MEDICAL"}).status_code == 422
+
+
+@pytest.mark.parametrize(("name", "owner_status"), [("vehicle_ok", "extracted"), ("vehicle_joint", "needs_review")])
+def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, name, owner_status):
+    up = upload(make_pdf(marker=name), application=VEHICLE)
+    ex = VehicleExtractor(name)
+    assert run_once(PostgresJobQueue(), ex) is True
+    assert ex.calls == ["vehicle_registration"]
+
+    with SessionLocal() as s:
+        saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
+        # No policy for vehicles yet: nothing is queued for review-worker (tuition policy, J5, amounts).
+        assert s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all() == []
+    assert saved.document_ai_version == "77be138+accurate+scenario=vehicle_registration"
+    assert (saved.extraction_schema_version, saved.review_schema_version) == (
+        "document-vehicle-registration-v3-draft", "document-vehicle-review-v2-draft")
+
+    claim = _detail(client, up["claim_id"])
+    [doc] = claim["documents"]
+    assert doc["screen_status"] == "hr_review" and claim["screen_status"] == "hr_review"
+    assert doc["policy_check"] == {"status": "not_available"}
+    assert claim["policy_amount"] is None
+    reading = doc["reading"]
+    assert reading["document_type"] == "vehicle_registration_certificate"
+    # Every field comes back exactly as stored: values, statuses, reasons, owners and evidence links.
+    assert reading["fields"] == saved.review["fields"]
+    owner = reading["fields"]["owner_name"]
+    assert owner["status"] == owner_status and owner["mapping_confidence"] is None
+    assert reading["fields"]["registration_date"]["normalized_value"] is None  # not found stays null
+    ids = {e["id"] for e in reading["evidence"]}
+    assert set(owner["evidence_refs"]) <= ids
+    assert all(len(e["bbox"]) == 4 for e in reading["evidence"])
+
+    row = _row(client, up["claim_id"])
+    assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"] == {"status": "not_available"}
+
+
+def test_same_file_is_not_shared_between_tuition_and_vehicle(client, upload):
+    content = make_pdf(marker="shared")
+    tuition = upload(content, application=TUITION)
+    run_once(PostgresJobQueue(), MockExtractor(sleep=lambda _: None))
+    vehicle = upload(content, application=VEHICLE)
+    ex = VehicleExtractor()
+    run_once(PostgresJobQueue(), ex)
+    assert ex.calls == ["vehicle_registration"]  # read again, not reused from the tuition result
+    with SessionLocal() as s:
+        rows = {r.document_id: r for r in s.scalars(select(ExtractionResult).where(
+            ExtractionResult.document_id.in_([tuition["document_id"], vehicle["document_id"]])))}
+    assert rows[vehicle["document_id"]].reused_from_id is None
+    assert rows[tuition["document_id"]].review["schema_version"] == "document-review-v2-draft"
+    assert _detail(client, tuition["claim_id"])["documents"][0]["policy_check"]["status"] == "pending"
+
+
+def test_hr_can_decide_a_vehicle_claim_without_a_policy_amount(client, upload):
+    up = upload(make_pdf(marker="decide"), application=VEHICLE)
+    run_once(PostgresJobQueue(), VehicleExtractor("vehicle_joint"))
+    r = client.post(f"/claims/{up['claim_id']}/decisions",
+                    json={"decision": "supplement_requested", "reason": "공동명의 지분 확인 서류 필요"})
+    assert r.status_code == 201
+    assert _detail(client, up["claim_id"])["screen_status"] == "supplement_requested"
