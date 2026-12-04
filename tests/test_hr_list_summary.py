@@ -56,7 +56,7 @@ def test_list_row_matches_the_detail(client, reviewed):  # noqa: F811
     assert row["document_type"] == detail["reading"]["document_type"]
     assert row["attention_fields"] == attention_fields(detail["reading"]["fields"])
     pc = detail["policy_check"]
-    assert row["policy_check"]["review_codes"] == review_codes(
+    assert row["policy_check"]["review_codes"] == pc["review_codes"] == review_codes(
         document_type=detail["reading"]["document_type"], condition_results=pc["condition_results"],
         pending_condition_ids=pc["pending_condition_ids"], decision_errors=pc["decision_errors"])
 

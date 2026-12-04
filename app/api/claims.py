@@ -133,6 +133,8 @@ class PolicyCheck(BaseModel):
     # Decision AI calls kept as not run, e.g. [{"item_id", "code"}]. Empty when none failed.
     decision_errors: list[dict[str, Any]]
     timing: dict[str, int]
+    # Same codes as the HR list (#108, app/api/review_codes.py). Set by _document_view from the reading.
+    review_codes: list[str] = []
 
 
 class DocumentView(BaseModel):
@@ -372,7 +374,7 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         processing=processing,
         reading=reading,
         authenticity=authenticity,
-        policy_check=_policy_check(policy, review_job, review),
+        policy_check=_with_review_codes(_policy_check(policy, review_job, review), reading),
         superseded=superseded,
     )
 
@@ -464,6 +466,16 @@ def get_source_items(
     return result
 
 
+def _with_review_codes(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading: Reading | StageStatus
+                       ) -> PolicyCheck | PolicyCheckProgress | StageStatus:
+    if isinstance(pc, PolicyCheck):
+        pc.review_codes = review_codes(
+            document_type=reading.document_type if isinstance(reading, Reading) else None,
+            condition_results=pc.condition_results, pending_condition_ids=pc.pending_condition_ids,
+            decision_errors=pc.decision_errors)
+    return pc
+
+
 def _document_summary(d: DocumentView) -> DocumentSummary:
     reading = d.reading if isinstance(d.reading, Reading) else None
     return DocumentSummary(
@@ -478,12 +490,9 @@ def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading
                     ) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
     if not isinstance(pc, PolicyCheck):
         return pc
-    codes = review_codes(document_type=reading.document_type if reading else None,
-                         condition_results=pc.condition_results, pending_condition_ids=pc.pending_condition_ids,
-                         decision_errors=pc.decision_errors)
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
                               amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
-                              review_codes=codes)
+                              review_codes=pc.review_codes)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:
