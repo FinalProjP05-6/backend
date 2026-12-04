@@ -58,13 +58,25 @@ def verify_condition_evidence(value, bundle):
         or ref.evidence_id not in evidence_ids for ref in value.evidence_refs
     ):
         raise DecisionInputError("확정 판단에 현재 원본의 비어 있지 않은 근거가 필요합니다.")
-    if value.condition_id == "scholarship_class" and value.value == "scholarship_row_absent":
+    proofs = {
+        "scholarship_row_absent": ("scholarship_row_absence", "closed_receipt_scholarship_rows"),
+        "scholarship_amount_reconciled": ("scholarship_payment_balance", "printed_scholarship_payment_balance"),
+    }
+    if value.condition_id == "scholarship_class" and value.value in proofs:
+        field_name, method = proofs[value.value]
         for layer in (extraction, review):
-            presence = layer.get("fields", {}).get("scholarship_row_absence", {})
+            presence = layer.get("fields", {}).get(field_name, {})
             if (presence.get("status") != "extracted" or presence.get("normalized_value") != value.value
-                    or presence.get("method") != "closed_receipt_scholarship_rows"
+                    or presence.get("method") != method
                     or set(presence.get("evidence_refs", [])) != {ref.evidence_id for ref in value.evidence_refs}):
-                raise DecisionInputError("장학금 항목 부재 판단과 원본·검토 근거가 일치해야 합니다.")
+                raise DecisionInputError("장학금 판단과 원본·검토 근거가 일치해야 합니다.")
+        if value.value == "scholarship_amount_reconciled":
+            observed = extraction["fields"][field_name].get("observed_amounts")
+            if (not isinstance(observed, dict) or observed.keys() != {"gross", "scholarship", "paid"}
+                    or any(type(n) is not int or n < 0 for n in observed.values())
+                    or observed["gross"] <= 0 or observed["gross"] - observed["scholarship"] != observed["paid"]
+                    or observed != review["fields"][field_name].get("observed_amounts")):
+                raise DecisionInputError("장학금 검산 금액이 원본·검토에서 일치해야 합니다.")
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
@@ -164,5 +176,8 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
             out.execution.append({"condition_id": condition.id, "reason": "NO_TARGETS"})
         for target in targets:
             context = contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id) if contexts else {}
+            if (condition.id == "scholarship_class" and condition.decision is not None
+                    and "scholarship_amount_reconciled" in condition.decision.pass_values):
+                context = {**context, "use_structured_fields": True}
             out.conditions.append(invoke(condition.id, target, context).model_dump(mode="json"))
     return out

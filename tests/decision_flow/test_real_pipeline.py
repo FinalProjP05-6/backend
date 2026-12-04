@@ -99,6 +99,34 @@ def test_scholarship_absence_completes_j6_without_inventing_a_deduction(policy, 
     assert inputs.money["deductible_amount"]["value"] is None
 
 
+@pytest.mark.parametrize("paid", [3_000_000, 3_100_000])
+def test_scholarship_amount_reconciliation_does_not_require_payment_method(policy, data, tmp_path, paid):
+    bundle, inputs, *_ = data
+    extraction, review = bundle["extraction"], bundle["review"]
+    extraction["document_type"] = "tuition_receipt"
+    row = extraction["tables"][0]
+    row["cells"]["item_amount"] = row["cells"]["paid_amount"].copy()
+    row["evidence_refs"].extend(row["cells"]["item_amount"]["evidence_refs"])
+    for layer in (extraction, review):
+        layer["fields"]["scholarship_payment_balance"] = dict(
+            status="extracted", normalized_value="scholarship_amount_reconciled", value_type="text",
+            method="printed_scholarship_payment_balance", evidence_refs=["row-label", "row-amount"],
+            observed_amounts={"gross": 4_000_000, "scholarship": 1_000_000, "paid": paid})
+    inputs.money["deductible_amount"].update(state="unavailable", value=None)
+    sdk = SDK()
+    result = execute(policy, data, client(sdk), contexts=contexts_for(policy, data, tmp_path))
+    response = next(r for r in result.responses if r["condition_id"] == "scholarship_class")
+    assert response["model_result"] is None
+    assert all("scholarship_class" not in call["questions"] for call in sdk.calls)
+    final = finish(policy, data, result)
+    if paid == 3_000_000:
+        assert response["judgment"]["value"] == "scholarship_amount_reconciled"
+        assert final.amount == 3_000_000
+    else:
+        assert response["condition_status"] == "needs_review"
+        assert final.amount is None
+
+
 def test_real_unpaid_result_is_policy_violation_not_amount_zero(policy, data, tmp_path):
     bundle = data[0]
     next(e for e in bundle["extraction"]["evidence"] if e["id"] == "paid")["text"] = "전체 금액이 미납입니다"

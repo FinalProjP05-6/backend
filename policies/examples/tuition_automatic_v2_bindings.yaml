@@ -2,7 +2,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: TUITION
 policy_version: TUITION-AUTOMATIC-v2-draft
-authoring_sha256: 66540b72936ec4eb48ef2498ed25c6ea90ecec19f8e0603ea14aec15047b201e
+authoring_sha256: c557b5b2213f3662648f7857e249914e494c37c0983d623615ed8d51c39702e9
 reviewed: true
 clauses:
 - chunk_id: INTEGRATION-TU-441-2
@@ -174,6 +174,7 @@ conditions:
     - tuition_discount
     - no_scholarship
     - scholarship_row_absent
+    - scholarship_amount_reconciled
     fail_values: []
 - id: payment_status
   stage: 1

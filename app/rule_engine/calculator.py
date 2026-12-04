@@ -34,7 +34,7 @@ def _classified(item, plan):
     )
 
 
-def _money(request, plan, *, verified_scholarship_absence=False):
+def _money(request, plan, *, verified_scholarship_basis=False):
     """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다."""
     if request.requested_amount.state != "available":
         return "review", None, None, "신청 금액을 확정할 수 없습니다."
@@ -54,7 +54,7 @@ def _money(request, plan, *, verified_scholarship_absence=False):
             return "review", None, None, "항목별 실납입 금액을 확정할 수 없습니다."
         if (
             request.paid_amount.state != "available"
-            or (request.deductible_amount.state != "available" and not verified_scholarship_absence)
+            or (request.deductible_amount.state != "available" and not verified_scholarship_basis)
         ):
             return "review", None, None, "실납입액 또는 차감액을 확정할 수 없습니다."
         if sum(i.amount.value for i in request.items) != request.paid_amount.value:
@@ -165,23 +165,23 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
     if any(key in facts for key in (plan.eligible_fact, plan.candidate_fact)):
         raise CalculationInputError("엔진 산출 입력 키를 호출자가 덮어쓸 수 없습니다.")
     scholarship = known.get("scholarship_class")
-    absence_decisions = [d for d in request.decisions if d.condition_id == "scholarship_class"]
-    verified_absence = (
+    scholarship_decisions = [d for d in request.decisions if d.condition_id == "scholarship_class"]
+    reconciled_values = {"scholarship_row_absent", "scholarship_amount_reconciled"}
+    verified_scholarship_basis = (
         plan.deduction_mode == "already_reflected"
         and request.deductible_amount.state in {"unavailable", "not_present", "not_in_template"}
         and scholarship is not None and scholarship.decision is not None
         and scholarship.decision.scope == "all_documents"
-        and "scholarship_row_absent" in scholarship.decision.pass_values
-        and bool(absence_decisions)
-        and len(absence_decisions) == len(request.initial_check.documents)
-        and {(d.document_id, d.extraction_run_id) for d in absence_decisions}
+        and bool(scholarship_decisions)
+        and len(scholarship_decisions) == len(request.initial_check.documents)
+        and {(d.document_id, d.extraction_run_id) for d in scholarship_decisions}
         == {(d.document_id, d.extraction_run_id) for d in request.initial_check.documents}
         and all(d.target_kind == "document" and d.execution_status == "completed"
-                and d.condition_status == "classified" and d.value == "scholarship_row_absent"
-                and d.evidence_refs for d in absence_decisions)
+                and d.condition_status == "classified" and d.value in reconciled_values
+                and d.value in scholarship.decision.pass_values and d.evidence_refs for d in scholarship_decisions)
     )
     money_status, eligible, candidate, money_reason = _money(
-        request, plan, verified_scholarship_absence=verified_absence)
+        request, plan, verified_scholarship_basis=verified_scholarship_basis)
     money_evidence = list(
         collect_evidence(
             tuple(
@@ -197,8 +197,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
     money_evidence += [
         ref for item in request.items for ref in item.classification.evidence_refs
     ]
-    if verified_absence:
-        money_evidence += [ref for decision in absence_decisions for ref in decision.evidence_refs]
+    if verified_scholarship_basis:
+        money_evidence += [ref for decision in scholarship_decisions for ref in decision.evidence_refs]
     money_evidence = list(
         {
             (ref.document_id, ref.extraction_run_id, ref.evidence_id): ref
@@ -270,6 +270,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
             return "fail", ["필수 AI 판단에서 위반이 확인되었습니다."], refs
         if not expected or complete_targets != expected:
             return None, [], refs
+        if condition.id == "scholarship_class" and all(d.value == "scholarship_amount_reconciled" for d in completed):
+            return _status(statuses), ["원문 등록금 합계에서 장학금을 뺀 금액이 실납입액과 일치합니다."], refs
         return (
             _status(statuses),
             (["확인된 납부내역에 장학금 항목이 없습니다."]

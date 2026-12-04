@@ -24,7 +24,8 @@ def policy():
     for clause in raw["clauses"]: clause["policy_version"] = raw["policy_version"]
     for name, passed, failed in [("term_regular", ["regular"], ["seasonal"]),
                                  ("payment_status", ["paid"], ["unpaid"]),
-                                 ("scholarship_class", ["tuition_discount", "no_scholarship", "scholarship_row_absent"], [])]:
+                                 ("scholarship_class", ["tuition_discount", "no_scholarship", "scholarship_row_absent",
+                                                        "scholarship_amount_reconciled"], [])]:
         raw["conditions"].append({"id":name, "stage":1, "method":"jev", "configuration_status":"confirmed",
             "sources":["SYNTHETIC"], "clauses":["INTEGRATION-ASSUMPTIONS"], "checks":[], "benefit_ids":[],
             "decision":{"scope":"all_documents", "pass_values":passed, "fail_values":failed}})

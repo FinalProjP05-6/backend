@@ -30,7 +30,8 @@ class RuntimeConditionProvider:
                   else {(bool, True), (bool, False)})
         if condition_id == "scholarship_class":
             # 장학금 0원과 항목 부재는 별도의 구조화 결과다.
-            domain.update({(str, "no_scholarship"), (str, "scholarship_row_absent")})
+            domain.update({(str, "no_scholarship"), (str, "scholarship_row_absent"),
+                           (str, "scholarship_amount_reconciled")})
         if any((type(v), v) not in domain for v in (*condition.decision.pass_values, *condition.decision.fail_values)):
             raise PolicyValidationError("정책의 해석값과 의미 판단의 출력 종류가 다릅니다.")
         refs = {c.chunk_id: c for c in self.policy.definition.clauses}
