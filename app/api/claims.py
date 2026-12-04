@@ -75,7 +75,8 @@ class Reading(BaseModel):
     reused: bool
     document_type: str
     quality_status: str
-    # review.followup: action ready_for_policy_check / hr_review / reject_and_request_reupload.
+    # review.followup: action ready_for_policy_check / hr_review / reject_and_request_reupload
+    # (medical: hr_review / none; app/worker/scenarios.py).
     followup: dict[str, Any]
     # review.fields (normalized). status: extracted, not_found, needs_review, conflict,
     # unreadable, not_present, not_in_template.

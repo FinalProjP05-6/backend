@@ -17,6 +17,7 @@ from document_ai.review import extract_for_review
 
 from app.config import settings
 from app.worker.extractor import ExtractionError
+from app.worker.scenarios import accurate
 from app.worker.source_items import ITEM_PROFILE_SUFFIX
 
 log = logging.getLogger("extract-worker")
@@ -41,6 +42,7 @@ class DocumentAiExtractor:
         # Stored as document_ai_version and used as the reuse key with input_sha256. Results of
         # another mode must not be reused, so non-default modes are marked; auto keeps the plain
         # commit so results saved before modes were configurable stay reusable.
+        # (scenarios.ACCURATE_SUFFIX is the accurate mark, dropped for scenarios read in auto.)
         self.version = commit if mode == "auto" else f"{commit}+{mode}"
         self._include_items = include_items
         if include_items:
@@ -84,6 +86,9 @@ class DocumentAiExtractor:
         scenario = {} if scenario_id == "tuition" else {"scenario_id": scenario_id}
         # Source items are a tuition projection; document-ai refuses them for other scenarios.
         items = self._include_items and scenario_id == "tuition"
+        # document-ai refuses accurate for some scenarios (medical, #187): read those in auto.
+        # scenarios.result_version drops the accurate mark from their reuse key to match.
+        mode = "auto" if self._mode == "accurate" and not accurate(scenario_id) else self._mode
         try:
             result = extract_for_review(
                 path,
@@ -93,7 +98,7 @@ class DocumentAiExtractor:
                 # Kept None (agreed 11/12): missing OCR values alone never mean "unreadable";
                 # HR decides re-upload requests (docs/real-ocr.md).
                 document_quality=None,
-                mode=self._mode,
+                mode=mode,
                 **scenario,
                 **self._reader_options(),
                 **({"include_items": True} if items else {}),

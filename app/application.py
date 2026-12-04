@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 # Each program reads its documents as one document-ai scenario (app/worker/scenarios.py).
-ProgramCode = Literal["TUITION", "VEHICLE"]
+ProgramCode = Literal["TUITION", "VEHICLE", "MEDICAL"]
 
 
 class TuitionApplication(BaseModel):
@@ -37,10 +37,22 @@ class VehicleApplication(BaseModel):
     program_code: Literal["VEHICLE"]
 
 
-Application = Annotated[TuitionApplication | VehicleApplication, Field(discriminator="program_code")]
+class MedicalApplication(BaseModel):
+    """진료비 계산서·영수증. The applicant enters only the amount asked for; the hospital, patient,
+    date and amounts come from the document. requested_amount caps an HR approval (claims.py). Which
+    receipt amount (paid / patient burden / non-covered) counts, and whether the patient is the
+    employee or family, is a medical policy's job, and there is none yet."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    program_code: Literal["MEDICAL"]
+    requested_amount: int = Field(ge=0, le=100_000_000)
 
 
-def stored(app: TuitionApplication | VehicleApplication) -> dict[str, Any]:
+Application = Annotated[TuitionApplication | VehicleApplication | MedicalApplication,
+                        Field(discriminator="program_code")]
+
+
+def stored(app: TuitionApplication | VehicleApplication | MedicalApplication) -> dict[str, Any]:
     """The JSON kept in claims.application (program_code is its own column)."""
     return app.model_dump(mode="json", exclude={"program_code"})
 
