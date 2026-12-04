@@ -104,6 +104,10 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
 
     row = _row(client, up["claim_id"])
     assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"] == {"status": "not_available"}
+    # #109 list summary: the vehicle's own document type and unsettled fields, no policy review codes.
+    summary = row["documents"][0]
+    assert summary["document_type"] == "vehicle_registration_certificate"
+    assert ({"field": "owner_name", "status": owner_status} in summary["attention_fields"]) == (owner_status != "extracted")
 
 
 def test_same_file_is_not_shared_between_tuition_and_vehicle(client, upload):
