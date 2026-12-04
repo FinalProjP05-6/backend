@@ -31,6 +31,9 @@ def policy(request):
         raw["conditions"].append({"id":name, "stage":1, "method":"jev", "configuration_status":"confirmed",
             "sources":["SYNTHETIC"], "clauses":["INTEGRATION-ASSUMPTIONS"], "checks":[], "benefit_ids":[],
             "decision":{"scope":"all_documents", "pass_values":passed, "fail_values":failed}})
+    raw["conditions"][-1]["decision"]["scholarship_mode"] = (
+        "amount_only" if getattr(request, "param", None) == "amount_only" else "structured"
+    )
     return load_policy_bytes(json.dumps(raw, ensure_ascii=False).encode())
 
 

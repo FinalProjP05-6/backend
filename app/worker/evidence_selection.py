@@ -70,6 +70,32 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
             if not add_group(field['evidence_refs']):
                 incomplete_ids.update(field['evidence_refs'])
 
+    if condition_id == 'payment_status':
+        assertion = re.compile(r'(?:교육비를?지출|등록(?:하였|한사실|을필하)).{0,35}(?:증명합니다|확인합니다|확인함)')
+        payment_confirmation = re.compile(
+            r'위와같이(?:본대학교)?(?:등록금[을를]|교육비를|수업료를)?'
+            r'(?:납부|납입|수납|남입)(?:하였|했)음을(?:확인|증명)(?:합니다|함)[.]?$'
+        )
+        dated_label = re.compile(r"(?:등록|납부|수납|발급)(?:일자|년월일|연월일|일)[:：]?\d{4}[년./-]\d{1,2}[월./-]\d{1,2}일?\.?$")
+        uncertain_dates = {ref for source in (fields, reviewed)
+                           for key in ("payment_date", "issue_date", "payment_month")
+                           for field in [source.get(key) or {}] if field.get("status") != "extracted"
+                           for ref in field.get("evidence_refs", [])}
+        for ref, entry in safe.items():
+            compact = re.sub(r'\s+', '', entry['text'])
+            if ref not in incomplete_ids and (
+                assertion.search(compact) or payment_confirmation.search(compact)
+                or (ref not in uncertain_dates and dated_label.fullmatch(compact))
+            ):
+                add_group([ref])
+        for row in extraction.get('tables', []):
+            if row.get('kind') != 'detail' or not row.get('payment_month'):
+                continue
+            for name in ('paid_amount', 'gross_education_amount', 'education_burden_amount'):
+                cell = row.get('cells', {}).get(name, {})
+                if cell.get('status') == 'extracted' and cell.get('evidence_refs'):
+                    add_group(row['evidence_refs'] + cell['evidence_refs'])
+
     # A row's explicit evidence/cell links are stronger than loose keywords.
     if condition_id == 'scholarship_class':
         for row in extraction.get('tables', []):

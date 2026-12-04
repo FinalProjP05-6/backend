@@ -53,13 +53,14 @@ def verify_condition_evidence(value, bundle):
         raise DecisionInputError("확정 판단이 현재 원본 문서/추출 실행과 다릅니다.")
     if value.condition_id == "scholarship_class" and value.value == "scholarship_field_missing":
         names = ("scholarship_amount", "scholarship_reduction", "scholarship_direct")
-        if (value.evidence_refs
+        field_sets = (extraction.get("fields", {}), review.get("fields", {}))
+        fields = [fields[name] for fields in field_sets for name in names if name in fields]
+        if (value.evidence_refs or not fields
                 or extraction.get("document_type") not in {
                     "tuition_receipt", "tuition_payment_table", "education_tax_certificate"}
                 or any(field.get("normalized_value") is not None
                        or field.get("status") not in {"not_found", "not_present", "not_in_template"}
-                       for layer in (extraction, review) for name in names
-                       if (field := layer.get("fields", {}).get(name)) is not None)):
+                       for field in fields)):
             raise DecisionInputError("장학금 금액 필드가 미확보 상태인 경우만 검산을 생략합니다.")
         return
     evidence_ids = {e["id"] for e in extraction.get("evidence", [])
@@ -88,6 +89,10 @@ def verify_condition_evidence(value, bundle):
                     or observed["gross"] <= 0 or observed["gross"] - observed["scholarship"] != observed["paid"]
                     or observed != review["fields"][field_name].get("observed_amounts")):
                 raise DecisionInputError("장학금 검산 금액이 원본·검토에서 일치해야 합니다.")
+            paid = review["fields"].get("paid_amount", {})
+            if (paid.get("status") == "conflict"
+                    or (paid.get("status") == "extracted" and paid.get("normalized_value") != observed["paid"])):
+                raise DecisionInputError("장학금 검산의 실납입액과 검토된 실납입액이 일치해야 합니다.")
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
@@ -187,10 +192,8 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
             out.execution.append({"condition_id": condition.id, "reason": "NO_TARGETS"})
         for target in targets:
             context = contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id) if contexts else {}
-            if (condition.id == "scholarship_class" and condition.decision is not None
-                    and "scholarship_amount_reconciled" in condition.decision.pass_values):
-                context = {**context, "use_structured_fields": True}
-                if "scholarship_field_missing" in condition.decision.pass_values:
-                    context["amount_only"] = True
+            if condition.id == "scholarship_class" and condition.decision.scholarship_mode is not None:
+                context = {**context, "use_structured_fields": True,
+                           "amount_only": condition.decision.scholarship_mode == "amount_only"}
             out.conditions.append(invoke(condition.id, target, context).model_dump(mode="json"))
     return out

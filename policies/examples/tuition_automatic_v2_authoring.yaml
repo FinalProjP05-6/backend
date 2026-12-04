@@ -245,9 +245,8 @@ conditions:
   criteria:
   - 실제 원문 근거를 선택한 의미 후보와 입력 부족·충돌을 구분합니다.
   support:
-  - scholarship_row_absent
-  - scholarship_amount_reconciled
-  - scholarship_field_missing
+  - tuition_discount
+  - no_scholarship
   exclude: []
   notes:
   - 이 조건의 확인 표시는 연결 설계의 확인이며 현업 정책 승인이 아닙니다. 사규 적용 해석 미확정은 검토로 남깁니다.

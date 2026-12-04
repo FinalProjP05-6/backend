@@ -211,3 +211,24 @@ def test_structured_scholarship_requires_existing_source_evidence(policy, data):
     invalid = execute(policy, changed, Structured())
     assert finish(policy, changed, invalid).amount is None
     assert invalid.errors[0]["code"] == "DECISION_RESPONSE_MISMATCH"
+
+
+def test_missing_scholarship_response_requires_a_field_in_the_source_contract(policy, data):
+    class MissingScholarship(Classified):
+        def decide(self, request, **kwargs):
+            response = super().decide(request, **kwargs)
+            if request["condition_id"] == "scholarship_class":
+                response.update(schema_version="decision-common-result-v2-draft",
+                                decision_method="structured_fields", model_result=None,
+                                judgment={"value": "scholarship_field_missing", "treatment": None},
+                                document_evidence_refs=[])
+            return response
+
+    for layer in ("extraction", "review"):
+        fields = data[0][layer]["fields"]
+        for name in ("scholarship_amount", "scholarship_reduction", "scholarship_direct"):
+            fields.pop(name, None)
+    result = execute(policy, data, MissingScholarship())
+    assert any(error["condition_id"] == "scholarship_class" and error["code"] == "DECISION_RESPONSE_MISMATCH"
+               for error in result.errors)
+    assert finish(policy, data, result).amount is None

@@ -271,17 +271,18 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
             return "fail", ["필수 AI 판단에서 위반이 확인되었습니다."], refs
         if not expected or complete_targets != expected:
             return None, [], refs
-        if condition.id == "scholarship_class" and all(d.value == "scholarship_amount_reconciled" for d in completed):
-            return _status(statuses), ["원문 등록금 합계에서 장학금을 뺀 금액이 실납입액과 일치합니다."], refs
-        if condition.id == "scholarship_class" and any(d.value == "scholarship_field_missing" for d in completed):
-            return _status(statuses), ["장학금 금액 필드가 미확보된 문서의 검산을 생략했습니다."], refs
-        return (
-            _status(statuses),
-            (["확인된 납부내역에 장학금 항목이 없습니다."]
-             if condition.id == "scholarship_class" and all(d.value == "scholarship_row_absent" for d in completed)
-             else ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."]),
-            refs,
-        )
+        if condition.id == "scholarship_class":
+            values = {d.value for d in completed}
+            reasons = [
+                reason for value, reason in (
+                    ("scholarship_amount_reconciled", "원문 등록금 합계에서 장학금을 뺀 금액과 실납입액이 일치하는 문서가 있습니다."),
+                    ("scholarship_row_absent", "확인된 납부내역에 장학금 항목이 없는 문서가 있습니다."),
+                    ("scholarship_field_missing", "장학금 금액 필드가 미확보된 문서의 검산을 생략했습니다."),
+                ) if value in values
+            ]
+            if reasons:
+                return _status(statuses), reasons, refs
+        return _status(statuses), ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."], refs
 
     for condition in conditions:
         if condition.id in results:
