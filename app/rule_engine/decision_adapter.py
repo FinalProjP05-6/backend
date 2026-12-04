@@ -31,7 +31,9 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
         )
     if not isinstance(result.get("judgment"), Mapping):
         raise DecisionInputError("구조화된 판단값이 필요합니다.")
-    if result["judgment"].get("value") in ("scholarship_row_absent", "scholarship_amount_reconciled") and (
+    if result["judgment"].get("value") in (
+        "scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"
+    ) and (
         result.get("schema_version") != "decision-common-result-v2-draft"
         or result.get("decision_method") != "structured_fields"
     ):
@@ -57,10 +59,11 @@ def _verify_v2(result, condition_id):
         if (condition_id != "scholarship_class" or model is not None
                 or result.get("execution_status") != "completed"
                 or result.get("condition_status") != "classified"
-                or not result.get("document_evidence_refs")
+                or (not result.get("document_evidence_refs")
+                    and result["judgment"].get("value") != "scholarship_field_missing")
                 or result["judgment"].get("value") not in {
                     "tuition_discount", "direct_scholarship", "no_scholarship",
-                    "scholarship_row_absent", "scholarship_amount_reconciled"}):
+                    "scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"}):
             raise DecisionInputError("구조화 필드 판단 계약이 맞지 않습니다.")
     elif result.get("execution_status") == "completed":
         if not isinstance(model, Mapping):

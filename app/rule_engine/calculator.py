@@ -166,7 +166,7 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         raise CalculationInputError("엔진 산출 입력 키를 호출자가 덮어쓸 수 없습니다.")
     scholarship = known.get("scholarship_class")
     scholarship_decisions = [d for d in request.decisions if d.condition_id == "scholarship_class"]
-    reconciled_values = {"scholarship_row_absent", "scholarship_amount_reconciled"}
+    reconciled_values = {"scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"}
     verified_scholarship_basis = (
         plan.deduction_mode == "already_reflected"
         and request.deductible_amount.state in {"unavailable", "not_present", "not_in_template"}
@@ -178,7 +178,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         == {(d.document_id, d.extraction_run_id) for d in request.initial_check.documents}
         and all(d.target_kind == "document" and d.execution_status == "completed"
                 and d.condition_status == "classified" and d.value in reconciled_values
-                and d.value in scholarship.decision.pass_values and d.evidence_refs for d in scholarship_decisions)
+                and d.value in scholarship.decision.pass_values
+                and (d.evidence_refs or d.value == "scholarship_field_missing") for d in scholarship_decisions)
     )
     money_status, eligible, candidate, money_reason = _money(
         request, plan, verified_scholarship_basis=verified_scholarship_basis)
@@ -272,6 +273,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
             return None, [], refs
         if condition.id == "scholarship_class" and all(d.value == "scholarship_amount_reconciled" for d in completed):
             return _status(statuses), ["원문 등록금 합계에서 장학금을 뺀 금액이 실납입액과 일치합니다."], refs
+        if condition.id == "scholarship_class" and any(d.value == "scholarship_field_missing" for d in completed):
+            return _status(statuses), ["장학금 금액 필드가 미확보된 문서의 검산을 생략했습니다."], refs
         return (
             _status(statuses),
             (["확인된 납부내역에 장학금 항목이 없습니다."]
