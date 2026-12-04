@@ -51,6 +51,15 @@ class MedicalApplication(BaseModel):
 Application = Annotated[TuitionApplication | VehicleApplication | MedicalApplication,
                         Field(discriminator="program_code")]
 
+# Programs whose approval pays nothing: 자동차등록증 confirms a tax-free allowance, it is not a
+# reimbursement. They are approved without an amount (app/api/claims.py create_decision). A claim
+# without a program (before #50) is tuition and pays out.
+_NO_PAYOUT = frozenset({"VEHICLE"})
+
+
+def pays_out(program_code: str | None) -> bool:
+    return program_code not in _NO_PAYOUT
+
 
 def stored(app: TuitionApplication | VehicleApplication | MedicalApplication) -> dict[str, Any]:
     """The JSON kept in claims.application (program_code is its own column)."""

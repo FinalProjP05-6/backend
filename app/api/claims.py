@@ -8,6 +8,9 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import error_codes
+from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
+from app.api.review_codes import attention_fields, review_codes
+from app.application import Application, pays_out, stored
 from app.claim_status import (
     FINAL_DECISIONS,
     DecisionKind,
@@ -21,12 +24,17 @@ from app.claim_status import (
     policy_check_status,
     processing_status,
 )
-from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
-from app.application import Application, stored
-from app.worker.scenarios import policy_review
 from app.db import get_session
 from app.jobs import kinds
-from app.models import Claim, ClaimDecision, Document, ExtractionResult, Job, ReviewResult
+from app.models import (
+    Claim,
+    ClaimDecision,
+    Document,
+    ExtractionResult,
+    Job,
+    ReviewResult,
+)
+from app.worker.scenarios import policy_review
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -134,6 +142,8 @@ class PolicyCheck(BaseModel):
     # Decision AI calls kept as not run, e.g. [{"item_id", "code"}]. Empty when none failed.
     decision_errors: list[dict[str, Any]]
     timing: dict[str, int]
+    # Same codes as the HR list (#108, app/api/review_codes.py). Set by _document_view from the reading.
+    review_codes: list[str] = []
 
 
 class DocumentView(BaseModel):
@@ -168,7 +178,8 @@ class DecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     decision: DecisionKind
-    # Required for approved, refused otherwise (KRW).
+    # Required for approved, refused otherwise (KRW). A program that pays nothing (VEHICLE,
+    # app/application.pays_out) is approved without it and refuses it.
     approved_amount: int | None = Field(None, ge=0, le=100_000_000)
     # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
     # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
@@ -188,6 +199,10 @@ class PolicyCheckSummary(BaseModel):
     amount: int | None
     eligible_amount: int | None
     reasons: list[str]
+    # Why HR has to look, as fixed codes in a fixed order (app/api/review_codes.py, #108): DOC_TYPE_UNKNOWN,
+    # APPLICATION_MISMATCH, AMOUNT_MISMATCH, AMOUNT_UNREADABLE, FIELD_UNREADABLE, AI_PENDING,
+    # POLICY_VIOLATION, OTHER_REVIEW. Empty when nothing needs a look. A summary, never a decision.
+    review_codes: list[str]
 
 
 class DocumentSummary(BaseModel):
@@ -195,6 +210,11 @@ class DocumentSummary(BaseModel):
     original_filename: str
     screen_status: ScreenStatus
     superseded: bool  # see DocumentView
+    # document-ai document_type of the finished reading ("unknown" when not recognized); null before.
+    document_type: str | None
+    # Fields the reading did not confirm: [{field, status}], status needs_review / conflict /
+    # unreadable / not_found. Empty before the reading finishes. Values are in GET /claims/{id}.
+    attention_fields: list[dict[str, str]]
     policy_check: PolicyCheckSummary | PolicyCheckProgress | StageStatus
 
 
@@ -368,7 +388,7 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         processing=processing,
         reading=reading,
         authenticity=authenticity,
-        policy_check=_policy_check(policy, review_job, review),
+        policy_check=_with_review_codes(_policy_check(policy, review_job, review), reading),
         superseded=superseded,
     )
 
@@ -402,10 +422,7 @@ def list_claims(
             id=view.id, created_at=view.created_at, applicant_id=view.applicant_id,
             program_code=view.program_code, application=view.application, screen_status=view.screen_status,
             policy_check=view.policy_check, policy_amount=view.policy_amount, hr_decision=view.hr_decision,
-            documents=[DocumentSummary(id=d.id, original_filename=d.original_filename,
-                                       screen_status=d.screen_status, superseded=d.superseded,
-                                       policy_check=_policy_summary(d.policy_check))
-                       for d in view.documents],
+            documents=[_document_summary(d) for d in view.documents],
         ))
     # Same scope: next_before_id must not hint that someone else's older claim exists.
     more = len(claims) == limit and session.scalar(
@@ -463,11 +480,33 @@ def get_source_items(
     return result
 
 
-def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
+def _with_review_codes(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading: Reading | StageStatus
+                       ) -> PolicyCheck | PolicyCheckProgress | StageStatus:
+    if isinstance(pc, PolicyCheck):
+        pc.review_codes = review_codes(
+            document_type=reading.document_type if isinstance(reading, Reading) else None,
+            condition_results=pc.condition_results, pending_condition_ids=pc.pending_condition_ids,
+            decision_errors=pc.decision_errors)
+    return pc
+
+
+def _document_summary(d: DocumentView) -> DocumentSummary:
+    reading = d.reading if isinstance(d.reading, Reading) else None
+    return DocumentSummary(
+        id=d.id, original_filename=d.original_filename, screen_status=d.screen_status, superseded=d.superseded,
+        document_type=reading.document_type if reading else None,
+        attention_fields=attention_fields(reading.fields) if reading else [],
+        policy_check=_policy_summary(d.policy_check, reading),
+    )
+
+
+def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading: Reading | None
+                    ) -> PolicyCheckSummary | PolicyCheckProgress | StageStatus:
     if not isinstance(pc, PolicyCheck):
         return pc
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
-                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons)
+                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
+                              review_codes=pc.review_codes)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:
@@ -616,18 +655,23 @@ def create_decision(
     reason = (body.reason or "").strip() or None
 
     if body.decision == "approved":
-        if body.approved_amount is None:
+        payout = pays_out(claim.program_code)
+        if payout and body.approved_amount is None:
             raise _decision_error(422, "APPROVED_AMOUNT_REQUIRED", "승인 금액이 필요합니다.")
+        if not payout and body.approved_amount is not None:
+            raise _decision_error(422, "APPROVED_AMOUNT_NOT_ALLOWED",
+                                  "지급 금액이 없는 지원 종류는 금액 없이 승인합니다.")
         if not view.documents:
             raise _decision_error(status.HTTP_409_CONFLICT, "NO_DOCUMENTS", "증빙이 없는 신청은 승인할 수 없습니다.")
         if any(d.screen_status == "processing" for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        # Nothing is paid without an amount (pays_out False): no request or policy amount to compare.
         requested = (claim.application or {}).get("requested_amount")
-        if requested is not None and body.approved_amount > requested:
+        if payout and requested is not None and body.approved_amount > requested:
             raise _decision_error(422, "APPROVED_AMOUNT_EXCEEDS_REQUEST", "승인 금액이 신청 금액보다 큽니다.")
         # Approving something other than what the policy check calculated is an HR exception: say why.
-        if body.approved_amount != _policy_amount(view) and reason is None:
+        if payout and body.approved_amount != _policy_amount(view) and reason is None:
             raise _decision_error(422, "DECISION_REASON_REQUIRED",
                                   "규정 검사 금액과 다르게 승인할 때는 사유가 필요합니다.")
     else:

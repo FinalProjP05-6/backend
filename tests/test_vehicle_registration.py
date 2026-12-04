@@ -104,6 +104,10 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
 
     row = _row(client, up["claim_id"])
     assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"] == {"status": "not_available"}
+    # #109 list summary: the vehicle's own document type and unsettled fields, no policy review codes.
+    summary = row["documents"][0]
+    assert summary["document_type"] == "vehicle_registration_certificate"
+    assert ({"field": "owner_name", "status": owner_status} in summary["attention_fields"]) == (owner_status != "extracted")
 
 
 def test_same_file_is_not_shared_between_tuition_and_vehicle(client, upload):
@@ -129,3 +133,31 @@ def test_hr_can_decide_a_vehicle_claim_without_a_policy_amount(client, upload):
                     json={"decision": "supplement_requested", "reason": "공동명의 지분 확인 서류 필요"})
     assert r.status_code == 201
     assert _detail(client, up["claim_id"])["screen_status"] == "supplement_requested"
+
+
+def test_vehicle_is_approved_without_an_amount(client, upload):
+    up = upload(make_pdf(marker="approve"), application=VEHICLE)
+    run_once(PostgresJobQueue(), VehicleExtractor())
+    url = f"/claims/{up['claim_id']}/decisions"
+    # Nothing is paid for a vehicle: an amount (even 0) is refused instead of stored.
+    for amount in (0, 1):
+        r = client.post(url, json={"decision": "approved", "approved_amount": amount, "reason": "확인"})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "APPROVED_AMOUNT_NOT_ALLOWED"
+    # No policy or requested amount to differ from, so no reason is needed.
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 201 and r.json()["approved_amount"] is None and r.json()["reason"] is None
+    claim = _detail(client, up["claim_id"])
+    assert claim["screen_status"] == "approved" and claim["decisions"][-1]["approved_amount"] is None
+
+
+def test_vehicle_approval_still_waits_for_the_reading(client, upload):
+    up = upload(make_pdf(marker="early"), application=VEHICLE)
+    r = client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+
+def test_paid_programs_still_need_an_amount(client, upload):
+    up = upload(make_pdf(marker="tuition-approve"), application=TUITION)
+    run_once(PostgresJobQueue(), MockExtractor(sleep=lambda _: None))
+    r = client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved", "reason": "확인"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "APPROVED_AMOUNT_REQUIRED"

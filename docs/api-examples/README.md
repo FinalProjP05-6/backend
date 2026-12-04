@@ -71,7 +71,7 @@ POST /claims
 
 모르는 필드, 문자열 숫자, 범위 밖 값은 422로 거절한다. 그 뒤 `POST /claims/{id}/documents`로 파일을 올린다.
 
-자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다.
+자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다. 지급 금액이 없으므로 HR 승인은 `approved_amount` 없이 한다(`{ "decision": "approved" }`, 사유 선택).
 
 진료비 계산서·영수증(의료비)은 신청 금액만 보낸다: `{ "program_code": "MEDICAL", "requested_amount": 70000 }`. 의료기관·환자·진료일·금액은 문서에서 읽고, 다른 필드는 422다. 문서는 document-ai `medical` 시나리오로 읽고(서버가 고른다), 의료비 정책이 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 의료비 계약(`document-medical-review-v1-draft`)의 8개 필드(`provider_name`, `patient_name`, `service_start_date`, `gross_medical_amount`, `insurer_burden_amount`, `patient_burden_amount`, `noncovered_amount`, `paid_amount`)를 그대로 준다. 영수증이 여러 장이면 값은 `null`/`needs_review`이고 각 영수증의 값은 `candidates[]`에 남는다(같은 금액이어도 합치지 않음). `followup.action`은 `hr_review` 또는 `none`(모든 필드 판독)이며 어느 쪽이든 HR이 결정한다. 승인 금액은 `requested_amount`를 넘을 수 없고, 비교할 규정 금액이 없으므로 승인에도 사유가 필요하다. 환자가 직원·가족인지, 어느 금액을 지원하는지는 판단하지 않는다.
 
@@ -95,6 +95,7 @@ GET /claims?screen_status=hr_review&limit=50
 ```
 
 - `documents[].policy_check`(#70): 규정 검사가 끝난 문서는 요약(`status`, `calculation_status`, `result_code`, `amount`, `eligible_amount`, `reasons`)이 오고, 진행 중·실패면 상세와 같은 진행 상태(`pending`/`running`/`failed` + `job_id` 등), 아직 없거나 진행 안 함이면 `{"status": "pending"}`/`{"status": "not_available"}`이다. 조건별 결과·항목·입력 같은 전체 결과는 `GET /claims/{id}`에 있다.
+- 문서 요약의 서류 종류·문제 칸·검토 사유(#108): `documents[].document_type`은 판독이 끝난 문서의 document-ai 서류 종류(모르면 `"unknown"`, 판독 전 `null`)이다. `documents[].attention_fields`는 판독이 확정하지 못한 칸 `[{field, status}]`이고 status는 `needs_review`·`conflict`·`unreadable`·`not_found`이다(`not_present`·`not_in_template`는 문제 칸이 아니다). 규정 검사가 끝난 문서의 `policy_check.review_codes`(목록 요약과 상세 `GET /claims/{id}`의 `documents[].policy_check` 둘 다)는 HR이 볼 이유를 고정 순서의 코드로 준다: `POLICY_VIOLATION`(fail 조건), `DOC_TYPE_UNKNOWN`(서류 종류 미인식), `APPLICATION_MISMATCH`(신청 학기·학년도 또는 학교 명부와 대조 확인 필요), `AMOUNT_MISMATCH`(금액 대조 불일치), `AMOUNT_UNREADABLE`(금액 확정 불가), `FIELD_UNREADABLE`(필수 칸 확정 불가), `AI_PENDING`(Jev 판단 보류·호출 오류), `OTHER_REVIEW`(그 밖의 확인 필요 조건). 빈 목록이면 볼 이유가 없다는 뜻이다. 코드는 조건 결과 요약일 뿐 판정·금액을 바꾸지 않는다(`app/api/review_codes.py`).
 - `policy_amount`(#70, 목록·상세 둘 다): 결정 API가 승인 금액과 비교하는 신청 단위 규정 금액이다. 유효 문서가 1개이고 그 계산이 `calculated`일 때만 그 금액, 아니면 `null`이다(문서가 여럿이면 합산하지 않는다). 이 값과 다른 금액으로 승인하면 사유가 필요하다.
 
 ## 서류 원본 (`GET /claims/{claim_id}/documents/{document_id}/file`, #52)
@@ -120,7 +121,7 @@ POST /claims/12/decisions
 
 | `decision` | 의미 | 규칙 | 결정 뒤 `screen_status` |
 |---|---|---|---|
-| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
+| `approved` | 승인 (최종) | `approved_amount` 필수, 신청 금액 이하. 규정 검사 금액과 다르면 `reason` 필수. 지급 금액이 없는 지원 종류(차량 `VEHICLE`)는 금액 없이 승인하고, 금액을 넣으면 422 `APPROVED_AMOUNT_NOT_ALLOWED`(사유는 선택). 증빙이 있고 처리 중인 증빙이 없어야 함 | `approved`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
 | `rejected` | 반려 (최종) | `reason` 필수 | `rejected`. 이후 결정·서류 업로드는 409 `CLAIM_CLOSED` |
 | `supplement_requested` | 보완 요청 | `reason` 필수(신청자에게 보여 줄 내용). 이후 다시 결정 가능 | `supplement_requested`. 이 결정 뒤에 서류를 다시 올리면 새 서류의 상태로 돌아감(`processing` → `hr_review`) |
 | `policy_inquiry` | 규정 문의 | `reason` 필수. 신청자에게는 아무것도 결정되지 않은 상태 | 그대로(`hr_review` 등) |
