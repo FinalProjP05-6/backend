@@ -141,6 +141,7 @@ conditions:
     field: document_type
     values_ref: conditions.document_kind.support
     on_miss: review
+    miss_reason: 지원하는 증빙 종류(교육비 납입 증명서·납입표·영수증)로 인식하지 못해 확인이 필요합니다.
 - id: term_regular
   stage: 1
   method: code
@@ -153,10 +154,12 @@ conditions:
     left: application_academic_year
     right: academic_year
     on_miss: review
+    miss_reason: 신청 학년도와 문서 학년도가 달라 확인이 필요합니다.
   - kind: equals
     left: application_semester
     right: semester
     on_miss: review
+    miss_reason: 신청 학기와 문서 학기가 달라 확인이 필요합니다.
 - id: scholarship_class
   stage: 1
   method: jev

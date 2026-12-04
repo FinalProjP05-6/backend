@@ -84,8 +84,8 @@ def evaluate_block(block: CheckBlock, facts: Mapping[str, Value[Scalar]]) -> Blo
             return result("review", "비교값의 타입이 달라 확인이 필요합니다.")
         if raw[0] == raw[1]:
             return result("pass", "두 값이 일치합니다.")
-        return result(block.on_miss, "두 값이 일치하지 않아 확인이 필요합니다." if block.on_miss == "review"
-                      else "두 값이 일치하지 않습니다.")
+        return result(block.on_miss, block.miss_reason or ("두 값이 일치하지 않아 확인이 필요합니다."
+                      if block.on_miss == "review" else "두 값이 일치하지 않습니다."))
 
     if isinstance(block, AllowedValuesCheck):
         same_type = tuple(value for value in block.values if type(value) is type(raw[0]))
@@ -93,7 +93,8 @@ def evaluate_block(block: CheckBlock, facts: Mapping[str, Value[Scalar]]) -> Blo
             return result("review", "입력값과 허용값의 타입이 달라 확인이 필요합니다.")
         if raw[0] in same_type:
             return result("pass", "명시한 허용값에 해당합니다.")
-        return result(block.on_miss, "입력에 적용할 기준을 확인해야 합니다." if block.on_miss == "review" else "명시한 허용값에 해당하지 않습니다.")
+        return result(block.on_miss, block.miss_reason or ("입력에 적용할 기준을 확인해야 합니다."
+                      if block.on_miss == "review" else "명시한 허용값에 해당하지 않습니다."))
 
     if isinstance(block, LimitCheck):
         if block.maximum is None:

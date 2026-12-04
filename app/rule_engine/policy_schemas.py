@@ -28,6 +28,11 @@ class FactMatch(PolicyModel):
     equals: Scalar
 
 
+# Mismatch wording a policy gives an equals/allowed_values check (#99). It becomes RuleResult.reason, which
+# must have a visible character, so a blank wording is refused when the policy loads, not at review time.
+MissReason = Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")]
+
+
 class PolicyCheck(PolicyModel):
     when: Annotated[tuple[FactMatch, ...], BeforeValidator(_sequence)] = ()
 
@@ -41,6 +46,8 @@ class EqualsCheck(PolicyCheck):
     # fail: a mismatch violates the policy. review: a mismatch goes to HR (e.g. applicant value vs a
     # document value that OCR may have misread).
     on_miss: Literal["fail", "review"] = "fail"
+    # Shown when the values differ, in the policy's words (e.g. which application value disagrees).
+    miss_reason: MissReason | None = None
     kind: Literal["equals"]
     left: Identifier
     right: Identifier
@@ -48,6 +55,7 @@ class EqualsCheck(PolicyCheck):
 
 class AllowedValuesCheck(PolicyCheck):
     on_miss: Literal["fail", "review"] = "fail"
+    miss_reason: MissReason | None = None
     kind: Literal["allowed_values"]
     field: Identifier
     values: Annotated[tuple[Scalar, ...], BeforeValidator(_sequence), Field(min_length=1)]
@@ -141,7 +149,7 @@ class PolicyDefinition(PolicyModel):
             raise ValueError("한도 없음·대상별 승인 한도는 실행 정책 v3가 필요합니다.")
         if self.schema_version == "rule-policy-v1-draft" and (
             self.calculation is not None or self.approval_limit is not None or self.authoring_sha256 is not None
-            or any(isinstance(block, CompareCheck) or block.when or (isinstance(block, (AllowedValuesCheck, EqualsCheck)) and block.on_miss != "fail") for c in self.conditions for block in c.checks)
+            or any(isinstance(block, CompareCheck) or block.when or (isinstance(block, (AllowedValuesCheck, EqualsCheck)) and (block.on_miss != "fail" or block.miss_reason is not None)) for c in self.conditions for block in c.checks)
             or self.calculation_cases or any(condition.decision is not None or condition.benefit_ids for condition in self.conditions)
         ):
             raise ValueError("실행 계획·판단 해석 확장은 정책 v2가 필요합니다.")
