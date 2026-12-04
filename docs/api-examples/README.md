@@ -91,6 +91,7 @@ GET /claims?screen_status=hr_review&limit=50
 ```
 
 - `documents[].policy_check`(#70): 규정 검사가 끝난 문서는 요약(`status`, `calculation_status`, `result_code`, `amount`, `eligible_amount`, `reasons`)이 오고, 진행 중·실패면 상세와 같은 진행 상태(`pending`/`running`/`failed` + `job_id` 등), 아직 없거나 진행 안 함이면 `{"status": "pending"}`/`{"status": "not_available"}`이다. 조건별 결과·항목·입력 같은 전체 결과는 `GET /claims/{id}`에 있다.
+- 문서 요약의 서류 종류·문제 칸·검토 사유(#108): `documents[].document_type`은 판독이 끝난 문서의 document-ai 서류 종류(모르면 `"unknown"`, 판독 전 `null`)이다. `documents[].attention_fields`는 판독이 확정하지 못한 칸 `[{field, status}]`이고 status는 `needs_review`·`conflict`·`unreadable`·`not_found`이다(`not_present`·`not_in_template`는 문제 칸이 아니다). 규정 검사가 끝난 문서의 `policy_check.review_codes`(목록 요약과 상세 `GET /claims/{id}`의 `documents[].policy_check` 둘 다)는 HR이 볼 이유를 고정 순서의 코드로 준다: `POLICY_VIOLATION`(fail 조건), `DOC_TYPE_UNKNOWN`(서류 종류 미인식), `APPLICATION_MISMATCH`(신청 학기·학년도 또는 학교 명부와 대조 확인 필요), `AMOUNT_MISMATCH`(금액 대조 불일치), `AMOUNT_UNREADABLE`(금액 확정 불가), `FIELD_UNREADABLE`(필수 칸 확정 불가), `AI_PENDING`(Jev 판단 보류·호출 오류), `OTHER_REVIEW`(그 밖의 확인 필요 조건). 빈 목록이면 볼 이유가 없다는 뜻이다. 코드는 조건 결과 요약일 뿐 판정·금액을 바꾸지 않는다(`app/api/review_codes.py`).
 - `policy_amount`(#70, 목록·상세 둘 다): 결정 API가 승인 금액과 비교하는 신청 단위 규정 금액이다. 유효 문서가 1개이고 그 계산이 `calculated`일 때만 그 금액, 아니면 `null`이다(문서가 여럿이면 합산하지 않는다). 이 값과 다른 금액으로 승인하면 사유가 필요하다.
 
 ## 서류 원본 (`GET /claims/{claim_id}/documents/{document_id}/file`, #52)
