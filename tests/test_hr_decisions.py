@@ -444,6 +444,8 @@ def test_list_carries_the_policy_check_summary_and_claim_amount(client, reviewed
     row = next(c for c in client.get("/claims").json()["items"] if c["id"] == reviewed)
     full = detail["documents"][0]["policy_check"]
     assert full["status"] == "completed"
-    assert row["documents"][0]["policy_check"] == {k: full[k] for k in (
+    summary = dict(row["documents"][0]["policy_check"])
+    assert isinstance(summary.pop("review_codes"), list)  # #108, tests/test_hr_list_summary.py
+    assert summary == {k: full[k] for k in (
         "status", "calculation_status", "result_code", "amount", "eligible_amount", "reasons")}
     assert row["policy_amount"] == detail["policy_amount"] == _claim_policy_amount(reviewed) == 3_000_000
