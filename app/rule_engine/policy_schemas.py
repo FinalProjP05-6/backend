@@ -28,6 +28,11 @@ class FactMatch(PolicyModel):
     equals: Scalar
 
 
+# Mismatch wording a policy gives an equals/allowed_values check (#99). It becomes RuleResult.reason, which
+# must have a visible character, so a blank wording is refused when the policy loads, not at review time.
+MissReason = Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")]
+
+
 class PolicyCheck(PolicyModel):
     when: Annotated[tuple[FactMatch, ...], BeforeValidator(_sequence)] = ()
 
@@ -42,7 +47,7 @@ class EqualsCheck(PolicyCheck):
     # document value that OCR may have misread).
     on_miss: Literal["fail", "review"] = "fail"
     # Shown when the values differ, in the policy's words (e.g. which application value disagrees).
-    miss_reason: str | None = Field(default=None, min_length=1, max_length=200)
+    miss_reason: MissReason | None = None
     kind: Literal["equals"]
     left: Identifier
     right: Identifier
@@ -50,7 +55,7 @@ class EqualsCheck(PolicyCheck):
 
 class AllowedValuesCheck(PolicyCheck):
     on_miss: Literal["fail", "review"] = "fail"
-    miss_reason: str | None = Field(default=None, min_length=1, max_length=200)
+    miss_reason: MissReason | None = None
     kind: Literal["allowed_values"]
     field: Identifier
     values: Annotated[tuple[Scalar, ...], BeforeValidator(_sequence), Field(min_length=1)]

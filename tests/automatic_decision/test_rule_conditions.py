@@ -177,3 +177,25 @@ def test_on_miss_is_only_accepted_on_equals_and_allowed_values():
         "  - kind: required\n    on_miss: review\n    fields:\n    - eligible\n", 1)
     with pytest.raises(PolicyValidationError):
         compile_authoring_bytes(authoring, parse_policy_yaml(raw.encode()))
+
+
+@pytest.mark.parametrize("wording", ["   ", "\t"])
+def test_blank_miss_reason_is_refused_when_the_policy_compiles(wording):
+    # A blank wording would pass compilation and then fail RuleResult.reason at review time (#100 review).
+    from app.rule_engine.errors import PolicyValidationError
+    p = ROOT / "policies/examples"
+    authoring = (p / "tuition_automatic_v2_authoring.yaml").read_bytes()
+    raw = (p / "tuition_automatic_v2_bindings.yaml").read_text().replace(
+        "miss_reason: 신청 학기와 문서 학기가 달라 확인이 필요합니다.", "miss_reason: " + json.dumps(wording), 1)
+    assert "신청 학기와 문서 학기가" not in raw
+    with pytest.raises(PolicyValidationError):
+        compile_authoring_bytes(authoring, parse_policy_yaml(raw.encode()))
+
+
+def test_blank_miss_reason_is_refused_in_a_runtime_policy():
+    from pydantic import ValidationError
+    from app.rule_engine.policy_schemas import AllowedValuesCheck, EqualsCheck
+    with pytest.raises(ValidationError):
+        EqualsCheck(kind="equals", left="x", right="y", miss_reason="   ")
+    with pytest.raises(ValidationError):
+        AllowedValuesCheck(kind="allowed_values", field="x", values=[1], miss_reason=" ")

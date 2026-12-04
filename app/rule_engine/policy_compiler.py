@@ -15,7 +15,7 @@ from .policy_authoring import (
     validate_authoring_policy,
 )
 from .policy_loader import LoadedPolicy, load_policy_bytes, parse_policy_yaml
-from .policy_schemas import PolicyClause
+from .policy_schemas import MissReason, PolicyClause
 from .schemas import Identifier
 
 
@@ -35,7 +35,7 @@ class CheckBinding(AuthoringModel):
     # Result when an equals/allowed_values check is not met. Omitted: fail.
     on_miss: Literal["fail", "review"] | None = None
     # Mismatch wording for an equals/allowed_values check. Omitted: the engine's generic sentence.
-    miss_reason: str | None = None
+    miss_reason: MissReason | None = None
 
 
 class ConditionBinding(AuthoringModel):
