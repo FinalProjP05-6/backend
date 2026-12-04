@@ -1,6 +1,6 @@
 """진료비 계산서·영수증 (MEDICAL): upload -> medical scenario -> save -> HR detail and decision.
 
-The fixtures are document-ai #187 (a59ee4b, not merged yet) output for two synthetic receipts
+The fixtures are document-ai #187 output (merged f4c6655, the pinned version) for two synthetic receipts
 (tests/fixtures/medical, generated PDFs with made-up values, read in auto: native text, no OCR):
 - medical_ok: one receipt, every field extracted, followup "none".
 - medical_two: two receipts on one page. Every field keeps both receipts as candidates with a null
@@ -37,7 +37,7 @@ def fixture(name):
 class MedicalExtractor:
     """document-ai's medical output for scenario_id=medical; refuses anything else. The worker is set
     to accurate like the deployed one: the medical reading itself runs in auto (extract_document_ai)."""
-    version = "a59ee4b+accurate"
+    version = "f4c6655+accurate"
 
     def __init__(self, name="medical_ok", change=None):
         self.name, self.change, self.calls = name, change, []
@@ -79,7 +79,7 @@ def test_medical_reading_is_saved_and_shown_to_hr_as_produced(client, upload):
         # No medical policy yet: nothing is queued for review-worker (tuition policy, J5, amounts).
         assert s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all() == []
     # Read in auto (no accurate mode for medical): the reuse key does not claim accurate.
-    assert saved.document_ai_version == "a59ee4b+scenario=medical"
+    assert saved.document_ai_version == "f4c6655+scenario=medical"
     assert (saved.extraction_schema_version, saved.review_schema_version) == (
         "document-medical-receipt-v1-draft", "document-medical-review-v1-draft")
 
