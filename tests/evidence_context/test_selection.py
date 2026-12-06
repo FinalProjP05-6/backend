@@ -1,10 +1,9 @@
 """Synthetic linkage regressions; no personal OCR or live model calls."""
 import copy
-from types import SimpleNamespace
-
 import pytest
 
-from app.worker.automatic_context import build_text_context
+from app.worker.automatic_context import DocumentApproval, TextApproval, build_text_context
+from app.worker.bundle import bundle_sha256
 
 
 def sample(count=26):
@@ -20,8 +19,15 @@ def sample(count=26):
     bundle = {'extraction': {'document_id': 'synthetic', 'extraction_run_id': 'run',
                             'evidence': evidence, 'fields': fields, 'tables': []},
               'review': {'fields': copy.deepcopy(fields)}}
-    approval = SimpleNamespace(text=SimpleNamespace(evidence_ids=[e['id'] for e in evidence],
-        readability='readable', text_origin='synthetic', external_text_reviewed=True))
+    approval = DocumentApproval(
+        target={"document_id": "synthetic", "extraction_run_id": "run"},
+        policy={"program_code": "TUITION", "policy_version": "TUITION-AUTOMATIC-v2-draft",
+                "policy_sha256": "0" * 64},
+        bundle_sha256=bundle_sha256(bundle["extraction"], bundle["review"]),
+        submission_id="synthetic-submission",
+        text=TextApproval(evidence_ids=[e["id"] for e in evidence], readability="readable",
+                          text_origin="synthetic", external_text_reviewed=True),
+    )
     return bundle, approval
 
 
