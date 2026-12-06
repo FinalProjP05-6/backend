@@ -1,4 +1,5 @@
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -27,7 +28,11 @@ def test_source_mismatch_and_sensitive_lines_are_excluded():
     assert reviewed_lines(extraction) == {"good": "2026학년도 2학기"}
 
 
-def test_high_confidence_unsupported_choice_is_held():
+def test_high_confidence_unsupported_choice_is_held(monkeypatch):
+    library = ModuleType("decision_ai")
+    library.JevError = type("JevError", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "decision_ai", library)
+
     class Answer:
         def classify(self, **kwargs):
             assert kwargs["question_id"] == "term_regular"
