@@ -25,10 +25,10 @@ def _value(text, field):
     return value[:7] if field == "payment_month" else value
 
 
-def _box(entry, size):
+def _box(entry, size, page=1):
     raw = entry.get("bbox")
     width, height = entry.get("image_width"), entry.get("image_height")
-    if (entry.get("page") != 1 or entry.get("coordinate_space") != "rendered_image_px"
+    if (entry.get("page") != page or entry.get("coordinate_space") != "rendered_image_px"
             or type(width) is not int or type(height) is not int or width <= 0 or height <= 0
             or not isinstance(raw, list) or len(raw) != 4
             or any(type(part) not in (int, float) or not isfinite(part) for part in raw)):
@@ -47,6 +47,22 @@ def _overlaps(a, b):
     return max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
 
 
+def private_boxes_for_page(evidence, size, private, page):
+    """Return source-space masks, or hold if a sensitive reference cannot be located."""
+    boxes = []
+    for key in sorted(private):
+        entry = evidence.get(key)
+        if entry is None or type(entry.get("page")) is not int or entry["page"] < 1:
+            return None
+        if entry["page"] != page:
+            continue
+        box = _box(entry, size, page)
+        if box is None:
+            return None
+        boxes.append(box)
+    return boxes
+
+
 def select_readability_region(bundle, size, private):
     """Propose one visible field rectangle. Approval is supplied by the caller."""
     if any(not 1 <= dimension <= 16000 for dimension in size):
@@ -55,7 +71,9 @@ def select_readability_region(bundle, size, private):
     ownership = extraction["document_id"]
     evidence = {entry["id"]: entry for entry in extraction["evidence"]
                 if entry.get("document_id") == ownership}
-    private_boxes = [box for key in private if key in evidence and (box := _box(evidence[key], size))]
+    private_boxes = private_boxes_for_page(evidence, size, private, page=1)
+    if private_boxes is None:
+        return None
     candidate = None
     for name in (*MONEY_FIELDS, *DATE_FIELDS):
         field = review["fields"].get(name) or {}

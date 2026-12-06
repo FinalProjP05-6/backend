@@ -2,10 +2,12 @@ from hashlib import sha256
 from types import SimpleNamespace
 
 from PIL import Image
+import pytest
 
 from app.worker.automatic_context import ImageApproval
 from app.worker.decision_material import build_image_context, render_image_crop
 from app.worker.readability_regions import select_readability_region
+from app.worker.upload_context import BoundUploadContexts
 
 
 def evidence(key, text, bbox):
@@ -20,7 +22,7 @@ def bundle(field, text, value, status="extracted"):
     entry = evidence(1, text, [50, 40, 150, 60])
     return {
         "extraction": {"document_id": "document-1", "extraction_run_id": "run-1", "evidence": [entry]},
-        "review": {"fields": {field: {"status": status, "normalized_value": value,
+        "review": {"fields": {field: {"status": status, "normalized_value": value, "value_type": "money",
                                       "evidence_refs": [entry["id"]]}}},
     }
 
@@ -37,6 +39,33 @@ def test_readability_rejects_crop_intersecting_sensitive_box():
     data = bundle("paid_amount", "1,200,000", 1200000)
     data["extraction"]["evidence"].append(evidence(2, "학번", [40, 30, 60, 50]))
     assert select_readability_region(data, (1000, 500), {"p1-initial-2"}) is None
+
+
+@pytest.mark.parametrize("invalid_geometry", [
+    {"coordinate_space": None},
+    {"coordinate_space": "unmapped"},
+    {"bbox": None},
+    {"image_height": 120},
+    {"page": None},
+])
+def test_readability_holds_when_sensitive_geometry_is_unresolved(tmp_path, invalid_geometry):
+    path = tmp_path / "source.png"
+    Image.new("RGB", (1000, 500), "white").save(path)
+    data = bundle("paid_amount", "1,200,000", 1200000)
+    sensitive = evidence(2, "학번", [40, 30, 60, 50])
+    sensitive.update(invalid_geometry)
+    data["extraction"]["evidence"].append(sensitive)
+    private = {sensitive["id"]}
+    assert select_readability_region(data, (1000, 500), private) is None
+    # The wider upload crop must also hold, even though it has a valid money box.
+    assert BoundUploadContexts(None)._image_spec("readability", data, private, path) is None
+
+
+def test_readability_keeps_separate_page_geometry_out_of_the_crop():
+    data = bundle("paid_amount", "1,200,000", 1200000)
+    sensitive = evidence(2, "학번", None) | {"page": 2}
+    data["extraction"]["evidence"].append(sensitive)
+    assert select_readability_region(data, (1000, 500), {sensitive["id"]})
 
 
 def test_unconfirmed_total_remains_a_candidate_only():

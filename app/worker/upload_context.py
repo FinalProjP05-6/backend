@@ -90,11 +90,11 @@ class BoundUploadContexts:
     def _image_spec(self,cid,bundle,private,path):
         from PIL import Image
         from app.worker.automatic_context import ImageApproval
+        from app.worker.readability_regions import private_boxes_for_page, select_readability_region
         x=bundle['extraction'];evidence=x.get('evidence',[])
         if cid != 'readability':return None
         is_pdf = path.read_bytes()[:5] == b"%PDF-"
         if not is_pdf:
-            from app.worker.readability_regions import select_readability_region
             try:
                 with Image.open(path) as image:
                     selected = select_readability_region(bundle, image.size, private)
@@ -128,13 +128,15 @@ class BoundUploadContexts:
             if any(b is None for b in boxes):return None
             region=[max(0,min(b[0] for b in boxes)-8),max(0,min(b[1] for b in boxes)-8),
                     min(w,max(b[2] for b in boxes)+8),min(h,max(b[3] for b in boxes)+8)]
-            redactions=[]
-            for e in evidence:
-                if e['id'] not in private or e.get('page')!=page:continue
-                b=_box(e,w,h)
-                if b is None:return None
-                pad=max(8,b[3]-b[1])
-                redactions.append([0,max(0,b[1]-pad),w,min(h,b[3]+pad)])
+            owned = {entry["id"]: entry for entry in evidence
+                     if entry.get("document_id") == x["document_id"]}
+            private_boxes = private_boxes_for_page(owned, (w, h), private, page)
+            if private_boxes is None:
+                return None
+            redactions = []
+            for _, top, _, bottom in private_boxes:
+                pad = max(8, bottom - top)
+                redactions.append([0, max(0, top - pad), w, min(h, bottom + pad)])
             return ImageApproval(evidence_ids=[e['id'] for e in candidates],page=page,
                 render_size=[w,h],region=region,redactions=redactions,image_origin=None,
                 external_image_reviewed=False,region_confirmed=False)
