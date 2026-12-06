@@ -60,6 +60,7 @@ def verify_condition_evidence(value, bundle):
                     "tuition_receipt", "tuition_payment_table", "education_tax_certificate"}
                 or any(field.get("normalized_value") is not None
                        or field.get("status") not in {"not_found", "not_present", "not_in_template"}
+                       or field.get("candidates") not in (None, [])
                        for field in fields)):
             raise DecisionInputError("장학금 금액 필드가 미확보 상태인 경우만 검산을 생략합니다.")
         return
