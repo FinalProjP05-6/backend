@@ -3,7 +3,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from scripts.evaluate_tuition_jev import (
+from app.worker.tuition_jev import (
     J4_CHOICES, choice_result, confirmation_title_matches, reviewed_lines, term_guard, verified_semester_field,
 )
 

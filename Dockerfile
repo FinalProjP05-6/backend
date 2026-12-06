@@ -90,6 +90,8 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         policies/examples/tuition_automatic_v2_authoring.yaml \
         --bindings policies/examples/tuition_automatic_v2_bindings.yaml \
         --runtime-output /srv/review-policies/examples/tuition_automatic_v2.json --require-executable
+RUN python -m app.worker.compile_tuition_jev_policy --examples policies/examples \
+        --output /srv/review-policies/examples/tuition_automatic_jev.json
 CMD ["python", "-m", "app.worker.review"]
 
 
