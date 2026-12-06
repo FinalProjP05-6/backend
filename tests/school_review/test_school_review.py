@@ -63,6 +63,8 @@ def test_wrong_policy_scope_is_review_not_global_rejection(schools, loaded):
     assert record["lookup"]["candidates"][0]["school_type"] == "전문대학"
     assert value.state == "unavailable"
     assert record["j3_request"] is None
+    assert value.reason == record["reason"]
+    assert "학교명은 명부와 일치" in value.reason
 
 
 def test_multiple_candidates_do_not_pass(schools, loaded, monkeypatch):

@@ -32,12 +32,13 @@ from app.rule_engine.document_values import to_rule_value
 from app.rule_engine.engine import referenced_fact_keys
 from app.rule_engine.policy_schemas import PolicyDefinition
 from app.rule_engine.schemas import DocumentRef, Money
+from app.worker.tuition_condition_evidence import document_type_evidence, scoped_tax_term
 
 FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
 # How inputs are derived from the saved results. Part of the review reuse key (app/worker/review.py):
 # change it whenever this module starts producing different inputs for the same extraction, so results
 # computed with the old rule are not copied.
-INPUT_RULES_VERSION = "review-inputs-v4"
+INPUT_RULES_VERSION = "review-inputs-v5"
 # document-ai document-result-v1-draft (docs/contract.md): the document types it recognizes. `unknown`
 # is the unsupported layout; it always comes with the issue code below (document_ai/contracts.py).
 SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_payment_table", "tuition_receipt"})
@@ -154,14 +155,18 @@ def _entered(value: int) -> dict[str, Any]:
             "method": "claim_application", "evidence_refs": []}
 
 
-def _document_type(extraction: dict[str, Any]) -> dict[str, Any]:
+def _document_type(extraction: dict[str, Any], document: DocumentRef) -> dict[str, Any]:
     # `unknown` is a value (document-ai did not recognize the layout), not a missing one; the policy's
     # allowed values decide what it means.
     value = extraction.get("document_type")
     if not isinstance(value, str) or not value.strip():
         return _unavailable("문서 결과에 문서 종류가 없습니다.")
+    evidence_refs = [
+        {**document.model_dump(), "evidence_id": evidence_id}
+        for evidence_id in dict.fromkeys(document_type_evidence(extraction))
+    ] if value in SUPPORTED_DOCUMENT_TYPES else []
     return {"state": "available", "value": value, "reason": "Document AI가 판정한 문서 종류입니다.",
-            "method": "document_ai_document_type", "evidence_refs": []}
+            "method": "document_ai_document_type", "evidence_refs": evidence_refs}
 
 
 def _unsupported_layout(extraction: dict[str, Any]) -> bool:
@@ -210,13 +215,19 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
     document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
     fields = review["fields"]
     entered = rule_facts(application)
+    term = scoped_tax_term(extraction, fields, entered) if {
+        "application.academic_year", "application.semester",
+    } <= set(input_keys) else {}
     facts: dict[str, dict[str, Any]] = {}
     sources: dict[str, dict[str, Any]] = {}
     for key in input_keys:
         if key.startswith(DOCUMENT_PREFIX):
             field_id = key.removeprefix(DOCUMENT_PREFIX)
-            facts[key] = _document_value(fields.get(field_id), document, "문서 결과에 해당 필드가 없습니다.")
-            sources[key] = {"source": "document", "field": f"review.fields.{field_id}"}
+            scoped = field_id in term
+            facts[key] = _document_value(term[field_id] if scoped else fields.get(field_id), document,
+                                         "문서 결과에 해당 필드가 없습니다.")
+            source_field = f"application_period_review.fields.{field_id}" if scoped else f"review.fields.{field_id}"
+            sources[key] = {"source": "document", "field": source_field}
         elif key.startswith(APPLICATION_PREFIX):
             name = key.removeprefix(APPLICATION_PREFIX)
             if name in entered:
@@ -229,7 +240,7 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
                 sources[key] = {"source": "application" if application and name in application else "none",
                                 "field": f"claims.application.{name}"}
         elif key == DOCUMENT_TYPE_FACT:
-            facts[key] = _document_type(extraction)
+            facts[key] = _document_type(extraction, document)
             sources[key] = {"source": "document", "field": "extraction.document_type"}
         elif key.startswith("registry."):
             facts[key] = _unavailable("학교 명부 조회 전입니다.")

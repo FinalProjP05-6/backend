@@ -89,6 +89,64 @@ def test_unknown_document_type_reason_names_the_supported_kinds(policy):
     assert results["document_kind"].reason.startswith("지원하는 증빙 종류")
 
 
+def test_document_kind_keeps_split_title_evidence_and_ignores_footer(policy):
+    data = bundle()
+    extraction = data["extraction"]
+    extraction["evidence"] = [
+        {"id": key, "document_id": extraction["document_id"], "page": 1, "text": text,
+         "bbox": [left, top, left + 15, top + 20], "image_height": 1000}
+        for key, text, left, top in [
+            ("title-1", "등록금", 30, 40),
+            ("title-2", "납부", 50, 42),
+            ("title-3", "확인서", 70, 40),
+            ("footer", "교육비 납입증명서", 30, 900),
+        ]
+    ]
+    _, _, _, results = run(policy, data)
+    assert results["document_kind"].status == "pass"
+    assert [ref.evidence_id for ref in results["document_kind"].evidence_refs] == [
+        "title-1", "title-2", "title-3",
+    ]
+
+
+@pytest.mark.parametrize("selected_status,term_ref,expected", [
+    ("extracted", "p1-l6", "pass"),
+    ("needs_review", "p1-l6", "review"),
+    ("extracted", "unrelated", "review"),
+])
+def test_tax_period_uses_only_verified_selected_row(policy, monkeypatch, selected_status, term_ref, expected):
+    import sys
+    from types import ModuleType
+
+    data = bundle()
+    extraction, review = data["extraction"], data["review"]
+    extraction["document_type"] = "education_tax_certificate"
+    review["fields"]["semester"].update(status="conflict", normalized_value=None,
+                                        reason="서로 다른 학기가 관찰됐습니다.")
+    returned = copy.deepcopy(review["fields"])
+    returned["academic_year"].update(evidence_refs=[term_ref])
+    returned["semester"].update(status="extracted", normalized_value=2, evidence_refs=[term_ref])
+    returned["payment_month"] = {"status": selected_status, "method": "selected_application_period_row",
+                                 "evidence_refs": ["p1-l6"]}
+
+    def review_extraction(received, *, application_period):
+        assert received is extraction
+        assert application_period == {"academic_year": 2026, "semester": 2}
+        return {"fields": returned}
+
+    package = ModuleType("document_ai")
+    review_module = ModuleType("document_ai.review")
+    review_module.review_extraction = review_extraction
+    monkeypatch.setitem(sys.modules, "document_ai", package)
+    monkeypatch.setitem(sys.modules, "document_ai.review", review_module)
+    inputs, _, _, results = run(policy, data)
+    assert results["term_regular"].status == expected
+    assert review["fields"]["semester"]["status"] == "conflict"
+    if expected == "pass":
+        assert inputs.record["facts"]["document.semester"]["field"] == "application_period_review.fields.semester"
+        assert {ref.evidence_id for ref in results["term_regular"].evidence_refs} == {"p1-l6"}
+
+
 def test_miss_reason_is_only_accepted_on_equals_and_allowed_values():
     from app.rule_engine.errors import PolicyValidationError
     p = ROOT / "policies/examples"

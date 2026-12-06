@@ -10,7 +10,7 @@ from app.rule_engine.schemas import Value
 
 
 SCHOOL_FACT = "registry.school_type"
-VERSION = "be-school-review-v1"
+VERSION = "be-school-review-v2"
 SNAPSHOT = Path(__file__).with_name("school_registry_snapshot")
 
 
@@ -77,12 +77,15 @@ class SchoolReview:
         # 같은 학교명·종류의 복수 캠퍼스 레코드는 같은 기관 종류 근거로 묶는다.
         # 서로 다른 학교명·종류나 유사 일치는 이 묶음으로 확정하지 않는다.
         identities = {(c["school_name"], c["school_type"]) for c in candidates}
-        exact = (bool(candidates) and len(identities) == 1 and not flags and all(
-            c["match_type"] in {"exact", "base_name"} and not c["is_synthetic"]
-            and c["type_status"] == "eligible_candidate" for c in candidates))
-        if exact and candidates[0]["school_type"] in supported:
-            record.update(status="verified_candidate", reason="명부의 단일 학교 후보와 선택 정책의 학교 종류가 일치합니다.")
-            return result("available", candidates[0]["school_type"])
+        exact_identity = (bool(candidates) and len(identities) == 1 and not flags and all(
+            c["match_type"] in {"exact", "base_name"} and not c["is_synthetic"] for c in candidates))
+        if exact_identity:
+            candidate = candidates[0]
+            if candidate["type_status"] == "eligible_candidate" and candidate["school_type"] in supported:
+                record.update(status="verified_candidate", reason="명부의 단일 학교 후보와 선택 정책의 학교 종류가 일치합니다.")
+                return result("available", candidate["school_type"])
+            record["reason"] = "학교명은 명부와 일치하지만 학교 종류가 선택 정책의 허용 범위에 해당하는지 확인해야 합니다."
+            return result()
         record["reason"] = "학교 동일성·기관 유형 또는 선택 정책의 적용 범위를 확인해야 합니다."
         if lookup["next"] == "jev_J3":
             template = self.question["question"].replace("{fields.school_name}", "state.school_name").replace(
