@@ -53,7 +53,7 @@ class RuntimeConditionProvider:
 
 class RuntimeObservationProvider:
     """Version-bound technical observations, deliberately outside payment conditions."""
-    VERSION = 'be-observations-v2-no-seal'
+    VERSION = 'be-observations-v3-numeric-readability'
 
     def __init__(self, policy):
         self.policy = PolicyResolver([policy]).resolve(policy.ref.program_code, policy.ref.policy_version, for_execution=True)
@@ -66,6 +66,19 @@ class RuntimeObservationProvider:
             raise PolicyValidationError('기술 관찰 대상·정책 버전이 다릅니다.')
         criterion = replace(get_criterion(condition_id,policy_version=CURRENT_POLICY_VERSION),
             policy_version=policy_version,grounding='none',clause_ids=(),
+            question=(
+                "제공된 이미지 영역에 실제로 보이는 금액 또는 날짜의 숫자와 구분 기호를 얼마나 읽을 수 있는가? "
+                "이미지에 없는 항목, 주변 표 제목, 여백은 점수에 반영하지 않는다. "
+                "주요 숫자가 흐리거나 잘려 여러 값으로 읽히면 재확인이 필요한 단계로 평가한다."
+            ),
+            score_levels=(
+                "1: 대상 숫자를 읽을 수 없음",
+                "2: 일부 숫자만 보이고 대부분 구분하기 어려움",
+                "3: 대부분 보이지만 하나 이상의 주요 숫자가 모호하여 값이 달라질 수 있음",
+                "4: 선명도가 다소 낮거나 배경 표시가 있어도 주요 숫자와 구분 기호를 구분할 수 있음",
+                "5: 주요 숫자와 구분 기호가 모두 선명하고 즉시 읽힘",
+            ),
+            prompt_version='be-readability-prompt-v2',
             criteria_version=f'{self.VERSION}:{condition_id}:{self.policy.ref.policy_sha256[:16]}')
         clause = Clause(chunk_id=f'TECHNICAL-{condition_id}',text='검토된 영역의 기술 관찰. 사규 지급 요건·진위·승인/반려 기준이 아닙니다.',
             source='프로젝트 기술 관찰',sources=['TEAM_ASSUMPTION'],policy_version=policy_version)

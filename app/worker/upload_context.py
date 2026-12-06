@@ -92,6 +92,21 @@ class BoundUploadContexts:
         from app.worker.automatic_context import ImageApproval
         x=bundle['extraction'];evidence=x.get('evidence',[])
         if cid != 'readability':return None
+        is_pdf = path.read_bytes()[:5] == b"%PDF-"
+        if not is_pdf:
+            from app.worker.readability_regions import select_readability_region
+            try:
+                with Image.open(path) as image:
+                    selected = select_readability_region(bundle, image.size, private)
+            except (OSError, ValueError):
+                return None
+            if selected:
+                return ImageApproval(
+                    evidence_ids=selected["evidence_ids"], page=selected["page"],
+                    render_size=selected["render_size"], region=selected["region"],
+                    redactions=selected["redactions"], image_origin=None,
+                    external_image_reviewed=False, region_confirmed=False,
+                )
         refs=set()
         for part in ('extraction','review'):
             for f in bundle[part].get('fields',{}).values():
@@ -103,7 +118,7 @@ class BoundUploadContexts:
         if type(page) is not int or not 1<=page<=3:return None
         candidates=[e for e in candidates if e.get('page')==page][:12]
         try:
-            if path.read_bytes()[:5]==b'%PDF-':
+            if is_pdf:
                 w,h=candidates[0].get('image_width'),candidates[0].get('image_height')
             else:
                 if page!=1:return None
