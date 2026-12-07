@@ -28,6 +28,9 @@ SCHOOL_REGISTRY_INVALID = "SCHOOL_REGISTRY_INVALID"
 
 INVALID_SCENARIO = "INVALID_SCENARIO"
 UNSUPPORTED_PROGRAM = "UNSUPPORTED_PROGRAM"
+# review job: the claim's program has no policy loaded in this review-worker (#122). Never reviewed
+# with another program's policy.
+POLICY_PROGRAM_NOT_CONFIGURED = "POLICY_PROGRAM_NOT_CONFIGURED"
 
 # Deployment or caller (BE) mistake. Retrying gives the same answer until someone fixes it.
 CONFIG = frozenset({
@@ -37,7 +40,7 @@ CONFIG = frozenset({
     # document-ai #177: the scenario BE asked for is not one the installed document-ai reads.
     INVALID_SCENARIO,
     # BE: the claim's program_code has no document scenario (app/worker/scenarios.py).
-    UNSUPPORTED_PROGRAM,
+    UNSUPPORTED_PROGRAM, POLICY_PROGRAM_NOT_CONFIGURED,
     POLICY_NOT_CONFIGURED, REVIEW_FIXTURE_INVALID, DECISION_CLIENT_UNAVAILABLE,
     REVIEW_CONTEXT_INVALID,
     SCHOOL_REGISTRY_INVALID,
