@@ -2,7 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
+                        text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -193,4 +194,34 @@ class ClaimDecision(Base):
     # Free label until there is a login (#54): who the HR screen says decided. Not authenticated.
     decided_by: Mapped[str | None] = mapped_column(String(64))
     basis: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PolicyVersion(Base):
+    """A policy published in the service (#120). Append-only except `active` (one per program).
+
+    authoring_yaml is what the HR wrote; bindings is the developer-reviewed execution binding it was
+    compiled with (re-pinned to this authoring); runtime_policy is the compiled JSON the review-worker
+    loads, and policy_sha256 its hash (the PolicyRef saved with every review result)."""
+
+    __tablename__ = "policy_versions"
+    __table_args__ = (
+        UniqueConstraint("program_code", "policy_version", name="uq_policy_versions_program_version"),
+        Index("uq_policy_versions_active", "program_code", unique=True, postgresql_where=text("active")),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    program_code: Mapped[str] = mapped_column(String(32))
+    policy_version: Mapped[str] = mapped_column(String(128))
+    policy_sha256: Mapped[str] = mapped_column(String(64))
+    authoring_sha256: Mapped[str] = mapped_column(String(64))
+    authoring_yaml: Mapped[str] = mapped_column(Text)
+    bindings: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    runtime_policy: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # The policy_version this one was edited from (the active one at publish time).
+    based_on: Mapped[str | None] = mapped_column(String(128))
+    note: Mapped[str | None] = mapped_column(Text)
+    # Free label until there is a login, like claim_decisions.decided_by. Not authenticated.
+    created_by: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

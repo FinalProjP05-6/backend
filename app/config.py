@@ -69,6 +69,14 @@ class Settings(BaseSettings):
     decision_client: Literal["mock", "jev"] = "mock"
     review_source_item_classification: bool = False
 
+    # api (#120): the policy HR edits starts from these files when the program has no version published
+    # in the service yet. The same pair the review-worker image compiles into REVIEW_POLICY_PATH
+    # (Dockerfile), so the starting point is what the worker runs. Unset: editing is refused (404).
+    policy_authoring_path: Path | None = None
+    policy_bindings_path: Path | None = None
+    # Largest authoring YAML the service accepts (bytes).
+    policy_max_bytes: int = 256 * 1024
+
     # 시연용 역할 헤더(X-Demo-Role, X-Demo-User)로 신청자·HR 동작을 나눈다(app/api/demo_actor.py, #60).
     # 사용자 확인이 아니다. false: 헤더 없이 전부 열린다(로컬 개발·기존 테스트). 클러스터에서는 true로 둔다.
     demo_role_check: bool = True

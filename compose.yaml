@@ -30,6 +30,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
       UPLOAD_DIR: /data/uploads
+      # 규정 편집(#120)의 시작점: review-worker의 REVIEW_POLICY_PATH와 같은 버전의 authoring·bindings.
+      POLICY_AUTHORING_PATH: ${POLICY_AUTHORING_PATH:-/srv/policies/examples/tuition_integration_authoring.yaml}
+      POLICY_BINDINGS_PATH: ${POLICY_BINDINGS_PATH:-/srv/policies/examples/tuition_integration_bindings.yaml}
     # Spike only: migrate on start. On EKS this becomes a separate Job.
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:

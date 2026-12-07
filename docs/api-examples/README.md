@@ -24,7 +24,7 @@
 
 | 헤더 | 값 |
 |---|---|
-| `X-Demo-Role` | `employee` 또는 `hr` (소문자 그대로) |
+| `X-Demo-Role` | `employee`, `hr`, `policy_admin` 중 하나 (소문자 그대로). `policy_admin`은 규정 편집만 한다(#120) |
 | `X-Demo-User` | 가상 사용자 ID, 영문·숫자·`._-` 1~64자(예: `1001`). employee는 필수, hr은 선택(결정자 이름으로 쓴다). 브라우저는 헤더에 한글을 넣지 못하므로 한글 이름은 결정 본문의 `decided_by`로 보낸다 |
 
 | API | employee | hr |
@@ -35,6 +35,7 @@
 | `GET /claims` | 본인 신청만("내 신청 내역") | 전체 |
 | `GET /claims/{id}/documents/{doc}/file` | 본인 신청만 | 허용 |
 | `POST /claims/{id}/decisions` | 403 | 허용. 본문 `decided_by`가 없으면 `X-Demo-User` |
+| `GET·POST /policies/...` (#120) | 403 | 허용 (`policy_admin`도 허용, 신청 API는 403) |
 | `GET /health` | 헤더 불필요 | 헤더 불필요 |
 
 - 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
@@ -137,6 +138,27 @@ POST /claims/12/decisions
 - 승인 때 비교하는 규정 검사 금액은 유효 문서(`superseded`가 아닌 문서)가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 유효 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
 - `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
+
+## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
+
+HR·규정 관리자가 작성용(authoring) YAML을 고쳐 게시하면 **재배포 없이 다음 검수부터** 그 버전으로 검사·산정한다. 검사 연결(bindings)은 개발자 검토본을 그대로 쓰므로 고칠 수 있는 것은 authoring뿐이다. 조건 id·입력 키처럼 검사 연결이 걸린 부분을 바꾸면 검증에서 막힌다(수치·문구·상태값 수정용).
+
+| 요청 | 동작 |
+|---|---|
+| `GET /policies/TUITION` | 현재 규정. `source`: `database`(게시본) 또는 `image`(아직 게시한 적 없음, 이미지의 기준 파일). `authoring_yaml` 원문, `history`(게시 이력, 최신순) |
+| `POST /policies/TUITION/validate` | 본문 `{"authoring_yaml": "..."}`. 저장하지 않고 검증만. `valid`, `policy_version`, `based_on`, `changed_fields`, `errors[{code, message}]`, `policy_sha256` |
+| `POST /policies/TUITION` | 본문 `{"authoring_yaml": "...", "note": "바꾼 이유(선택)"}`. 통과하면 201로 새 버전을 저장하고 바로 활성화(이전 버전은 이력으로 남음). 막히면 422 `POLICY_REFUSED`, `detail.errors`에 이유 |
+
+- 고친 규정에는 **새 `policy_version` 이름**이 필요하다. 같은 이름이면 `POLICY_VERSION_EXISTS`.
+- `program_code`는 경로와 같아야 한다(`POLICY_PROGRAM_MISMATCH`). 256KB 이하.
+- 이미 끝난 검수 결과는 그때의 규정 버전·해시(`policy_ref`)를 그대로 갖는다. 되돌리기는 이전 내용을 새 버전 이름으로 다시 게시한다.
+- 편집 기준 파일이 설정되지 않은 지원 종류는 404 `POLICY_NOT_CONFIGURED`.
+
+```bash
+curl -s -H 'X-Demo-Role: policy_admin' -H 'X-Demo-User: admin-1' $API/policies/TUITION | jq '.policy_version, .source'
+jq -Rs '{authoring_yaml: .}' edited.yaml | curl -s -X POST -H 'Content-Type: application/json' \
+  -H 'X-Demo-Role: policy_admin' -H 'X-Demo-User: admin-1' -d @- $API/policies/TUITION/validate | jq '.valid, .errors'
+```
 
 ## 구조
 

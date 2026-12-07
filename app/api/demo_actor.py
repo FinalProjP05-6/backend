@@ -27,7 +27,8 @@ from app.models import Claim
 ROLE_HEADER = "X-Demo-Role"
 USER_HEADER = "X-Demo-User"
 
-DemoRole = Literal["employee", "hr"]
+# policy_admin: 규정 관리자(#120). 규정 YAML 편집만 하고 신청은 보지 않는다.
+DemoRole = Literal["employee", "hr", "policy_admin"]
 ROLES: tuple[str, ...] = get_args(DemoRole)
 
 # 가상 사용자 ID. 브라우저 fetch는 헤더에 한글 같은 비 Latin-1 문자를 넣지 못하므로 ASCII로 정한다.
@@ -52,7 +53,7 @@ def _required(message: str) -> HTTPException:
 def _parse(role: str | None, user: str | None) -> DemoActor:
     if role not in ROLES:
         # 값을 메시지에 되풀이하지 않는다.
-        raise _required(f"시연용 역할 헤더 {ROLE_HEADER}(employee 또는 hr)가 필요합니다.")
+        raise _required(f"시연용 역할 헤더 {ROLE_HEADER}(employee, hr 또는 policy_admin)가 필요합니다.")
     if user is not None and not USER_PATTERN.fullmatch(user):
         raise _required(f"{USER_HEADER}는 영문·숫자·._- 1~64자입니다.")
     if role == "employee" and user is None:
@@ -66,7 +67,7 @@ def allow(*roles: DemoRole) -> Callable[..., DemoActor | None]:
     allowed = frozenset(roles)
 
     def dependency(
-        role: Annotated[str | None, Header(alias=ROLE_HEADER, description="시연용 역할: employee | hr")] = None,
+        role: Annotated[str | None, Header(alias=ROLE_HEADER, description="시연용 역할: employee | hr | policy_admin")] = None,
         user: Annotated[str | None, Header(alias=USER_HEADER, description="시연용 가상 사용자 ID")] = None,
     ) -> DemoActor | None:
         if not settings.demo_role_check:

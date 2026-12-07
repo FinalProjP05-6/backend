@@ -12,7 +12,7 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import error_codes
+from app import error_codes, policy_store
 from app.config import settings
 from app.db import SessionLocal
 from app.deps import get_job_queue
@@ -34,7 +34,7 @@ from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
 from app.rule_engine.execution_schemas import CalculationRequestV2
-from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_file
+from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_bytes, load_policy_file
 from app.rule_engine.runtime import select_plan
 from app.rule_engine.schemas import CheckRequest
 from app.worker import job_log
@@ -119,6 +119,44 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
         from app.worker.upload_context import UploadContexts
         contexts=UploadContexts()
     return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("readability",) if contexts else ())
+
+
+# Published versions (#120) already turned into a setup, by (base setup, policy_sha256). A version is immutable
+# once published, so an entry never goes stale; a few versions per worker life at most.
+_PUBLISHED: dict[tuple[int, str], ReviewSetup] = {}
+
+
+def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session]) -> ReviewSetup:
+    """The setup this job runs with: the program's active published policy (#120), or the image's.
+
+    Looked up per job in its own short session, so a version HR publishes applies from the next job
+    without a redeploy. Only the policy changes; fixture, school registry and contexts stay. A
+    published version that cannot run here (needs other inputs) is skipped with a warning and the
+    image policy runs: the result's policy_ref still says which version was used."""
+    program = setup.policy.ref.program_code
+    with session_factory() as session:
+        active = policy_store.active_runtime(session, program)
+    if active is None or active[0] == setup.policy.ref.policy_sha256:
+        return setup
+    sha, content = active
+    cached = _PUBLISHED.get((id(setup), sha))
+    if cached is not None:
+        return cached
+    try:
+        loaded = load_policy_bytes(content)
+        resolver = PolicyResolver([loaded])
+        resolver.resolve(loaded.ref.program_code, loaded.ref.policy_version, for_execution=True)
+    except Exception as e:  # describe_policy_error keeps contents out of the log
+        log.warning("published policy skipped program=%s sha256=%s code=%s", program, sha,
+                    describe_policy_error(e).code)
+        return setup
+    keys = policy_input_keys(loaded.definition)
+    if loaded.ref.program_code != program or set(keys) != set(setup.input_keys):
+        log.warning("published policy skipped program=%s sha256=%s code=POLICY_INPUTS_CHANGED", program, sha)
+        return setup
+    swapped = replace(setup, policy=loaded, resolver=resolver, input_keys=keys)
+    _PUBLISHED[(id(setup), sha)] = swapped
+    return swapped
 
 
 @dataclass
@@ -346,7 +384,7 @@ def run_once(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
     if job is None:
         return False
     try:
-        _process(queue, setup, client, session_factory, job, claim_ms)
+        _process(queue, with_active_policy(setup, session_factory), client, session_factory, job, claim_ms)
     except Exception as e:
         raise JobCrashed(job.id) from e
     return True
