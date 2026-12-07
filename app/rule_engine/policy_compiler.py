@@ -81,7 +81,7 @@ class CalculationBinding(AuthoringModel):
     support_ref: Identifier | None = None
     exclude_ref: Identifier | None = None
     deduction_mode: Literal["additional", "already_reflected"]
-    requested_mode: Literal["exact", "cap_to_eligible"]
+    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"]
     limit_kind: Literal["none", "fixed"]
     maximum_ref: Identifier | None = None
     exceed: Literal["reduce", "violate"]

@@ -84,7 +84,7 @@ class CalculationPlan(FrozenPlan):
     fixed_amount_krw: Won | None = None
     # additional은 항목 실납입액에 아직 반영되지 않은 금액만 차감한다.
     deduction_mode: Literal["additional", "already_reflected"]
-    requested_mode: Literal["exact", "cap_to_eligible"]
+    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"]
     limit_kind: Literal["none", "fixed"]
     maximum_krw: Won | None = None
     exceed: Literal["reduce", "violate"]
