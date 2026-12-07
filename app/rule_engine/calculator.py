@@ -96,6 +96,16 @@ def _money(request, plan, *, verified_scholarship_basis=False):
             None,
             "신청 금액과 규정상 산정 금액이 일치하지 않습니다.",
         )
+    if plan.requested_mode == "within_eligible" and request.requested_amount.value > entitlement:
+        # 사규 제14조 ②: 신청 금액은 지원 가능 금액을 넘을 수 없고, 넘으면 금액 정정 보완을 요청한다.
+        # 산정 금액으로 깎아 확정하지 않고(cap_to_eligible와 다름) 위반으로 닫지도 않는다(exact와 다름).
+        return (
+            "review",
+            eligible,
+            None,
+            "신청 금액이 지원 가능 금액보다 커서 금액 정정 보완이 필요합니다.",
+        )
+    # 신청 금액이 지원 가능 금액 이하이면 신청 금액을 지원한다(사규 제14조 ③).
     candidate = min(request.requested_amount.value, entitlement)
     return (
         "pass",

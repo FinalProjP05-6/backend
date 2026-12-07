@@ -267,6 +267,26 @@ def test_request_can_only_be_capped_to_eligible_when_policy_explicitly_allows_it
     assert calculate(request, resolver=resolver).amount == 120
 
 
+@pytest.mark.parametrize(("requested", "status", "amount", "money_status"), [
+    (200, "undetermined", None, "review"),   # 신청 > 지원 가능: 정정 보완(제14조 ②), 깎지 않음
+    (120, "calculated", 120, "pass"),         # 같으면 그대로
+    (100, "calculated", 100, "pass"),         # 신청 < 지원 가능: 신청 금액 지원(제14조 ③)
+])
+def test_within_eligible_asks_to_correct_an_overstated_request(requested, status, amount, money_status):
+    data = runtime_data()
+    data["calculation"]["requested_mode"] = "within_eligible"
+    loaded, resolver = load(data)
+    request = calculation(loaded, resolver)
+    request.requested_amount.value = requested
+    result = calculate(request, resolver=resolver)
+    assert (result.status, result.amount, result.eligible_amount) == (status, amount, 120)
+    amount_row = next(r for r in result.condition_results if r.condition_id == "amount_match")
+    assert amount_row.status == money_status
+    if money_status == "review":
+        assert "금액 정정 보완" in " ".join(result.reasons)
+        assert result.result_code == "REVIEW_REQUIRED"  # 위반(POLICY_VIOLATION)이 아님
+
+
 def test_item_and_amount_evidence_is_preserved_in_final_condition_results():
     from app.rule_engine.schemas import EvidenceRef
 

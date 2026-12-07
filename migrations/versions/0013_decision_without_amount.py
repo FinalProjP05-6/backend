@@ -1,7 +1,7 @@
 """Allow an approval without an amount, for programs that pay nothing (VEHICLE, #110).
 
 0009 required every approval to carry approved_amount. Which programs pay out is the application's
-rule (app/application.pays_out, enforced in create_decision); the table keeps only what holds for
+rule (app/worker/scenarios.pays_out, enforced in create_decision); the table keeps only what holds for
 every program: a non-approval never has an amount, and an amount is never negative.
 
 Revision ID: 0013

@@ -165,3 +165,17 @@ def test_source_items_are_never_requested_for_other_scenarios(fake, tmp_path):
     ex = module.DocumentAiExtractor(model_dir=tmp_path, version="abc", include_items=True)
     ex.extract(tmp_path / "a.pdf", document_id="7", extraction_run_id="run-1", scenario_id="vehicle_registration")
     assert "include_items" not in calls["review"][0]
+
+
+@pytest.mark.parametrize(("worker_mode", "scenario_id", "mode"), [
+    ("accurate", "medical", "auto"),        # document-ai #187 refuses accurate for medical
+    ("accurate", "vehicle_registration", "accurate"),
+    ("accurate", "tuition", "accurate"),
+    ("paddle", "medical", "paddle"),        # only accurate falls back
+])
+def test_scenario_without_accurate_is_read_in_auto(fake, tmp_path, worker_mode, scenario_id, mode):
+    module, calls, _ = fake
+    ex = module.DocumentAiExtractor(model_dir=tmp_path, mode=worker_mode, version="abc")
+    ex.extract(tmp_path / "a.pdf", document_id="7", extraction_run_id="run-1", scenario_id=scenario_id)
+    (kwargs,) = calls["review"]
+    assert kwargs["mode"] == mode

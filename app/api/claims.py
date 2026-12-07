@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import error_codes
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.api.review_codes import attention_fields, review_codes
-from app.application import Application, pays_out, stored
+from app.application import Application, stored
 from app.claim_status import (
     FINAL_DECISIONS,
     DecisionKind,
@@ -34,7 +34,7 @@ from app.models import (
     Job,
     ReviewResult,
 )
-from app.worker.scenarios import policy_review
+from app.worker.scenarios import pays_out, policy_review
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -83,7 +83,8 @@ class Reading(BaseModel):
     reused: bool
     document_type: str
     quality_status: str
-    # review.followup: action ready_for_policy_check / hr_review / reject_and_request_reupload.
+    # review.followup: action ready_for_policy_check / hr_review / reject_and_request_reupload
+    # (medical: hr_review / none; app/worker/scenarios.py).
     followup: dict[str, Any]
     # review.fields (normalized). status: extracted, not_found, needs_review, conflict,
     # unreadable, not_present, not_in_template.
@@ -178,7 +179,7 @@ class DecisionCreate(BaseModel):
 
     decision: DecisionKind
     # Required for approved, refused otherwise (KRW). A program that pays nothing (VEHICLE,
-    # app/application.pays_out) is approved without it and refuses it.
+    # app/worker/scenarios.pays_out) is approved without it and refuses it.
     approved_amount: int | None = Field(None, ge=0, le=100_000_000)
     # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
     # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
