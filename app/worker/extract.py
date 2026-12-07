@@ -25,7 +25,7 @@ from app.models import Claim, Document, ExtractionResult
 from app.storage import Storage, StorageError, StorageObjectMissing, StorageUnavailable, get_storage
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256
-from app.worker.extractor import FOLLOWUP_ACTIONS, ExtractionError, Extractor
+from app.worker.extractor import ExtractionError, Extractor
 from app.worker.loop import JobCrashed, run_forever
 from app.worker.scenarios import SCENARIOS, TUITION, Scenario, UnsupportedProgram, for_program, result_version
 from app.worker.source_items import ITEM_PROFILE_SUFFIX, validate_item_result
@@ -150,7 +150,7 @@ def _valid(result: Any, *, source_sha256: str, document_id: str | None = None,
             extraction["schema_version"] in scenario.extraction_schema_versions
             and extraction["extraction_status"] == "completed"
             and review["schema_version"] in scenario.review_schema_versions
-            and review["followup"]["action"] in FOLLOWUP_ACTIONS
+            and review["followup"]["action"] in scenario.followup_actions
             and isinstance(result["timing"], dict)
             and _api_shape_ok(result)
             and (result.get("item_result") is None or validate_item_result(extraction, result["item_result"]))

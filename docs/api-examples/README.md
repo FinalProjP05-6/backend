@@ -73,6 +73,8 @@ POST /claims
 
 자동차등록증(차량 보유 비과세 확인)은 지원 종류만 보낸다: `{ "program_code": "VEHICLE" }`. 소유자·차량번호·날짜는 문서에서 읽고, 다른 필드는 422다. `application`은 `{}`로 저장된다. 차량 문서는 document-ai `vehicle_registration` 시나리오로 읽고(서버가 고른다), 정책이 아직 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 차량 계약(`document-vehicle-review-v2-draft`)의 필드를 그대로 준다(`owner_name`의 `observed_owners`·`name_completeness`·`reason_codes`, 확인 후보 상태 포함). 직원과 소유자가 같은지, 비과세 대상인지는 판단하지 않는다. 지급 금액이 없으므로 HR 승인은 `approved_amount` 없이 한다(`{ "decision": "approved" }`, 사유 선택).
 
+진료비 계산서·영수증(의료비)은 신청 금액만 보낸다: `{ "program_code": "MEDICAL", "requested_amount": 70000 }`. 의료기관·환자·진료일·금액은 문서에서 읽고, 다른 필드는 422다. 문서는 document-ai `medical` 시나리오로 읽고(서버가 고른다), 의료비 정책이 없어 규정 검사를 하지 않는다: 판독이 끝나면 `screen_status=hr_review`, `policy_check.status=not_available`, `policy_amount=null`이다. `reading.fields`는 document-ai 의료비 계약(`document-medical-review-v1-draft`)의 8개 필드(`provider_name`, `patient_name`, `service_start_date`, `gross_medical_amount`, `insurer_burden_amount`, `patient_burden_amount`, `noncovered_amount`, `paid_amount`)를 그대로 준다. 영수증이 여러 장이면 값은 `null`/`needs_review`이고 각 영수증의 값은 `candidates[]`에 남는다(같은 금액이어도 합치지 않음). `followup.action`은 `hr_review` 또는 `none`(모든 필드 판독)이며 어느 쪽이든 HR이 결정한다. 승인 금액은 `requested_amount`를 넘을 수 없고, 비교할 규정 금액이 없으므로 승인에도 사유가 필요하다. 환자가 직원·가족인지, 어느 금액을 지원하는지는 판단하지 않는다.
+
 ## HR 신청 목록 (`GET /claims`, #52)
 
 최근 신청부터. HR은 전체, 신청자는 본인 신청만 본다(시연용 역할 헤더, 위 절). 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
@@ -163,6 +165,6 @@ POST /claims/12/decisions
 - `processing.status`: `queued` / `retry_wait` / `running` / `succeeded` / `failed`. `error`는 `{code, category}`이고 `category`는 `input`(파일 문제) 또는 `system`입니다. 둘 다 화면에서는 시스템 실패이며 신청자 반려가 아닙니다. 재시도 대기 중에도 마지막 오류가 보입니다.
 - `reading`(완료 시)의 `fields`, `followup`, `document_type`, `quality_status`, `issues`, `evidence`, `pages`, `tables`는 저장된 document-ai 결과를 그대로 옮깁니다. 상세/합계 행과 셀 근거를 포함하며 이름·금액 의미를 BE가 바꾸지 않습니다. 기존 mock 문서는 `tables: []`입니다.
   - `fields`는 review 결과(`document-review-v2-draft`)의 정규화된 필드입니다. `status`: `extracted`, `not_found`, `needs_review`, `conflict`, `unreadable`, `not_present`, `not_in_template`.
-  - `followup.action`: `ready_for_policy_check` / `hr_review` / `reject_and_request_reupload`.
+  - `followup.action`: `ready_for_policy_check` / `hr_review` / `reject_and_request_reupload`. 의료비는 `hr_review` / `none`.
   - `evidence[].bbox`는 document-ai가 렌더링한 페이지 이미지의 픽셀 좌표 `[left, top, right, bottom]`이고, 그 이미지 크기는 `pages[].width/height`입니다. PDF는 144 DPI(1190×1684 등)입니다. **PNG·JPEG는 업로드한 이미지 픽셀과 다릅니다**(1190×1684 PNG → 1785×2526). 화면에 그릴 때는 항상 `pages[].width/height` 기준으로 비율을 맞춥니다.
 - `screen_status` 계산 규칙은 `app/claim_status.py`에 있습니다. 문서가 여러 개면 `system_failed` > `processing` > `reupload_candidate` > `hr_review` 순으로 우선합니다. 문서가 없으면 `no_documents`입니다.
