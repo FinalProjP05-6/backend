@@ -256,7 +256,7 @@ AI 어댑터는 `decision-common-result-v1-draft`와 `decision-common-result-v2-
 - 실비: 전체 항목의 실납입액 합계가 납입 총액과 일치하고 목록 완전성·전체 분류가 확인되어야 한다. 지원 항목 합계만 산정한다.
 - 실비 항목 행이 0개면 `items_complete`와 실납입액 값과 상관없이 분류 조건과 금액 산정을 review로 둔다. 분류할 대상이 없는데 "전체 분류 완료"로 통과하거나, 행 합계 0과 실납입액 0원이 일치해 0원으로 확정되지 않게 하기 위해서다. 정액 계획은 항목 행을 요구하지 않는다.
 - 차감: `additional`은 아직 반영되지 않은 차감액을 한 번 빼고, `already_reflected`는 이미 반영된 차감액을 다시 빼지 않는다. 차감 관계·항목 금액 기준이 불명확하면 보류한다.
-- 신청액: `exact`는 규정 산정액과 정확히 일치해야 하고, `cap_to_eligible`는 신청액과 산정액 중 작은 값을 후보로 둔다. 실제 사규 적용 방식은 합의 후 명시한다.
+- 신청액: `exact`는 규정 산정액과 정확히 일치해야 하고, `cap_to_eligible`는 신청액과 산정액 중 작은 값을 후보로 둔다. `within_eligible`은 사규 제14조대로 신청액이 산정액보다 크면 금액을 확정하지 않고 확인 필요(금액 정정 보완)로, 같거나 작으면 신청액을 후보로 둔다. 학자금 v3(`TUITION-AUTOMATIC-v3-draft`)가 `within_eligible`을 쓰고, 배포된 v2는 `exact` 그대로다.
 - 한도: `none` 또는 확정 금액 한도를 명시한다. 초과 시 감액/위반도 명시하며 관행으로 추측하지 않는다.
 - 결과: 정상은 `calculated`, 확인 필요/미실행은 `undetermined`, 확정 위반은 `policy_violation`. 정상 외 `amount`는 null이다. `eligible_amount`는 산술상 산정액이며 자격 통과나 지급 승인을 뜻하지 않는다. 모든 경로는 `hr_review`다.
 

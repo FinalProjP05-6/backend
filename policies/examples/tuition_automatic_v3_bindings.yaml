@@ -200,7 +200,7 @@ calculations:
   support_ref: conditions.item_class.support
   exclude_ref: conditions.item_class.exclude
   deduction_mode: already_reflected
-  requested_mode: exact
+  requested_mode: within_eligible
   limit_kind: none
   exceed: violate
   eligible_fact: engine.eligible_amount
