@@ -138,7 +138,7 @@ J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바�
 
 - 이미지 빌드 중에 `policy_review ... --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable`로 컴파일합니다(`Dockerfile`의 `review-worker` 단계). 실행할 수 없는 정책이면 빌드가 실패합니다. 예제 정책이므로 운영 경로가 아니라 `examples/` 아래에 둡니다.
 - 경로는 `REVIEW_POLICY_PATH`로만 정합니다(compose에 명시). 기본값은 없습니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.
-- 서비스에서 게시한 규정(#120, `/policies`)이 있으면 **작업마다** 그 지원 종류의 활성 버전을 짧은 세션으로 조회해 씁니다(해시별 캐시). 재배포 없이 다음 작업부터 반영되고, 결과의 `policy_ref`에 실제로 쓴 버전이 남습니다. 게시본이 없으면 위 파일을 그대로 씁니다. 게시본의 입력 키가 이미지 정책과 다르면(검사 연결이 달라짐) 경고 로그 `published policy skipped`를 남기고 이미지 정책을 씁니다.
+- 서비스에서 게시한 규정(#120, `/policies`)이 있으면 **작업마다** 그 지원 종류의 활성 버전을 짧은 세션으로 조회해 씁니다(해시별 캐시). 재배포 없이 다음 작업부터 반영되고, 결과의 `policy_ref`에 실제로 쓴 버전이 남습니다. 게시본이 없으면 위 파일을 그대로 씁니다. 게시본의 입력 키나 조건별 판정 방식(단계, code/jev/code+jev, decision 규칙)이 이미지 정책과 다르면 경고 로그 `published policy skipped`(`POLICY_INPUTS_CHANGED` / `POLICY_WIRING_CHANGED`)를 남기고 이미지 정책을 씁니다. 예: 워커가 v2에서 파생한 Jev 정책을 쓰는데 v2 authoring을 고쳐 게시한 경우.
 - 결과에는 적용한 `PolicyRef`(`program_code`, `policy_version`, `policy_sha256`)를 고정 저장합니다. 이미지 안에서 컴파일한 sha256(`03b0fd6c…`)은 로컬 컴파일 결과와 같습니다.
 - 지원 종류로 분기하지 않습니다. 설정한 정책 하나를 모든 review 작업에 씁니다.
 
