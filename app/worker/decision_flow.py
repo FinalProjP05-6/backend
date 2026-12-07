@@ -44,11 +44,13 @@ SCHOLARSHIP_AMOUNT_FIELDS = ("scholarship_amount", "scholarship_reduction", "sch
 
 
 def _receipt_scholarship_open(layer) -> bool:
-    """The receipt's scholarship_amount in this layer has a value or a candidate left to review.
-    Same field as decision-ai receipt_scholarship_absence (row absence is a receipt proof)."""
+    """The receipt's scholarship_amount in this layer is not proven unread: missing, not in an unread
+    status, or with a value or a candidate left to review. Same rule as decision-ai
+    receipt_scholarship_absence (decision-ai #82): each layer must carry the field, unread, with none."""
     field = layer.get("fields", {}).get("scholarship_amount")
-    return isinstance(field, dict) and (
-        field.get("normalized_value") is not None or field.get("candidates") not in (None, []))
+    return (not isinstance(field, dict)
+            or field.get("status") not in {"not_found", "not_present", "not_in_template"}
+            or field.get("normalized_value") is not None or field.get("candidates") not in (None, []))
 
 
 def verify_condition_evidence(value, bundle):

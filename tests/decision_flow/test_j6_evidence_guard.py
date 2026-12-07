@@ -85,9 +85,12 @@ def test_row_absent_without_amount_values_or_candidates_is_accepted():
     (CANDIDATE, UNREAD),                                                   # candidate in the original
     (UNREAD, CANDIDATE),                                                   # candidate in the review
     ({**UNREAD, "status": "extracted", "normalized_value": 1_000_000}, UNREAD),  # a read amount
+    (UNREAD, {**UNREAD, "status": "needs_review"}),                        # review still unsettled
+    (UNREAD, None),                                                        # review without the field
 ])
 def test_row_absent_is_refused_while_an_amount_is_left(extraction_amount, review_amount):
     extraction = {"scholarship_row_absence": ABSENT, "scholarship_amount": extraction_amount}
-    review = {"scholarship_row_absence": ABSENT, "scholarship_amount": review_amount}
+    review = {"scholarship_row_absence": ABSENT,
+              **({"scholarship_amount": review_amount} if review_amount is not None else {})}
     with pytest.raises(DecisionInputError):
         verify_condition_evidence(_decision("scholarship_row_absent", ["e-row"]), _bundle(extraction, review))
