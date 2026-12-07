@@ -415,7 +415,7 @@ J7은 날짜·금액과 함께 납부 확인 진술의 전송 승인된 원문�
 Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automatic_jev.json`을 추가로 빌드합니다. 이 정책에서 J1과 J4는 문서마다 Jev 판정과 기존 코드 검사를 함께 수행합니다. J3는 학교 명부를 우선 사용하고 유사 일치·부설기관 사례에서 기존 기관 유형 질문을 호출합니다. 세 판단의 결과와 근거 참조는 기존 검수 결과 계약에 저장됩니다.
 
 - 로컬 Compose의 `.env`에서 `REVIEW_POLICY_PATH=/srv/review-policies/examples/tuition_automatic_jev.json`을 선택합니다.
-- 파생 정책은 v3의 J6 금액 검산과 신청 금액 계산 설정을 유지합니다. 입력 규칙 `review-inputs-v6`은 v3 차감액과 문서 종류·선택 학기 근거를 함께 반영합니다.
+- 파생 정책은 v3의 J6 금액 검산과 제14조의 신청 금액 비교(`within_eligible`)를 유지합니다. 입력 규칙 `review-inputs-v6`은 v3 차감액과 문서 종류·선택 학기 근거를 함께 반영합니다.
 - `document_ai` 패키지가 없는 mock 전용 환경에서는 교육비 증명서의 신청 기간 행 선택을 생략합니다. 실제 검수 이미지는 `review` 그룹에 이 패키지를 설치합니다.
 - 워커 전용 `.env.review-worker`에서 `DECISION_CLIENT=jev`와 Jev 인증 환경을 설정합니다.
 - J1·J4 텍스트 호출은 `REVIEW_DECISION_CONTEXT_PATH`에 지정한 검토 승인 문맥을 사용합니다. 문맥은 원본 묶음 해시, 문서·추출 실행, 제출 및 선택 정책에 일치해야 합니다. 자동 입력 준비에서 승인되지 않은 발췌는 검토 대상으로 남습니다.

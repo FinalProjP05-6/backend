@@ -98,3 +98,4 @@ def test_jev_policy_inherits_v3_scholarship_and_application_amount_rules():
     assert after["scholarship_class"].decision.scholarship_mode == "amount_only"
     assert jev.definition.calculation == v3.definition.calculation
     assert jev.definition.calculation_cases == v3.definition.calculation_cases
+    assert jev.definition.calculation_cases[0].plan.requested_mode == "within_eligible"
