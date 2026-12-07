@@ -16,7 +16,8 @@ Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" 
   them). A field that is not extracted keeps its state (not_found stays unavailable, not 0). Whether
   the paid amount already reflects it is the Rule Engine's check (calculator._money).
 - fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
-  (HR records, application history, requested amount). A fixture deductible_amount is ignored.
+  (HR records, application history, requested amount). A fixture paid_amount or deductible_amount
+  is refused (FixtureError), never ignored.
 - none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
 
 items_complete (is the list of detail rows complete?) is decided by the document first. The fixture's
@@ -50,6 +51,7 @@ UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 DOCUMENT_TYPE_FACT = "extraction.document_type"
 MONEY_FIELDS = ("requested_amount",)  # paid_amount and deductible_amount come from the document only
+DOCUMENT_MONEY_FIELDS = ("paid_amount", "deductible_amount")  # refused in a fixture, never ignored
 # 사규 제13조 장학금등: the scholarship fields of each document type (document-ai schemas/*.yaml).
 SCHOLARSHIP_FIELDS = {
     "tuition_receipt": ("scholarship_amount",),
@@ -111,6 +113,11 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     items_complete = data.get("items_complete")
     if not isinstance(fixture_id, str) or not fixture_id.strip():
         raise FixtureError("fixture_id is required")
+    # A document-only amount in the fixture is refused, not silently dropped: the demo would otherwise
+    # look as if the fixture decided the deductible (사규 제13조) or the paid amount.
+    document_money = sorted(k for k in DOCUMENT_MONEY_FIELDS if k in data)
+    if document_money:
+        raise FixtureError(f"fixture amounts read from the document only: {document_money}")
     if not isinstance(facts, dict):
         raise FixtureError("facts must be an object")
     unknown = sorted(set(facts) - set(input_keys))

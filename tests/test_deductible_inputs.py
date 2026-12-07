@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.worker.review_inputs import build_inputs, load_fixture
+from app.worker.review_inputs import FixtureError, build_inputs, load_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "app/worker/review_fixtures/tuition_integration_demo.json"
@@ -29,7 +29,6 @@ def _bundle(document_type="tuition_receipt", **columns):
 
 
 def _deductible(bundle):
-    # The demo fixture still carries a deductible_amount (1,000,000): it must be ignored.
     keys = tuple(json.loads(FIXTURE.read_text())["facts"])
     fixture = load_fixture(FIXTURE, input_keys=keys)
     inputs = build_inputs(bundle["extraction"], bundle["review"], input_keys=keys, fixture=fixture)
@@ -82,3 +81,19 @@ def test_missing_field_stays_unavailable():
         del part["fields"]["scholarship_amount"]
     value, source = _deductible(bundle)
     assert (value["state"], source["source"]) == ("unavailable", "document")
+
+
+@pytest.mark.parametrize("field", ["deductible_amount", "paid_amount"])
+def test_fixture_with_a_document_amount_is_refused(tmp_path, field):
+    """A fixed deductible or paid amount would look as if the fixture decided it: refused, not ignored."""
+    data = json.loads(FIXTURE.read_text())
+    data[field] = 1_000_000
+    path = tmp_path / "fixture.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(FixtureError, match=field):
+        load_fixture(path, input_keys=tuple(data["facts"]))
+
+
+def test_demo_fixture_carries_no_document_amount():
+    data = json.loads(FIXTURE.read_text())
+    assert not {"deductible_amount", "paid_amount"} & set(data)
