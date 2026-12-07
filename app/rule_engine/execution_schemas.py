@@ -36,6 +36,9 @@ class DecisionRule(FrozenPlan):
         tuple[Scalar, ...], BeforeValidator(_values), Field(min_length=1)
     ]
     fail_values: Annotated[tuple[Scalar, ...], BeforeValidator(_values)] = ()
+    scholarship_mode: Literal["structured", "amount_only"] | None = Field(
+        default=None, exclude_if=lambda mode: mode is None
+    )
 
     @model_validator(mode="after")
     def unique_values(self):

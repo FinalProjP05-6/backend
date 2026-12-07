@@ -257,3 +257,17 @@ def test_blank_miss_reason_is_refused_in_a_runtime_policy():
         EqualsCheck(kind="equals", left="x", right="y", miss_reason="   ")
     with pytest.raises(ValidationError):
         AllowedValuesCheck(kind="allowed_values", field="x", values=[1], miss_reason=" ")
+
+
+def test_j6_v3_changes_only_the_new_policy(policy):
+    p = ROOT / "policies/examples"
+    v3 = compile_authoring_bytes((p / "tuition_automatic_v3_authoring.yaml").read_bytes(),
+                                 parse_policy_yaml((p / "tuition_automatic_v3_bindings.yaml").read_bytes()))
+    assert policy.ref.policy_version == "TUITION-AUTOMATIC-v2-draft"
+    assert v3.ref.policy_version == "TUITION-AUTOMATIC-v3-draft"
+    old = next(condition.decision for condition in policy.definition.conditions if condition.id == "scholarship_class")
+    new = next(condition.decision for condition in v3.definition.conditions if condition.id == "scholarship_class")
+    assert old.pass_values == ("tuition_discount", "no_scholarship")
+    assert old.scholarship_mode is None
+    assert new.pass_values == ("scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing")
+    assert new.scholarship_mode == "amount_only"

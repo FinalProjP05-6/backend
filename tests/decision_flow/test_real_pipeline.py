@@ -69,6 +69,104 @@ def test_no_reviewed_contexts_stay_pending_in_real_service(policy, data):
     assert len(sdk.calls) == 1  # J5만 호출, J6는 구조화 필드, 문맥 없는 J4/J7은 생략
 
 
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_scholarship_absence_completes_j6_without_inventing_a_deduction(policy, data, tmp_path, confirmed):
+    bundle, inputs, *_ = data
+    extraction, review = bundle["extraction"], bundle["review"]
+    extraction["document_type"] = "tuition_receipt"
+    row = extraction["tables"][0]
+    row["cells"]["item_amount"] = row["cells"]["paid_amount"].copy()
+    row["evidence_refs"].extend(row["cells"]["item_amount"]["evidence_refs"])
+    for layer in (extraction, review):
+        layer["fields"]["scholarship_amount"].update(
+            status="not_found", normalized_value=None, raw_value=None, evidence_refs=[])
+        if confirmed:
+            layer["fields"]["scholarship_row_absence"] = dict(
+                status="extracted", normalized_value="scholarship_row_absent", value_type="text",
+                method="closed_receipt_scholarship_rows", evidence_refs=["row-label", "row-amount"])
+    inputs.money["deductible_amount"].update(state="unavailable", value=None)
+    result = execute(policy, data, client(SDK()), contexts=contexts_for(policy, data, tmp_path))
+    response = next(r for r in result.responses if r["condition_id"] == "scholarship_class")
+    final = finish(policy, data, result)
+    assert response["model_result"] is None
+    if confirmed:
+        assert response["judgment"]["value"] == "scholarship_row_absent"
+        assert final.amount == 3_000_000
+        assert "scholarship_class" not in final.pending_condition_ids
+    else:
+        assert response["condition_status"] == "needs_review"
+        assert final.amount is None and "scholarship_class" in final.pending_condition_ids
+    assert inputs.money["deductible_amount"]["value"] is None
+
+
+@pytest.mark.parametrize("paid", [3_000_000, 3_100_000])
+def test_scholarship_amount_reconciliation_does_not_require_payment_method(policy, data, tmp_path, paid):
+    bundle, inputs, *_ = data
+    extraction, review = bundle["extraction"], bundle["review"]
+    extraction["document_type"] = "tuition_receipt"
+    row = extraction["tables"][0]
+    row["cells"]["item_amount"] = row["cells"]["paid_amount"].copy()
+    row["evidence_refs"].extend(row["cells"]["item_amount"]["evidence_refs"])
+    for layer in (extraction, review):
+        layer["fields"]["scholarship_payment_balance"] = dict(
+            status="extracted", normalized_value="scholarship_amount_reconciled", value_type="text",
+            method="printed_scholarship_payment_balance", evidence_refs=["row-label", "row-amount"],
+            observed_amounts={"gross": 4_000_000, "scholarship": 1_000_000, "paid": paid})
+    inputs.money["deductible_amount"].update(state="unavailable", value=None)
+    sdk = SDK()
+    result = execute(policy, data, client(sdk), contexts=contexts_for(policy, data, tmp_path))
+    response = next(r for r in result.responses if r["condition_id"] == "scholarship_class")
+    assert response["model_result"] is None
+    assert all("scholarship_class" not in call["questions"] for call in sdk.calls)
+    final = finish(policy, data, result)
+    if paid == 3_000_000:
+        assert response["judgment"]["value"] == "scholarship_amount_reconciled"
+        assert final.amount == 3_000_000
+    else:
+        assert response["condition_status"] == "needs_review"
+        assert final.amount is None
+
+
+@pytest.mark.parametrize("policy", ["amount_only"], indirect=True)
+@pytest.mark.parametrize("status, amount, balanced, expected", [
+    ("not_found", None, False, "scholarship_field_missing"),
+    ("extracted", 0, True, "scholarship_amount_reconciled"),
+    ("extracted", 1_000_000, True, "scholarship_amount_reconciled"),
+    ("extracted", 0, False, None),
+    ("extracted", 1_000_000, False, None),
+    ("needs_review", 0, False, None),
+])
+def test_amount_only_passes_missing_fields_but_checks_observed_amounts(policy, data, tmp_path, status, amount,
+                                                                    balanced, expected):
+    bundle, inputs, *_ = data
+    extraction, review = bundle["extraction"], bundle["review"]
+    extraction["document_type"] = "tuition_receipt"
+    row = extraction["tables"][0]
+    row["cells"]["item_amount"] = row["cells"]["paid_amount"].copy()
+    row["evidence_refs"].extend(row["cells"]["item_amount"]["evidence_refs"])
+    for layer in (extraction, review):
+        layer["fields"].pop("scholarship_reduction")
+        layer["fields"].pop("scholarship_direct")
+        layer["fields"]["scholarship_amount"].update(status=status, normalized_value=amount,
+                                                    method="receipt_reduction_role")
+        if balanced:
+            layer["fields"]["scholarship_payment_balance"] = dict(
+                status="extracted", normalized_value="scholarship_amount_reconciled", value_type="text",
+                method="printed_scholarship_payment_balance", evidence_refs=["row-label", "row-amount"],
+                observed_amounts={"gross": 3_000_000 + amount, "scholarship": amount, "paid": 3_000_000})
+    inputs.money["deductible_amount"].update(state="unavailable", value=None)
+    sdk = SDK()
+    result = execute(policy, data, client(sdk), contexts=contexts_for(policy, data, tmp_path))
+    response = next(r for r in result.responses if r["condition_id"] == "scholarship_class")
+    assert response["judgment"]["value"] == expected
+    assert response["model_result"] is None
+    assert all("scholarship_class" not in call["questions"] for call in sdk.calls)
+    final = finish(policy, data, result)
+    assert ("scholarship_class" not in final.pending_condition_ids) == (expected is not None)
+    assert final.amount == (3_000_000 if expected else None)
+    assert inputs.money["deductible_amount"]["value"] is None
+
+
 def test_real_unpaid_result_is_policy_violation_not_amount_zero(policy, data, tmp_path):
     bundle = data[0]
     next(e for e in bundle["extraction"]["evidence"] if e["id"] == "paid")["text"] = "전체 금액이 미납입니다"

@@ -45,7 +45,7 @@ extract = [
 
 [tool.uv.sources]
 # Document AI #183 merged main: component candidates stay opt-in; review uses the base verifier only.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "0efa9020c6dbce9ef3cc0dcb2abc7c1a6aad8109" }
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "77be138b794a02c2617485d8d3a5ffa0ec8f376f" }
 
 # Decision AI #73/#76/#78 merged main, pinned for the review-worker only.
 skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "7020f9026c5d4153e1a8da6c8f119e989eeac2e9" }

@@ -7,17 +7,18 @@ not offered as facts.
 """
 import hashlib
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ProgramCode = Literal["TUITION"]
+# Each program reads its documents as one document-ai scenario (app/worker/scenarios.py).
+ProgramCode = Literal["TUITION", "VEHICLE"]
 
 
-class Application(BaseModel):
+class TuitionApplication(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    program_code: ProgramCode
+    program_code: Literal["TUITION"]
     # Who the support is for: the employee or a child (사규 학자금 대상).
     beneficiary: Literal["self", "child"]
     student_name: str = Field(min_length=1, max_length=50)
@@ -27,7 +28,29 @@ class Application(BaseModel):
     requested_amount: int = Field(ge=0, le=100_000_000)
 
 
-def stored(app: Application) -> dict[str, Any]:
+class VehicleApplication(BaseModel):
+    """자동차등록증 (차량 보유 비과세 확인). The applicant enters nothing beyond the program: the owner,
+    plate and dates come from the document, and matching them to the employee is HR's (or a later
+    policy's) job, not the application's. No amount: nothing is paid out from this document."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    program_code: Literal["VEHICLE"]
+
+
+Application = Annotated[TuitionApplication | VehicleApplication, Field(discriminator="program_code")]
+
+
+# Programs whose approval pays nothing: 자동차등록증 confirms a tax-free allowance, it is not a
+# reimbursement. They are approved without an amount (app/api/claims.py create_decision). A claim
+# without a program (before #50) is tuition and pays out.
+_NO_PAYOUT = frozenset({"VEHICLE"})
+
+
+def pays_out(program_code: str | None) -> bool:
+    return program_code not in _NO_PAYOUT
+
+
+def stored(app: TuitionApplication | VehicleApplication) -> dict[str, Any]:
     """The JSON kept in claims.application (program_code is its own column)."""
     return app.model_dump(mode="json", exclude={"program_code"})
 

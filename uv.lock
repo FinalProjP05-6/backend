@@ -131,11 +131,11 @@ dev = [
     { name = "moto", extras = ["s3"], specifier = ">=5.2.5" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]
-extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=0efa9020c6dbce9ef3cc0dcb2abc7c1a6aad8109" }]
+extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=77be138b794a02c2617485d8d3a5ffa0ec8f376f" }]
 review = [
     { name = "pymupdf", specifier = ">=1.26,<2" },
     { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=7020f9026c5d4153e1a8da6c8f119e989eeac2e9" },
-    { name = "skala-document-ai", git = "https://github.com/FinalProjP05-6/document-ai?rev=0efa9020c6dbce9ef3cc0dcb2abc7c1a6aad8109" },
+    { name = "skala-document-ai", git = "https://github.com/FinalProjP05-6/document-ai?rev=77be138b794a02c2617485d8d3a5ffa0ec8f376f" },
 ]
 
 [[package]]
@@ -1412,7 +1412,7 @@ dependencies = [
 [[package]]
 name = "skala-document-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=0efa9020c6dbce9ef3cc0dcb2abc7c1a6aad8109#0efa9020c6dbce9ef3cc0dcb2abc7c1a6aad8109" }
+source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=77be138b794a02c2617485d8d3a5ffa0ec8f376f#77be138b794a02c2617485d8d3a5ffa0ec8f376f" }
 dependencies = [
     { name = "pymupdf" },
     { name = "pyyaml", version = "6.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-7-backend-extract'" },

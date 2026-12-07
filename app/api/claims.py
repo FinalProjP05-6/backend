@@ -8,6 +8,9 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import error_codes
+from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
+from app.api.review_codes import attention_fields, review_codes
+from app.application import Application, pays_out, stored
 from app.claim_status import (
     FINAL_DECISIONS,
     DecisionKind,
@@ -21,12 +24,17 @@ from app.claim_status import (
     policy_check_status,
     processing_status,
 )
-from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
-from app.api.review_codes import attention_fields, review_codes
-from app.application import Application, stored
 from app.db import get_session
 from app.jobs import kinds
-from app.models import Claim, ClaimDecision, Document, ExtractionResult, Job, ReviewResult
+from app.models import (
+    Claim,
+    ClaimDecision,
+    Document,
+    ExtractionResult,
+    Job,
+    ReviewResult,
+)
+from app.worker.scenarios import policy_review
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -169,7 +177,8 @@ class DecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     decision: DecisionKind
-    # Required for approved, refused otherwise (KRW).
+    # Required for approved, refused otherwise (KRW). A program that pays nothing (VEHICLE,
+    # app/application.pays_out) is approved without it and refuses it.
     approved_amount: int | None = Field(None, ge=0, le=100_000_000)
     # Required for rejected / supplement_requested / policy_inquiry, and for an approval that differs
     # from the policy check amount. Shown to the applicant for rejected and supplement_requested.
@@ -346,7 +355,8 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
 
 
 def _document(d: Document, job: Job | None, result: ExtractionResult | None,
-              review_job: Job | None, review: ReviewResult | None, *, superseded: bool) -> DocumentView:
+              review_job: Job | None, review: ReviewResult | None, *, superseded: bool,
+              policy_review: bool = True) -> DocumentView:
     if job is None:  # cannot happen today: upload creates the job in the same transaction
         processing: Processing | StageStatus = PENDING
         proc_status: ProcessingStatus = "queued"
@@ -362,7 +372,10 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         # and the job status in one transaction, so a new job never ends up like this.
         reading = NOT_AVAILABLE if proc_status in ("failed", "succeeded") else PENDING
         authenticity = reading
-    policy = policy_check_status(proc_status, review_job.status if review_job else None, review is not None)
+    # A program without a policy (scenarios.Scenario.policy_review) never gets a review job: its check
+    # is not_available, not pending, so a finished reading shows hr_review instead of processing.
+    policy = (policy_check_status(proc_status, review_job.status if review_job else None, review is not None)
+              if policy_review else "not_available")
     return DocumentView(
         id=d.id,
         original_filename=d.original_filename,
@@ -562,7 +575,8 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         job, review_job = jobs.get(d.id), review_jobs.get(d.id)
         documents.append(_document(d, job, results.get(job.id) if job else None,
                                    review_job, reviews.get(review_job.id) if review_job else None,
-                                   superseded=cut is not None and d.created_at <= cut))
+                                   superseded=cut is not None and d.created_at <= cut,
+                                   policy_review=policy_review(claim.program_code)))
     effective = _effective(documents)
     # The latest decision is a supplement request and something was uploaded after it.
     answered = latest is not None and cut == latest.created_at
@@ -640,18 +654,23 @@ def create_decision(
     reason = (body.reason or "").strip() or None
 
     if body.decision == "approved":
-        if body.approved_amount is None:
+        payout = pays_out(claim.program_code)
+        if payout and body.approved_amount is None:
             raise _decision_error(422, "APPROVED_AMOUNT_REQUIRED", "승인 금액이 필요합니다.")
+        if not payout and body.approved_amount is not None:
+            raise _decision_error(422, "APPROVED_AMOUNT_NOT_ALLOWED",
+                                  "지급 금액이 없는 지원 종류는 금액 없이 승인합니다.")
         if not view.documents:
             raise _decision_error(status.HTTP_409_CONFLICT, "NO_DOCUMENTS", "증빙이 없는 신청은 승인할 수 없습니다.")
         if any(d.screen_status == "processing" for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        # Nothing is paid without an amount (pays_out False): no request or policy amount to compare.
         requested = (claim.application or {}).get("requested_amount")
-        if requested is not None and body.approved_amount > requested:
+        if payout and requested is not None and body.approved_amount > requested:
             raise _decision_error(422, "APPROVED_AMOUNT_EXCEEDS_REQUEST", "승인 금액이 신청 금액보다 큽니다.")
         # Approving something other than what the policy check calculated is an HR exception: say why.
-        if body.approved_amount != _policy_amount(view) and reason is None:
+        if payout and body.approved_amount != _policy_amount(view) and reason is None:
             raise _decision_error(422, "DECISION_REASON_REQUIRED",
                                   "규정 검사 금액과 다르게 승인할 때는 사유가 필요합니다.")
     else:

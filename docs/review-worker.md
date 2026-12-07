@@ -84,7 +84,7 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `items[].amount` | (a) | document | `extraction.tables[kind=detail].cells.paid_amount`. `tuition_payment_table` 양식에만 있음 |
 | `paid_amount` | (a) | document | `review.fields.paid_amount` |
 | `requested_amount` | (a) | application → fixture | `POST /claims`의 신청 내용(`claims.application.requested_amount`)이 있으면 그 값(`source: application`), 없으면 fixture (#50) |
-| `deductible_amount` | (c) | fixture | 문서에 장학금 후보(`scholarship_*`)는 있지만, "이미 반영된 확보 금액"인지 확인한 검토 결과가 없음 |
+| `deductible_amount` | (a) | document | 사규 제13조 장학금등. 영수증 `review.fields.scholarship_amount`, 교육비 증명서·납입표 `scholarship_reduction + scholarship_direct`(두 칸 모두 판독됐을 때만 합산). 판독 못 한 칸은 그 상태 그대로(0으로 채우지 않음), 장학금 칸이 없는 문서 종류는 `source: none`. fixture에 넣으면 시작 시 거절(`FixtureError`, `paid_amount`도 같음). 실납입액에 이미 반영됐는지는 J6(`scholarship_class`) 통과값이 판단 — `already_reflected` 계획은 다시 빼지 않음 |
 | `items_complete` | (a)+(c) | 문서 → fixture → 문서 합계 | 행을 읽지 못했거나 미지원 양식이면 fixture 값과 상관없이 `unknown`. 그다음 fixture 값, fixture 값이 없으면 항목 합계가 실납입액과 맞을 때만 `complete`(#49). 아래 "행 목록 완전성" 참고 |
 | `items[].classification` | — | Decision(목업) | J5 공통 응답 → `adapt_item_classification()` |
 
@@ -102,7 +102,6 @@ complete(lease_token 확인) + review_results 1행       ← 한 트랜잭션
 | `history.couple_duplicate` | `false` |
 | `history.terms_including_current` | `3` |
 | `requested_amount` | `4,000,000` (가상 PDF의 수업료 실제 납입액과 같음. 정책이 `requested_mode: exact`) |
-| `deductible_amount` | `1,000,000` (가상 PDF의 학비감면. `deduction_mode: already_reflected`라 다시 빼지 않음) |
 | `items_complete` | `complete` (지원 양식이고 상세 행이 1개 이상일 때만 적용. 아래 "행 목록 완전성" 참고) |
 
 fixture 값은 `state: available`, `method: review_fixture`, `reason: 시연용 가상 고정 입력입니다 (tuition-integration-demo-v1).`로 들어갑니다. 시작할 때 다음 경우는 거부합니다: 정책이 읽지 않는 키(오타), `document.*` 키(문서 값은 fixture로 덮어쓰지 않음), 음수·정수가 아닌 금액, `items_complete`가 `complete/unknown`이 아닌 값.
@@ -404,6 +403,12 @@ J7은 전송 승인된 등록 사실 확인·교육비 지출 증명 문장을 �
 J7 입력 선택은 전송 승인 범위에서 월별 상세 행을 보존한다. 납부월만으로 학기를 추정하지 않는다. 신청 기간 대조는 실행 정책의 학년도·학기 규칙으로 처리하며, 개별 납부 근거의 학기 연결은 Decision AI의 완료 근거 검사에서 확인한다.
 
 J7은 날짜·금액과 함께 납부 확인 진술의 전송 승인된 원문을 우선 보존한다. ‘확인함’ 같은 종결형과, 문장 구조가 완전하지만 납입 동사 한 글자가 잘못 읽힌 후보도 원문 그대로 보존한다. OCR 문자열을 치환하거나 금액·학기 검토 상태를 승격하지 않는다.
+
+### 자동 연동 v3의 J6 장학금 검산
+
+`TUITION-AUTOMATIC-v3-draft`는 J6 바인딩에 `scholarship_mode: amount_only`를 명시합니다. 장학금 0원 또는 양수가 확인되면 등록금 합계에서 장학금을 뺀 금액과 실납입액을 대조합니다. 원문에서 항목 부재를 확인한 경우와 추출기가 금액을 미확보 상태로 기록한 경우는 각각 표시하고 검산을 생략합니다. 원본과 검토 결과에 장학금 필드가 전혀 없거나 어느 한쪽에 금액 후보가 남아 있으면 HR 확인 대상으로 남깁니다. 후보가 없는 금액 미확보의 검산 생략 통과는 개발 기준이며 현업 합의는 Backend #28에서 추적합니다.
+
+워커 이미지는 v2와 v3 예제를 함께 제공합니다. v3 선택 경로는 `/srv/review-policies/examples/tuition_automatic_v3.json`입니다.
 
 ## 학자금 J1·J3·J4 Jev 연동 정책
 

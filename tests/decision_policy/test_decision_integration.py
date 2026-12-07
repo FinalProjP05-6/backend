@@ -23,6 +23,7 @@ from app.rule_engine.decision_adapter import adapt_item_classification
 from app.worker.decision import DecisionAiClient
 from app.worker.decision_policy import RuntimePolicyProvider
 from app.worker.review_inputs import build_inputs, load_fixture, policy_input_keys
+from tests.scholarship_fields import as_payment_table_scholarship
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +48,7 @@ def document(label="수업료"):
     bundle = json.loads((ROOT / "app/worker/mock_data/integrated_receipt.json").read_text())
     extraction, review = bundle["extraction"], bundle["review"]
     extraction["document_type"] = "tuition_payment_table"
+    as_payment_table_scholarship(extraction, review)
     cell = copy.deepcopy(extraction["fields"]["paid_amount"])
     cell["evidence_refs"] = ["demo-amount"]
     for part in (extraction, review):

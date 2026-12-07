@@ -55,7 +55,8 @@ def test_source_crop_masks_identity_rows_without_modifying_upload(policy,data,tm
     for part in ('extraction','review'):b[part]['source_sha256']=digest
     x=b['extraction'];name_refs=set(b['review']['fields']['student_name'].get('evidence_refs',[]))
     for e in x['evidence']:
-        e.update(image_width=800,image_height=500,bbox=[100,300,500,340])
+        e.update(image_width=800,image_height=500,bbox=[100,300,500,340],
+                 coordinate_space="rendered_image_px")
         if e['id'] in name_refs:e['bbox']=[100,310,300,325]
     ctx=UploadContexts().bind_source(key)
     r=ctx.resolve('readability',target,policy.ref,b,'submission')

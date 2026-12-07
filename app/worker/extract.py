@@ -192,8 +192,8 @@ def _sqlstate(e: SQLAlchemyError) -> str | None:
     return getattr(getattr(e, "orig", None), "sqlstate", None)
 
 
-def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: ExtractionResult | None
-                  ) -> tuple[ExtractionResult, dict[str, Any], NewJob]:
+def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: ExtractionResult | None,
+                  scenario: Scenario) -> tuple[ExtractionResult, dict[str, Any], list[NewJob]]:
     """Build everything complete() saves. Pure computation on the result: may raise on odd content."""
     bundle = bundle_sha256(data["extraction"], data["review"])
     record = ExtractionResult(
@@ -216,9 +216,10 @@ def _prepare_save(job: ClaimedJob, version: str, data: dict[str, Any], prior: Ex
         "followup_action": data["review"]["followup"]["action"],
         "reused_from_id": record.reused_from_id,
     }
-    review_job = NewJob(kind=kinds.REVIEW, document_id=job.document_id,
-                        input_sha256=bundle)
-    return record, summary, review_job
+    # The policy check runs only for a program that has a policy (scenarios.Scenario.policy_review).
+    review_jobs = [NewJob(kind=kinds.REVIEW, document_id=job.document_id, input_sha256=bundle)
+                   ] if scenario.policy_review else []
+    return record, summary, review_jobs
 
 
 def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[], Session],
@@ -262,7 +263,7 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
         # Every followup action (also reject_and_request_reupload) is a normal result: saved, never
         # auto-rejected. HR sees reject_and_request_reupload as a re-upload candidate.
         try:
-            record, summary, review_job = _prepare_save(job, version, data, prior)
+            record, summary, review_jobs = _prepare_save(job, version, data, prior, scenario)
         except Exception as e:
             # Same input, same failure on every attempt (e.g. a lone surrogate in OCR text cannot be
             # encoded for the hash; a structure outside the contract raises KeyError). Not retried.
@@ -273,7 +274,7 @@ def _process(queue: JobQueue, extractor: Extractor, session_factory: Callable[[]
             outcome = queue.fail(job.id, job.lease_token, error=error_code, code=error_code, retryable=False)
         else:
             try:
-                saved = queue.complete(job.id, job.lease_token, summary, then=[review_job], records=[record])
+                saved = queue.complete(job.id, job.lease_token, summary, then=review_jobs, records=[record])
             except SQLAlchemyError as e:
                 # complete() ran in one transaction, already rolled back: nothing of this job was saved.
                 # Log the code and SQLSTATE only; the message can quote OCR text (e.g. JSONB CONTEXT).

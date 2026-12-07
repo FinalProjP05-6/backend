@@ -34,8 +34,14 @@ def _classified(item, plan):
     )
 
 
-def _money(request, plan):
-    """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다."""
+def _money(request, plan, *, verified_scholarship_basis=False):
+    """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다.
+
+    차감액(장학금등, 사규 제13조)은 문서에서 읽은 값이다(app/worker/review_inputs.py). already_reflected
+    계획은 그 장학금이 실납입액에 이미 빠져 있다고 보고 다시 빼지 않는다. 반영 여부는 J6
+    (scholarship_class) 통과값이 판단한다: 감면 방식(tuition_discount)·원문 검산 일치
+    (scholarship_amount_reconciled)·항목 부재만 통과하고 직접지급 등은 확인 필요로 남는다.
+    additional 계획은 이 값을 지원 항목 합계에서 뺀다."""
     if request.requested_amount.state != "available":
         return "review", None, None, "신청 금액을 확정할 수 없습니다."
     if plan.kind == "fixed":
@@ -54,7 +60,7 @@ def _money(request, plan):
             return "review", None, None, "항목별 실납입 금액을 확정할 수 없습니다."
         if (
             request.paid_amount.state != "available"
-            or request.deductible_amount.state != "available"
+            or (request.deductible_amount.state != "available" and not verified_scholarship_basis)
         ):
             return "review", None, None, "실납입액 또는 차감액을 확정할 수 없습니다."
         if sum(i.amount.value for i in request.items) != request.paid_amount.value:
@@ -164,7 +170,25 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         facts[key] = value
     if any(key in facts for key in (plan.eligible_fact, plan.candidate_fact)):
         raise CalculationInputError("엔진 산출 입력 키를 호출자가 덮어쓸 수 없습니다.")
-    money_status, eligible, candidate, money_reason = _money(request, plan)
+    scholarship = known.get("scholarship_class")
+    scholarship_decisions = [d for d in request.decisions if d.condition_id == "scholarship_class"]
+    reconciled_values = {"scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"}
+    verified_scholarship_basis = (
+        plan.deduction_mode == "already_reflected"
+        and request.deductible_amount.state in {"unavailable", "not_present", "not_in_template"}
+        and scholarship is not None and scholarship.decision is not None
+        and scholarship.decision.scope == "all_documents"
+        and bool(scholarship_decisions)
+        and len(scholarship_decisions) == len(request.initial_check.documents)
+        and {(d.document_id, d.extraction_run_id) for d in scholarship_decisions}
+        == {(d.document_id, d.extraction_run_id) for d in request.initial_check.documents}
+        and all(d.target_kind == "document" and d.execution_status == "completed"
+                and d.condition_status == "classified" and d.value in reconciled_values
+                and d.value in scholarship.decision.pass_values
+                and (d.evidence_refs or d.value == "scholarship_field_missing") for d in scholarship_decisions)
+    )
+    money_status, eligible, candidate, money_reason = _money(
+        request, plan, verified_scholarship_basis=verified_scholarship_basis)
     money_evidence = list(
         collect_evidence(
             tuple(
@@ -180,6 +204,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
     money_evidence += [
         ref for item in request.items for ref in item.classification.evidence_refs
     ]
+    if verified_scholarship_basis:
+        money_evidence += [ref for decision in scholarship_decisions for ref in decision.evidence_refs]
     money_evidence = list(
         {
             (ref.document_id, ref.extraction_run_id, ref.evidence_id): ref
@@ -251,11 +277,18 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
             return "fail", ["필수 AI 판단에서 위반이 확인되었습니다."], refs
         if not expected or complete_targets != expected:
             return None, [], refs
-        return (
-            _status(statuses),
-            ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."],
-            refs,
-        )
+        if condition.id == "scholarship_class":
+            values = {d.value for d in completed}
+            reasons = [
+                reason for value, reason in (
+                    ("scholarship_amount_reconciled", "원문 등록금 합계에서 장학금을 뺀 금액과 실납입액이 일치하는 문서가 있습니다."),
+                    ("scholarship_row_absent", "확인된 납부내역에 장학금 항목이 없는 문서가 있습니다."),
+                    ("scholarship_field_missing", "장학금 금액 필드가 미확보된 문서의 검산을 생략했습니다."),
+                ) if value in values
+            ]
+            if reasons:
+                return _status(statuses), reasons, refs
+        return _status(statuses), ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."], refs
 
     for condition in conditions:
         if condition.id in results:
