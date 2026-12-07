@@ -44,8 +44,8 @@ extract = [
 ]
 
 [tool.uv.sources]
-# Document AI #191 merged main, pinned for the review-worker only.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "9914ba428f580a401a1b71123bf3986cd04acaed" }
+# Document AI #192 merged main (medical amounts, vehicle identifier candidates), pinned for the review-worker only.
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "7564ce0451eb2d474b312ccb5aedc01dcd5c213b" }
 
 # Decision AI #82 merged main, pinned for the review-worker only.
 skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "b6713e9313442d22ab267caa42f8c3f6817bd36d" }
