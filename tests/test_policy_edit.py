@@ -2,6 +2,8 @@
 
 Policy: the integration example (authoring + reviewed bindings), the same files the image ships.
 All documents and values are synthetic."""
+import logging
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -157,3 +159,18 @@ def test_review_worker_uses_the_published_version_from_the_next_job(client, uplo
 def test_without_a_published_version_the_image_policy_runs(policy_path, tmp_path):  # noqa: F811
     setup = review.load_setup(policy_path, None)
     assert review.with_active_policy(setup, SessionLocal) is setup
+
+
+def test_published_version_judged_another_way_is_not_used(client, upload, policy_path, tmp_path, caplog):  # noqa: F811
+    """The worker runs a variant whose conditions are judged differently from the edit base (the
+    image's code+jev policy vs the v2 authoring): inputs match, but the version must not replace it."""
+    setup = review.load_setup(policy_path, None)
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    condition = setup.policy.definition.conditions[0]
+    other = "jev" if condition.method != "jev" else "code"
+    variant = replace(setup.policy, definition=setup.policy.definition.model_copy(update={
+        "conditions": (condition.model_copy(update={"method": other}),) + setup.policy.definition.conditions[1:]}))
+    image = replace(setup, policy=variant)
+    with caplog.at_level(logging.WARNING, logger="review-worker"):
+        assert review.with_active_policy(image, SessionLocal) is image
+    assert "POLICY_WIRING_CHANGED" in caplog.text

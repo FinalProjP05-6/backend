@@ -126,13 +126,19 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
 _PUBLISHED: dict[tuple[int, str], ReviewSetup] = {}
 
 
+def _wiring(policy: LoadedPolicy) -> list[tuple[Any, ...]]:
+    """How each condition is judged (stage, code/Jev, decision rule): fixed by the image, not by HR."""
+    return sorted((c.id, c.stage, c.method, c.decision.model_dump(mode="json") if c.decision else None)
+                  for c in policy.definition.conditions)
+
+
 def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session]) -> ReviewSetup:
     """The setup this job runs with: the program's active published policy (#120), or the image's.
 
     Looked up per job in its own short session, so a version HR publishes applies from the next job
     without a redeploy. Only the policy changes; fixture, school registry and contexts stay. A
-    published version that cannot run here (needs other inputs) is skipped with a warning and the
-    image policy runs: the result's policy_ref still says which version was used."""
+    published version that cannot run here (other inputs, or conditions judged another way: code vs
+    Jev, decision rule) is skipped with a warning and the image policy runs: the result's policy_ref still says which version was used."""
     program = setup.policy.ref.program_code
     with session_factory() as session:
         active = policy_store.active_runtime(session, program)
@@ -153,6 +159,11 @@ def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session
     keys = policy_input_keys(loaded.definition)
     if loaded.ref.program_code != program or set(keys) != set(setup.input_keys):
         log.warning("published policy skipped program=%s sha256=%s code=POLICY_INPUTS_CHANGED", program, sha)
+        return setup
+    # Same inputs is not enough: an edit based on another image policy (e.g. v2 where the image runs
+    # a code+jev variant) would silently switch Jev judgements off. Only numbers and wording change.
+    if _wiring(loaded) != _wiring(setup.policy):
+        log.warning("published policy skipped program=%s sha256=%s code=POLICY_WIRING_CHANGED", program, sha)
         return setup
     swapped = replace(setup, policy=loaded, resolver=resolver, input_keys=keys)
     _PUBLISHED[(id(setup), sha)] = swapped
