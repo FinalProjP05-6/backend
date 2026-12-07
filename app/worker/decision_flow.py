@@ -40,6 +40,17 @@ def stored_request(request, result_id):
         for d in request["documents"]]}
 
 
+SCHOLARSHIP_AMOUNT_FIELDS = ("scholarship_amount", "scholarship_reduction", "scholarship_direct")
+
+
+def _receipt_scholarship_open(layer) -> bool:
+    """The receipt's scholarship_amount in this layer has a value or a candidate left to review.
+    Same field as decision-ai receipt_scholarship_absence (row absence is a receipt proof)."""
+    field = layer.get("fields", {}).get("scholarship_amount")
+    return isinstance(field, dict) and (
+        field.get("normalized_value") is not None or field.get("candidates") not in (None, []))
+
+
 def verify_condition_evidence(value, bundle):
     """Only source-bound classified decisions may enter calculation."""
     if value.execution_status != "completed" or value.condition_status != "classified":
@@ -55,8 +66,7 @@ def verify_condition_evidence(value, bundle):
         # Each layer on its own: the original (extraction) and the reviewed result must both carry the
         # same scholarship fields, every one unread with no candidate. A field only in one layer (e.g.
         # extraction not_found, review without the key) is not proof that the review found nothing.
-        names = ("scholarship_amount", "scholarship_reduction", "scholarship_direct")
-        layers = [{n: f for n in names if isinstance(f := layer.get("fields", {}).get(n), dict)}
+        layers = [{n: f for n in SCHOLARSHIP_AMOUNT_FIELDS if isinstance(f := layer.get("fields", {}).get(n), dict)}
                   for layer in (extraction, review)]
         if (value.evidence_refs or not layers[0] or layers[0].keys() != layers[1].keys()
                 or extraction.get("document_type") not in {
@@ -86,6 +96,9 @@ def verify_condition_evidence(value, bundle):
                     or presence.get("method") != method
                     or set(presence.get("evidence_refs", [])) != {ref.evidence_id for ref in value.evidence_refs}):
                 raise DecisionInputError("장학금 판단과 원본·검토 근거가 일치해야 합니다.")
+        if value.value == "scholarship_row_absent" and any(_receipt_scholarship_open(l) for l in (extraction, review)):
+            # No scholarship row is not proven while either layer still reads or offers an amount.
+            raise DecisionInputError("장학금 금액 값이나 후보가 남아 있으면 장학금 행 부재로 확정하지 않습니다.")
         if value.value == "scholarship_amount_reconciled":
             observed = extraction["fields"][field_name].get("observed_amounts")
             if (not isinstance(observed, dict) or observed.keys() != {"gross", "scholarship", "paid"}

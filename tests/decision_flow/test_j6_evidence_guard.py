@@ -3,6 +3,8 @@
 
 - scholarship_field_missing: the original AND the reviewed result must each carry the same scholarship
   fields, all unread with no candidate. Only-in-extraction (review without the key) is refused.
+- scholarship_row_absent: besides the row-absence proof, the receipt's scholarship_amount in neither
+  layer may hold a value or a candidate (a 1,000,000 candidate left in the original or the review holds).
 - scholarship_amount_reconciled: the reviewed paid_amount must be extracted and equal to the checked
   paid amount; needs_review / conflict / missing are refused."""
 import copy
@@ -18,6 +20,9 @@ UNREAD = {"status": "not_found", "normalized_value": None, "evidence_refs": [], 
 BALANCE = {"status": "extracted", "normalized_value": "scholarship_amount_reconciled", "value_type": "text",
            "method": "printed_scholarship_payment_balance", "evidence_refs": ["e-row"],
            "observed_amounts": {"gross": 4_000_000, "scholarship": 1_000_000, "paid": 3_000_000}}
+ABSENT = {"status": "extracted", "normalized_value": "scholarship_row_absent", "value_type": "text",
+          "method": "closed_receipt_scholarship_rows", "evidence_refs": ["e-row"]}
+CANDIDATE = {**UNREAD, "candidates": [{"normalized_value": 1_000_000}]}
 PAID = {"status": "extracted", "normalized_value": 3_000_000, "evidence_refs": ["e-paid"]}
 
 
@@ -69,3 +74,20 @@ def test_reconciled_needs_a_settled_reviewed_paid_amount(paid):
     review = {"scholarship_payment_balance": BALANCE, **({"paid_amount": paid} if paid else {})}
     with pytest.raises(DecisionInputError):
         verify_condition_evidence(_decision("scholarship_amount_reconciled", ["e-row"]), _bundle(extraction, review))
+
+
+def test_row_absent_without_amount_values_or_candidates_is_accepted():
+    fields = {"scholarship_row_absence": ABSENT, "scholarship_amount": UNREAD}
+    verify_condition_evidence(_decision("scholarship_row_absent", ["e-row"]), _bundle(fields, fields))
+
+
+@pytest.mark.parametrize(("extraction_amount", "review_amount"), [
+    (CANDIDATE, UNREAD),                                                   # candidate in the original
+    (UNREAD, CANDIDATE),                                                   # candidate in the review
+    ({**UNREAD, "status": "extracted", "normalized_value": 1_000_000}, UNREAD),  # a read amount
+])
+def test_row_absent_is_refused_while_an_amount_is_left(extraction_amount, review_amount):
+    extraction = {"scholarship_row_absence": ABSENT, "scholarship_amount": extraction_amount}
+    review = {"scholarship_row_absence": ABSENT, "scholarship_amount": review_amount}
+    with pytest.raises(DecisionInputError):
+        verify_condition_evidence(_decision("scholarship_row_absent", ["e-row"]), _bundle(extraction, review))
