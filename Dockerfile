@@ -90,6 +90,11 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         policies/examples/tuition_automatic_v2_authoring.yaml \
         --bindings policies/examples/tuition_automatic_v2_bindings.yaml \
         --runtime-output /srv/review-policies/examples/tuition_automatic_v2.json --require-executable
+# v3: J6 장학금 검산 정책. 실행 시 REVIEW_POLICY_PATH로 선택한다.
+RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/tuition_automatic_v3_authoring.yaml \
+        --bindings policies/examples/tuition_automatic_v3_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/tuition_automatic_v3.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
 

@@ -16,18 +16,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def policy():
+def policy(request):
     loaded = compile_authoring_bytes((ROOT / "policies/examples/tuition_integration_authoring.yaml").read_bytes(),
         parse_policy_yaml((ROOT / "policies/examples/tuition_integration_bindings.yaml").read_bytes()))
     raw = loaded.definition.model_dump(mode="json")
     raw["policy_version"] = "BE-HANDOFF-TEST-v1"
     for clause in raw["clauses"]: clause["policy_version"] = raw["policy_version"]
+    scholarship_values = (["scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"]
+                          if getattr(request, "param", None) == "amount_only" else
+                          ["tuition_discount", "no_scholarship", "scholarship_row_absent", "scholarship_amount_reconciled"])
     for name, passed, failed in [("term_regular", ["regular"], ["seasonal"]),
                                  ("payment_status", ["paid"], ["unpaid"]),
-                                 ("scholarship_class", ["tuition_discount", "no_scholarship"], [])]:
+                                 ("scholarship_class", scholarship_values, [])]:
         raw["conditions"].append({"id":name, "stage":1, "method":"jev", "configuration_status":"confirmed",
             "sources":["SYNTHETIC"], "clauses":["INTEGRATION-ASSUMPTIONS"], "checks":[], "benefit_ids":[],
             "decision":{"scope":"all_documents", "pass_values":passed, "fail_values":failed}})
+    raw["conditions"][-1]["decision"]["scholarship_mode"] = (
+        "amount_only" if getattr(request, "param", None) == "amount_only" else "structured"
+    )
     return load_policy_bytes(json.dumps(raw, ensure_ascii=False).encode())
 
 

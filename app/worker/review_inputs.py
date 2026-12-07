@@ -10,8 +10,14 @@ Sources (docs/rule-engine/execution.md, "사규 기반 학자금 연동 예제" 
   wins over the fixture, and application.<id> facts from app.application.rule_facts (academic_year,
   semester) for policies that compare them with the document.
 - document type: document-ai's extraction.document_type as the fact extraction.document_type.
+- deductible_amount: the scholarship the document shows (사규 제13조 장학금등), never the fixture.
+  tuition_receipt -> review.fields.scholarship_amount; education_tax_certificate and
+  tuition_payment_table -> scholarship_reduction + scholarship_direct (both must be extracted to add
+  them). A field that is not extracted keeps its state (not_found stays unavailable, not 0). Whether
+  the paid amount already reflects it is the Rule Engine's check (calculator._money).
 - fixture: a synthetic fixed value from REVIEW_FIXTURE_PATH, for an input BE has no source for yet
-  (HR records, application history, requested amount, scholarship review).
+  (HR records, application history, requested amount). A fixture paid_amount or deductible_amount
+  is refused (FixtureError), never ignored.
 - none: no source and no fixture value. Sent as unavailable, so the engine keeps the amount undetermined.
 
 items_complete (is the list of detail rows complete?) is decided by the document first. The fixture's
@@ -37,14 +43,21 @@ FIXTURE_SCHEMA_VERSION = "review-fixture-v1-draft"
 # How inputs are derived from the saved results. Part of the review reuse key (app/worker/review.py):
 # change it whenever this module starts producing different inputs for the same extraction, so results
 # computed with the old rule are not copied.
-INPUT_RULES_VERSION = "review-inputs-v4"
+INPUT_RULES_VERSION = "review-inputs-v5"  # v5: deductible from the document
 # document-ai document-result-v1-draft (docs/contract.md): the document types it recognizes. `unknown`
 # is the unsupported layout; it always comes with the issue code below (document_ai/contracts.py).
 SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_payment_table", "tuition_receipt"})
 UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 DOCUMENT_TYPE_FACT = "extraction.document_type"
-MONEY_FIELDS = ("requested_amount", "deductible_amount")  # paid_amount comes from the document only
+MONEY_FIELDS = ("requested_amount",)  # paid_amount and deductible_amount come from the document only
+DOCUMENT_MONEY_FIELDS = ("paid_amount", "deductible_amount")  # refused in a fixture, never ignored
+# 사규 제13조 장학금등: the scholarship fields of each document type (document-ai schemas/*.yaml).
+SCHOLARSHIP_FIELDS = {
+    "tuition_receipt": ("scholarship_amount",),
+    "education_tax_certificate": ("scholarship_reduction", "scholarship_direct"),
+    "tuition_payment_table": ("scholarship_reduction", "scholarship_direct"),
+}
 _BE = "be_review_worker"
 
 
@@ -100,6 +113,11 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     items_complete = data.get("items_complete")
     if not isinstance(fixture_id, str) or not fixture_id.strip():
         raise FixtureError("fixture_id is required")
+    # A document-only amount in the fixture is refused, not silently dropped: the demo would otherwise
+    # look as if the fixture decided the deductible (사규 제13조) or the paid amount.
+    document_money = sorted(k for k in DOCUMENT_MONEY_FIELDS if k in data)
+    if document_money:
+        raise FixtureError(f"fixture amounts read from the document only: {document_money}")
     if not isinstance(facts, dict):
         raise FixtureError("facts must be an object")
     unknown = sorted(set(facts) - set(input_keys))
@@ -130,6 +148,29 @@ def _document_value(field: Any, document: DocumentRef, missing: str) -> dict[str
     if field is None:
         return _unavailable(missing)
     return to_rule_value(field, document=document).model_dump(mode="json")
+
+
+def _deductible(fields: dict[str, Any], document: DocumentRef,
+                document_type: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The document's scholarship as the deductible amount (사규 제13조), with its source record.
+
+    One field: its value as read. Two fields (감면 + 직접지급): their sum only when both are extracted;
+    otherwise the first one that is not, so an unread column is never counted as 0."""
+    names = SCHOLARSHIP_FIELDS.get(document_type or "")
+    if names is None:
+        return (_money(_unavailable("이 문서 종류에는 장학금 칸이 없어 차감액을 확인할 수 없습니다.")),
+                {"source": "none"})
+    source = {"source": "document", "field": " + ".join(f"review.fields.{n}" for n in names)}
+    values = [_money(_document_value(fields.get(n), document, f"문서 결과에 {n} 필드가 없습니다."))
+              for n in names]
+    if len(values) == 1:
+        return values[0], source
+    missing = [v for v in values if v["state"] != "available"]
+    if missing:
+        return missing[0], source
+    return _money({"state": "available", "value": sum(v["value"] for v in values),
+                   "reason": "문서의 장학금 감면액과 직접지급액의 합계입니다.", "method": _BE,
+                   "evidence_refs": [r for v in values for r in v["evidence_refs"]]}), source
 
 
 def _money(value: dict[str, Any]) -> dict[str, Any]:
@@ -256,6 +297,9 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
         else:
             money[name] = _money(_unavailable("BE에 이 금액의 출처가 없고 고정 입력도 없습니다."))
             money_sources[name] = {"source": "none"}
+
+    money["deductible_amount"], money_sources["deductible_amount"] = _deductible(
+        fields, document, extraction.get("document_type"))
 
     items, rows, item_records = [], {}, []
     for row in extraction.get("tables", []):

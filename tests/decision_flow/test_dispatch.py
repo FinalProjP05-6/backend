@@ -211,3 +211,64 @@ def test_structured_scholarship_requires_existing_source_evidence(policy, data):
     invalid = execute(policy, changed, Structured())
     assert finish(policy, changed, invalid).amount is None
     assert invalid.errors[0]["code"] == "DECISION_RESPONSE_MISMATCH"
+
+
+@pytest.mark.parametrize("candidate_layer", [None, "extraction", "review"])
+def test_missing_scholarship_response_requires_a_field_without_candidates(policy, data, candidate_layer):
+    class MissingScholarship(Classified):
+        def decide(self, request, **kwargs):
+            response = super().decide(request, **kwargs)
+            if request["condition_id"] == "scholarship_class":
+                response.update(schema_version="decision-common-result-v2-draft",
+                                decision_method="structured_fields", model_result=None,
+                                judgment={"value": "scholarship_field_missing", "treatment": None},
+                                document_evidence_refs=[])
+            return response
+
+    for layer in ("extraction", "review"):
+        fields = data[0][layer]["fields"]
+        for name in ("scholarship_amount", "scholarship_reduction", "scholarship_direct"):
+            fields.pop(name, None)
+        if candidate_layer is not None:
+            fields["scholarship_amount"] = {
+                "status": "not_found", "normalized_value": None, "evidence_refs": [],
+                "candidates": [{"normalized_value": 1_000_000, "status": "needs_review"}]
+                if layer == candidate_layer else [],
+            }
+    result = execute(policy, data, MissingScholarship())
+    assert any(error["condition_id"] == "scholarship_class" and error["code"] == "DECISION_RESPONSE_MISMATCH"
+               for error in result.errors)
+    assert finish(policy, data, result).amount is None
+
+
+@pytest.mark.parametrize("policy", ["amount_only"], indirect=True)
+@pytest.mark.parametrize("observed_paid", [3_000_000, 3_000_001])
+def test_reconciled_scholarship_response_requires_matching_paid_amount(policy, data, observed_paid):
+    class ReconciledScholarship(Classified):
+        def decide(self, request, **kwargs):
+            response = super().decide(request, **kwargs)
+            if request["condition_id"] == "scholarship_class":
+                response.update(
+                    schema_version="decision-common-result-v2-draft",
+                    decision_method="structured_fields", model_result=None,
+                    judgment={"value": "scholarship_amount_reconciled", "treatment": None},
+                )
+            return response
+
+    bundle = data[0]
+    for layer in ("extraction", "review"):
+        fields = bundle[layer]["fields"]
+        fields["scholarship_payment_balance"] = {
+            "status": "extracted", "normalized_value": "scholarship_amount_reconciled",
+            "method": "printed_scholarship_payment_balance",
+            "evidence_refs": ["scholarship_reduction"],
+            "observed_amounts": {"gross": observed_paid + 500_000, "scholarship": 500_000, "paid": observed_paid},
+        }
+    result = execute(policy, data, ReconciledScholarship())
+    if observed_paid == 3_000_000:
+        assert result.errors == []
+        assert finish(policy, data, result).amount == 3_000_000
+    else:
+        assert any(error["condition_id"] == "scholarship_class" and error["code"] == "DECISION_RESPONSE_MISMATCH"
+                   for error in result.errors)
+        assert finish(policy, data, result).amount is None
