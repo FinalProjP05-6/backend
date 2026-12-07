@@ -52,7 +52,7 @@ def data(policy):
     extraction["tables"] = [{"id":"row-1", "kind":"detail", "raw_label":"수업료", "evidence_refs":["row-label"],
         "cells":{"paid_amount":copy.deepcopy(cell), "gross_education_amount":copy.deepcopy(cell)}}]
     for name, text in [("row-label","수업료"), ("row-amount","3,000,000"),
-                       ("term","2026학년도 2학기는 정규 학기입니다"), ("paid","전체 금액 납부가 완료되었습니다"),
+                       ("term","2026학년도 2학기는 정규 학기입니다"), ("paid","2026학년도 2학기 등록금 납부 완료"),
                        ("scholarship_reduction","학비 감면 1,000,000원"), ("scholarship_direct","직접 지급 0원")]:
         extraction["evidence"].append({"id":name, "document_id":extraction["document_id"], "text":text,
                                        "page":1, "bbox":[0,0,100,20]})

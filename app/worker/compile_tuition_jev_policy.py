@@ -1,4 +1,4 @@
-"""Compile the opt-in tuition Jev policy from the verified v2 rule policy."""
+"""Compile the opt-in tuition Jev policy from the verified v3 rule policy."""
 
 import argparse
 from hashlib import sha256
@@ -16,8 +16,8 @@ def derive_policy(examples: Path):
 
     The authoring and bindings files are the editable source of the compiled policy: compiling them
     again (app.rule_engine.policy_review) gives the same policy, so HR policy editing can start from them."""
-    base = examples / "tuition_automatic_v2_authoring.yaml"
-    binding = examples / "tuition_automatic_v2_bindings.yaml"
+    base = examples / "tuition_automatic_v3_authoring.yaml"
+    binding = examples / "tuition_automatic_v3_bindings.yaml"
     authoring = parse_policy_yaml(base.read_bytes())
     bindings = parse_policy_yaml(binding.read_bytes())
     # Validate the source pair before deriving the explicitly selected variant.

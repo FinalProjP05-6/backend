@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.rule_engine.policy_compiler import compiled_policy_bytes
+from app.rule_engine.policy_compiler import compile_authoring_bytes, compiled_policy_bytes
+from app.rule_engine.policy_loader import parse_policy_yaml
 from app.worker import decision as decision_module
 from app.worker.automatic_context import DocumentApproval, build_text_context
 from app.worker.bundle import bundle_sha256
@@ -84,3 +85,16 @@ def test_derived_yaml_flags_go_together(tmp_path):
                              "--authoring-output", str(tmp_path / "a.yaml")], cwd=ROOT, capture_output=True,
                             env={"DATABASE_URL": "postgresql+psycopg://x@localhost/x", "PATH": "/usr/bin:/bin"})
     assert result.returncode == 2 and not (tmp_path / "p.json").exists()
+
+
+def test_jev_policy_inherits_v3_scholarship_and_application_amount_rules():
+    examples = ROOT / "policies/examples"
+    v3 = compile_authoring_bytes((examples / "tuition_automatic_v3_authoring.yaml").read_bytes(),
+                                 parse_policy_yaml((examples / "tuition_automatic_v3_bindings.yaml").read_bytes()))
+    jev = compile_policy(examples)
+    before = {c.id: c for c in v3.definition.conditions}
+    after = {c.id: c for c in jev.definition.conditions}
+    assert {key for key in before if before[key] != after[key]} == {"document_kind", "term_regular"}
+    assert after["scholarship_class"].decision.scholarship_mode == "amount_only"
+    assert jev.definition.calculation == v3.definition.calculation
+    assert jev.definition.calculation_cases == v3.definition.calculation_cases

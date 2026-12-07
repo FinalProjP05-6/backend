@@ -146,6 +146,23 @@ def _row(request: dict[str, Any], target: dict[str, Any]) -> dict[str, Any] | No
     return None
 
 
+def _payment_request_with_optional_months(request):
+    """Allow older Document AI table rows to reach the pinned J7 verifier."""
+    original = request.get("documents")
+    if not isinstance(original, list):
+        return request
+    documents = []
+    for bundle in original:
+        extraction = bundle.get("extraction") if isinstance(bundle, dict) else None
+        tables = extraction.get("tables") if isinstance(extraction, dict) else None
+        if not isinstance(tables, list) or not all(isinstance(row, dict) for row in tables):
+            documents.append(bundle)
+            continue
+        rows = [row if "payment_month" in row else {**row, "payment_month": None} for row in tables]
+        documents.append({**bundle, "extraction": {**extraction, "tables": rows}})
+    return {**request, "documents": documents}
+
+
 _DISTRIBUTION = "skala-decision-ai"
 
 
@@ -202,6 +219,8 @@ class DecisionAiClient:
                 return classify_approved_document(request, self._client)
             provider = RuntimeConditionProvider(policy)
 
+        if request["condition_id"] == "payment_status":
+            request = _payment_request_with_optional_months(request)
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 
