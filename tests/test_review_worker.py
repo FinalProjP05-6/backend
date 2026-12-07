@@ -144,6 +144,47 @@ def _rows() -> list[ReviewResult]:
         return list(s.scalars(select(ReviewResult).order_by(ReviewResult.id)))
 
 
+def test_tuition_jev_policy_persists_j1_j4_and_registry_j3(upload, tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType
+
+    from app.rule_engine.policy_compiler import compiled_policy_bytes
+    from app.worker.compile_tuition_jev_policy import compile_policy
+    from tests.automatic_decision.test_tuition_jev_worker import FixedJev, WorkerTestClient
+
+    _extract(upload, application={"program_code": "TUITION", "beneficiary": "child", "student_name": STUDENT,
+                                  "academic_year": 2026, "semester": "2", "requested_amount": 3000000})
+    with SessionLocal() as session:
+        extracted = session.scalars(select(ExtractionResult)).one()
+    policy = compile_policy(ROOT / "policies/examples")
+    runtime = tmp_path / "tuition_jev.json"
+    runtime.write_bytes(compiled_policy_bytes(policy))
+    context = tmp_path / "approved.json"
+    context.write_text(json.dumps({
+        "schema_version": "be-decision-context-v2", "records": [],
+        "document_approvals": [{
+            "target": {key: extracted.extraction[key] for key in ("document_id", "extraction_run_id")},
+            "policy": policy.ref.model_dump(mode="json"), "bundle_sha256": extracted.bundle_sha256,
+            "submission_id": f"document-{extracted.document_id}",
+            "text": {"evidence_ids": [line["id"] for line in extracted.extraction["evidence"]],
+                     "text_origin": "synthetic", "external_text_reviewed": True, "readability": "readable"},
+        }],
+    }))
+    library = ModuleType("decision_ai")
+    library.JevError = type("JevError", (Exception,), {})
+    library.is_retryable_error = lambda code: False
+    monkeypatch.setitem(sys.modules, "decision_ai", library)
+    jev = FixedJev("tuition_payment_certificate", "semester_2")
+    assert run_once(PostgresJobQueue(), load_setup(runtime, DEMO_FIXTURE, context), WorkerTestClient(jev))
+    [saved] = _rows()
+    responses = {r["condition_id"]: r for r in saved.decision_responses}
+    assert set(jev.calls) == {"document_kind", "term_regular"}
+    assert responses["document_kind"]["judgment"]["value"] == "tuition_payment_certificate"
+    assert responses["term_regular"]["judgment"]["value"] == "semester_2"
+    conditions = {r["condition_id"]: r["status"] for r in saved.calculation_result["condition_results"]}
+    assert all(conditions[key] == "pass" for key in ("document_kind", "school_official", "term_regular"))
+
+
 def _review_job(document_id) -> Job:
     with SessionLocal() as s:
         return s.scalars(select(Job).where(Job.kind == kinds.REVIEW, Job.document_id == document_id)

@@ -49,7 +49,7 @@ class DecisionContexts:
     def _key(condition_id, target, policy, digest, submission_id):
         return json.dumps([condition_id, target, policy, digest, submission_id], sort_keys=True, ensure_ascii=False)
 
-    def resolve(self, condition_id, target, policy, bundle, submission_id, *, source_path=None):
+    def resolve(self, condition_id, target, policy, bundle, submission_id, *, source_path=None, method=None):
         if condition_id == "doc_seal":
             return {}
         if condition_id == "item_class" and target.get("kind") == "source_item":
@@ -73,7 +73,7 @@ class DecisionContexts:
         if condition_id in IMAGE_CONDITIONS:
             from app.worker.decision_material import build_image_context
             return build_image_context(condition_id, bundle, approval, source_path)
-        return build_text_context(condition_id, bundle, approval)
+        return build_text_context(condition_id, bundle, approval, method=method)
 
     def bind_source(self, storage_key):
         return BoundContexts(self, storage_key)
@@ -84,9 +84,9 @@ class BoundContexts:
         self.parent, self.storage_key = parent, storage_key
         self.version = parent.version
 
-    def resolve(self, condition_id, target, policy, bundle, submission_id):
+    def resolve(self, condition_id, target, policy, bundle, submission_id, *, method=None):
         if condition_id not in IMAGE_CONDITIONS or not self.storage_key:
-            return self.parent.resolve(condition_id,target,policy,bundle,submission_id)
+            return self.parent.resolve(condition_id,target,policy,bundle,submission_id,method=method)
         prepared = self.parent.resolve(condition_id,target,policy,bundle,submission_id)
         if prepared: return prepared  # Existing v1 reviewed material, already bound.
         key = self.parent._key("document_approval", target, policy.model_dump(mode="json"),

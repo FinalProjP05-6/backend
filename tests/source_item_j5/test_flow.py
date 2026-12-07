@@ -18,7 +18,7 @@ def projection(data):
 
 class Contexts:
     def __init__(self,reviewed=True):self.reviewed=reviewed
-    def resolve(self,*args):
+    def resolve(self,*args,**kwargs):
         return dict(external_text_reviewed=self.reviewed,text_origin='synthetic',approved_evidence_ids=['term','fee','value'])
 
 
@@ -84,8 +84,8 @@ def test_retry_does_not_repeat_an_already_classified_source_item(policy,data,mon
         evidence_refs=['fee-2','value-2'],label_evidence_refs=['fee-2'],value_evidence_refs=['value-2'])
     view['items'].append(second)
     class Both(Contexts):
-        def resolve(self,*args):
-            return super().resolve(*args)|{'approved_evidence_ids':['term','fee','value','fee-2','value-2']}
+        def resolve(self,*args,**kwargs):
+            return super().resolve(*args,**kwargs)|{'approved_evidence_ids':['term','fee','value','fee-2','value-2']}
     consumer=client(SDK());original=consumer.decide;calls=[]
     def decide(request,**kwargs):
         item=request['target']['item_id'];calls.append(item)

@@ -73,11 +73,25 @@ class DocumentApproval(StrictModel):
         return self
 
 
-def build_text_context(condition_id,bundle,approval):
+def build_text_context(condition_id,bundle,approval,*,method=None):
     if condition_id not in TEXT_CONDITIONS or approval is None or approval.text is None:
         return {}
     from app.worker.evidence_selection import select_evidence
     spec=approval.text;extraction=bundle['extraction']
+    from app.worker.tuition_jev import j1_material, j4_material, reviewed_lines, uses_tuition_jev
+    # Same choice as the decision path (app/worker/decision.py): the condition's method, not the version.
+    if uses_tuition_jev(condition_id, method):
+        safe = reviewed_lines(extraction, set(spec.evidence_ids))
+        _, selected = j1_material(extraction, safe) if condition_id == "document_kind" else j4_material(
+            bundle["review"], safe
+        )
+        identity = {key: extraction[key] for key in ("document_id", "extraction_run_id")}
+        return {
+            "evidence_refs": [{**identity, "evidence_id": key} for key in selected],
+            "readability": spec.readability,
+            "text_origin": spec.text_origin,
+            "external_text_reviewed": spec.external_text_reviewed,
+        }
     selected=select_evidence(condition_id,bundle,spec.evidence_ids,PATTERNS[condition_id],SENSITIVE)
     identity={k:extraction[k] for k in ('document_id','extraction_run_id')}
     context={'evidence_refs':[{**identity,'evidence_id':e['id']} for e in selected],

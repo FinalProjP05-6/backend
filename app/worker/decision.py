@@ -17,6 +17,7 @@ from app.rule_engine.policy_loader import LoadedPolicy
 from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
 from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider, RuntimeObservationProvider
+from app.worker.tuition_jev import VERSION as TUITION_JEV_VERSION, classify_approved_document, uses_tuition_jev
 
 
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
@@ -145,6 +146,23 @@ def _row(request: dict[str, Any], target: dict[str, Any]) -> dict[str, Any] | No
     return None
 
 
+def _payment_request_with_optional_months(request):
+    """Allow older Document AI table rows to reach the pinned J7 verifier."""
+    original = request.get("documents")
+    if not isinstance(original, list):
+        return request
+    documents = []
+    for bundle in original:
+        extraction = bundle.get("extraction") if isinstance(bundle, dict) else None
+        tables = extraction.get("tables") if isinstance(extraction, dict) else None
+        if not isinstance(tables, list) or not all(isinstance(row, dict) for row in tables):
+            documents.append(bundle)
+            continue
+        rows = [row if "payment_month" in row else {**row, "payment_month": None} for row in tables]
+        documents.append({**bundle, "extraction": {**extraction, "tables": rows}})
+    return {**request, "documents": documents}
+
+
 _DISTRIBUTION = "skala-decision-ai"
 
 
@@ -177,6 +195,7 @@ class DecisionAiClient:
         self._lib = decision_ai
         self.provenance = {"library": _installed_version(), "sdk": metadata.version("typesafe-sdk"),
             "item_adapter": ADAPTER_VERSION, "condition_adapter": CONDITION_VERSION,
+                           "tuition_document_adapter": TUITION_JEV_VERSION,
             "observation_adapter": RuntimeObservationProvider.VERSION}
         # review_results.decision_client_version is varchar(64). Full provenance stays in inputs.
         self.version = "jev-" + hashlib.sha256(json.dumps(self.provenance,sort_keys=True).encode()).hexdigest()[:32]
@@ -195,8 +214,13 @@ class DecisionAiClient:
             condition = next((c for c in policy.definition.conditions if c.id == request.get("condition_id")), None)
             if condition is None or condition.method == "code" or condition.decision is None:
                 raise PolicyValidationError("선택 정책에 요청한 AI 조건 해석이 없습니다.")
+            if uses_tuition_jev(condition.id, condition.method):
+                self._lib.CommonDecisionRequest.model_validate(request)
+                return classify_approved_document(request, self._client)
             provider = RuntimeConditionProvider(policy)
 
+        if request["condition_id"] == "payment_status":
+            request = _payment_request_with_optional_months(request)
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
 

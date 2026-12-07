@@ -403,8 +403,21 @@ J7은 전송 승인된 등록 사실 확인·교육비 지출 증명 문장을 �
 J7 입력 선택은 전송 승인 범위에서 월별 상세 행을 보존한다. 납부월만으로 학기를 추정하지 않는다. 신청 기간 대조는 실행 정책의 학년도·학기 규칙으로 처리하며, 개별 납부 근거의 학기 연결은 Decision AI의 완료 근거 검사에서 확인한다.
 
 J7은 날짜·금액과 함께 납부 확인 진술의 전송 승인된 원문을 우선 보존한다. ‘확인함’ 같은 종결형과, 문장 구조가 완전하지만 납입 동사 한 글자가 잘못 읽힌 후보도 원문 그대로 보존한다. OCR 문자열을 치환하거나 금액·학기 검토 상태를 승격하지 않는다.
+
 ### 자동 연동 v3의 J6 장학금 검산
 
 `TUITION-AUTOMATIC-v3-draft`는 J6 바인딩에 `scholarship_mode: amount_only`를 명시합니다. 장학금 0원 또는 양수가 확인되면 등록금 합계에서 장학금을 뺀 금액과 실납입액을 대조합니다. 원문에서 항목 부재를 확인한 경우와 추출기가 금액을 미확보 상태로 기록한 경우는 각각 표시하고 검산을 생략합니다. 원본과 검토 결과에 장학금 필드가 전혀 없거나 어느 한쪽에 금액 후보가 남아 있으면 HR 확인 대상으로 남깁니다. 후보가 없는 금액 미확보의 검산 생략 통과는 개발 기준이며 현업 합의는 Backend #28에서 추적합니다.
 
 워커 이미지는 v2와 v3 예제를 함께 제공합니다. v3 선택 경로는 `/srv/review-policies/examples/tuition_automatic_v3.json`입니다.
+
+## 학자금 J1·J3·J4 Jev 연동 정책
+
+Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automatic_jev.json`을 추가로 빌드합니다. 이 정책에서 J1과 J4는 문서마다 Jev 판정과 기존 코드 검사를 함께 수행합니다. J3는 학교 명부를 우선 사용하고 유사 일치·부설기관 사례에서 기존 기관 유형 질문을 호출합니다. 세 판단의 결과와 근거 참조는 기존 검수 결과 계약에 저장됩니다.
+
+- 로컬 Compose의 `.env`에서 `REVIEW_POLICY_PATH=/srv/review-policies/examples/tuition_automatic_jev.json`을 선택합니다.
+- 파생 정책은 v3의 J6 금액 검산과 제14조의 신청 금액 비교(`within_eligible`)를 유지합니다. 입력 규칙 `review-inputs-v6`은 v3 차감액과 문서 종류·선택 학기 근거를 함께 반영합니다.
+- `document_ai` 패키지가 없는 mock 전용 환경에서는 교육비 증명서의 신청 기간 행 선택을 생략합니다. 실제 검수 이미지는 `review` 그룹에 이 패키지를 설치합니다.
+- 워커 전용 `.env.review-worker`에서 `DECISION_CLIENT=jev`와 Jev 인증 환경을 설정합니다.
+- J1·J4 텍스트 호출은 `REVIEW_DECISION_CONTEXT_PATH`에 지정한 검토 승인 문맥을 사용합니다. 문맥은 원본 묶음 해시, 문서·추출 실행, 제출 및 선택 정책에 일치해야 합니다. 자동 입력 준비에서 승인되지 않은 발췌는 검토 대상으로 남습니다.
+- J1·J4를 이 Jev 경로로 판단할지는 정책 버전명이 아니라 조건의 판정 방식(`method: code+jev`)으로 정합니다(`app/worker/tuition_jev.uses_tuition_jev`). 판단 호출과 전송 발췌 선택이 같은 기준을 씁니다. 그래서 HR이 이 정책을 새 버전명으로 게시해도 J1·J4 Jev 경로가 유지됩니다. 기존 v2(`code`)와 자동 연동 예제(`jev`)는 이 경로를 쓰지 않습니다.
+- `python -m app.worker.compile_tuition_jev_policy --examples policies/examples --output <runtime.json> --authoring-output <authoring.yaml> --bindings-output <bindings.yaml>`로 실행 정책과 함께 파생 authoring·bindings YAML을 씁니다. 두 YAML은 `app.rule_engine.policy_review`로 다시 컴파일하면 같은 실행 정책이 되므로, HR 규정 편집의 시작 파일(`POLICY_AUTHORING_PATH`/`POLICY_BINDINGS_PATH`)로 쓸 수 있습니다. 두 옵션은 함께 지정해야 합니다.
