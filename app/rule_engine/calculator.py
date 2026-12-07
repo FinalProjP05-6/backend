@@ -35,7 +35,13 @@ def _classified(item, plan):
 
 
 def _money(request, plan, *, verified_scholarship_basis=False):
-    """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다."""
+    """계산 전제와 금액을 반환한다. 불확실한 값을 0으로 보정하지 않는다.
+
+    차감액(장학금등, 사규 제13조)은 문서에서 읽은 값이다(app/worker/review_inputs.py). already_reflected
+    계획은 그 장학금이 실납입액에 이미 빠져 있다고 보고 다시 빼지 않는다. 반영 여부는 J6
+    (scholarship_class) 통과값이 판단한다: 감면 방식(tuition_discount)·원문 검산 일치
+    (scholarship_amount_reconciled)·항목 부재만 통과하고 직접지급 등은 확인 필요로 남는다.
+    additional 계획은 이 값을 지원 항목 합계에서 뺀다."""
     if request.requested_amount.state != "available":
         return "review", None, None, "신청 금액을 확정할 수 없습니다."
     if plan.kind == "fixed":

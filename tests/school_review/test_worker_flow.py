@@ -9,6 +9,7 @@ import pytest
 from app.rule_engine.policy_loader import PolicyResolver
 from app.worker.decision import MockDecisionClient
 from app.worker.review_inputs import load_fixture, policy_input_keys
+from tests.scholarship_fields import as_payment_table_scholarship
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,7 @@ def worker_parts(loaded, schools, monkeypatch, name="서울대학교"):
     setup = ReviewSetup(loaded, PolicyResolver([loaded]), keys, fixture, schools)
     bundle = json.loads((ROOT / "app/worker/mock_data/integrated_receipt.json").read_text())
     bundle["extraction"]["document_type"] = "tuition_payment_table"
+    as_payment_table_scholarship(bundle["extraction"], bundle["review"])
     for part in (bundle["extraction"], bundle["review"]):
         part["fields"]["school_name"].update(raw_value=name, normalized_value=name)
     cell = copy.deepcopy(bundle["review"]["fields"]["paid_amount"])

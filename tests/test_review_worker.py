@@ -20,6 +20,7 @@ from app.worker.extract_mock import MockExtractor
 from app.worker.review import ReviewConfigError, load_setup, run_once
 from app.worker.review_inputs import Fixture, _items_complete
 from tests.conftest import make_pdf
+from tests.scholarship_fields import as_payment_table_scholarship
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_FIXTURE = ROOT / "app/worker/review_fixtures/tuition_integration_demo.json"
@@ -57,6 +58,7 @@ class TableExtractor(MockExtractor):
     def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         result = super().extract(path, document_id=document_id, extraction_run_id=extraction_run_id)
         result["extraction"]["document_type"] = "tuition_payment_table"
+        as_payment_table_scholarship(result["extraction"], result["review"])
         template = result["review"]["fields"]["paid_amount"]
         tables = []
         for n, (label, amount) in enumerate(self._rows, 1):
@@ -678,7 +680,10 @@ def test_application_amount_wins_over_the_fixture(client, upload, setup):
     assert (requested["source"], requested["field"]) == ("application", "claims.application.requested_amount")
     assert {k: requested["value"][k] for k in ("state", "value", "unit", "method")} == {
         "state": "available", "value": 2_800_000, "unit": "KRW", "method": "claim_application"}
-    assert row.inputs["money"]["deductible_amount"]["source"] == "fixture"  # not entered by the applicant
+    # Not entered by the applicant and never the fixture: the table's 감면 + 직접지급 columns.
+    deductible = row.inputs["money"]["deductible_amount"]
+    assert (deductible["source"], deductible["value"]["value"]) == ("document", 1_000_000)
+    assert deductible["field"] == "review.fields.scholarship_reduction + review.fields.scholarship_direct"
     assert row.status == "policy_violation"
     pc = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
     assert pc["inputs"]["money"]["requested_amount"]["source"] == "application"
