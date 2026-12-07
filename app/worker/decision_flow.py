@@ -210,7 +210,8 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
         if not targets:
             out.execution.append({"condition_id": condition.id, "reason": "NO_TARGETS"})
         for target in targets:
-            context = contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id) if contexts else {}
+            context = (contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id,
+                                        method=condition.method) if contexts else {})
             if condition.id == "scholarship_class" and condition.decision.scholarship_mode is not None:
                 context = {**context, "use_structured_fields": True,
                            "amount_only": condition.decision.scholarship_mode == "amount_only"}

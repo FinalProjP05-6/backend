@@ -8,6 +8,13 @@ from app.worker.tuition_condition_evidence import document_type_evidence
 POLICY_VERSION = "TUITION-AUTOMATIC-JEV-v1-draft"
 CONDITIONS = frozenset({"document_kind", "term_regular"})
 VERSION = "tuition-document-jev-v1"
+# The Jev path is chosen by the condition's own method, not by the policy version name: a policy
+# republished under a new version (HR policy editing, backend #121) keeps its J1·J4 Jev path.
+JEV_METHOD = "code+jev"
+
+
+def uses_tuition_jev(condition_id, method):
+    return method == JEV_METHOD and condition_id in CONDITIONS
 
 J1_CHOICES = {
     "tuition_payment_certificate": "표제에 납입증명서·납부증명서·납입금증명서가 명시되거나 교육비 세액공제용 양식임이 명시된 문서.",

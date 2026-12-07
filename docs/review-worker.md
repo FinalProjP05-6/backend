@@ -417,3 +417,5 @@ Review worker 이미지는 기존 학자금 v2 정책을 바탕으로 `tuition_a
 - 로컬 Compose의 `.env`에서 `REVIEW_POLICY_PATH=/srv/review-policies/examples/tuition_automatic_jev.json`을 선택합니다.
 - 워커 전용 `.env.review-worker`에서 `DECISION_CLIENT=jev`와 Jev 인증 환경을 설정합니다.
 - J1·J4 텍스트 호출은 `REVIEW_DECISION_CONTEXT_PATH`에 지정한 검토 승인 문맥을 사용합니다. 문맥은 원본 묶음 해시, 문서·추출 실행, 제출 및 선택 정책에 일치해야 합니다. 자동 입력 준비에서 승인되지 않은 발췌는 검토 대상으로 남습니다.
+- J1·J4를 이 Jev 경로로 판단할지는 정책 버전명이 아니라 조건의 판정 방식(`method: code+jev`)으로 정합니다(`app/worker/tuition_jev.uses_tuition_jev`). 판단 호출과 전송 발췌 선택이 같은 기준을 씁니다. 그래서 HR이 이 정책을 새 버전명으로 게시해도 J1·J4 Jev 경로가 유지됩니다. 기존 v2(`code`)와 자동 연동 예제(`jev`)는 이 경로를 쓰지 않습니다.
+- `python -m app.worker.compile_tuition_jev_policy --examples policies/examples --output <runtime.json> --authoring-output <authoring.yaml> --bindings-output <bindings.yaml>`로 실행 정책과 함께 파생 authoring·bindings YAML을 씁니다. 두 YAML은 `app.rule_engine.policy_review`로 다시 컴파일하면 같은 실행 정책이 되므로, HR 규정 편집의 시작 파일(`POLICY_AUTHORING_PATH`/`POLICY_BINDINGS_PATH`)로 쓸 수 있습니다. 두 옵션은 함께 지정해야 합니다.

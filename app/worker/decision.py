@@ -17,8 +17,7 @@ from app.rule_engine.policy_loader import LoadedPolicy
 from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
 from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider, RuntimeObservationProvider
-from app.worker.tuition_jev import CONDITIONS as TUITION_JEV_CONDITIONS, POLICY_VERSION as TUITION_JEV_POLICY_VERSION
-from app.worker.tuition_jev import VERSION as TUITION_JEV_VERSION, classify_approved_document
+from app.worker.tuition_jev import VERSION as TUITION_JEV_VERSION, classify_approved_document, uses_tuition_jev
 
 
 RESULT_SCHEMA_VERSION = "decision-common-result-v1-draft"
@@ -198,7 +197,7 @@ class DecisionAiClient:
             condition = next((c for c in policy.definition.conditions if c.id == request.get("condition_id")), None)
             if condition is None or condition.method == "code" or condition.decision is None:
                 raise PolicyValidationError("선택 정책에 요청한 AI 조건 해석이 없습니다.")
-            if policy.ref.policy_version == TUITION_JEV_POLICY_VERSION and condition.id in TUITION_JEV_CONDITIONS:
+            if uses_tuition_jev(condition.id, condition.method):
                 self._lib.CommonDecisionRequest.model_validate(request)
                 return classify_approved_document(request, self._client)
             provider = RuntimeConditionProvider(policy)

@@ -73,13 +73,14 @@ class DocumentApproval(StrictModel):
         return self
 
 
-def build_text_context(condition_id,bundle,approval):
+def build_text_context(condition_id,bundle,approval,*,method=None):
     if condition_id not in TEXT_CONDITIONS or approval is None or approval.text is None:
         return {}
     from app.worker.evidence_selection import select_evidence
     spec=approval.text;extraction=bundle['extraction']
-    from app.worker.tuition_jev import CONDITIONS, POLICY_VERSION, j1_material, j4_material, reviewed_lines
-    if approval.policy.get("policy_version") == POLICY_VERSION and condition_id in CONDITIONS:
+    from app.worker.tuition_jev import j1_material, j4_material, reviewed_lines, uses_tuition_jev
+    # Same choice as the decision path (app/worker/decision.py): the condition's method, not the version.
+    if uses_tuition_jev(condition_id, method):
         safe = reviewed_lines(extraction, set(spec.evidence_ids))
         _, selected = j1_material(extraction, safe) if condition_id == "document_kind" else j4_material(
             bundle["review"], safe

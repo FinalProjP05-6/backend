@@ -54,7 +54,7 @@ class BoundUploadContexts:
         self.storage_key=storage_key
         self.audit={'preparation':'automatic_preflight_not_human_review','version':VERSION,'images':{}}
 
-    def resolve(self,condition_id,target,policy,bundle,submission_id):
+    def resolve(self,condition_id,target,policy,bundle,submission_id,*,method=None):
         if condition_id not in TEXT_CONDITIONS|IMAGE_CONDITIONS:return {}
         x=bundle['extraction'];r=bundle['review']
         identity={k:x.get(k) for k in ('document_id','extraction_run_id')}
@@ -71,7 +71,7 @@ class BoundUploadContexts:
             'text':{'evidence_ids':allowed,'text_origin':None,'external_text_reviewed':False,
                     'readability':'readable'},'images':{}})
         if condition_id in TEXT_CONDITIONS:
-            context=build_text_context(condition_id,bundle,a)
+            context=build_text_context(condition_id,bundle,a,method=method)
             self.audit.setdefault('text_evidence_ids',{})[condition_id]=[e['evidence_id'] for e in context.get('evidence_refs',[])]
             return context
         if not self.storage_key:return {}
