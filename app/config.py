@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     policy_bindings_path: Path | None = None
     # Largest authoring YAML the service accepts (bytes).
     policy_max_bytes: int = 256 * 1024
+    # Publishing and re-activating policies (#120). Off by default: the X-Demo-Role headers are not an
+    # authentication, so anyone who reaches the API could change the rules of every later review. Turn
+    # on only for the demo (campus-only domain); a real deployment needs an authenticated admin role.
+    policy_edit_enabled: bool = False
 
     # 시연용 역할 헤더(X-Demo-Role, X-Demo-User)로 신청자·HR 동작을 나눈다(app/api/demo_actor.py, #60).
     # 사용자 확인이 아니다. false: 헤더 없이 전부 열린다(로컬 개발·기존 테스트). 클러스터에서는 true로 둔다.

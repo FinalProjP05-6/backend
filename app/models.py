@@ -218,6 +218,9 @@ class PolicyVersion(Base):
     authoring_yaml: Mapped[str] = mapped_column(Text)
     bindings: Mapped[dict[str, Any]] = mapped_column(JSONB)
     runtime_policy: Mapped[str] = mapped_column(Text)
+    # policy_sha256 of the image policy (POLICY_AUTHORING_PATH + POLICY_BINDINGS_PATH, the same pair the
+    # review-worker image compiles) this version descends from. Mismatch = a newer image: not used.
+    image_policy_sha256: Mapped[str] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # The policy_version this one was edited from (the active one at publish time).
     based_on: Mapped[str | None] = mapped_column(String(128))

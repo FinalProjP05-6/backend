@@ -33,6 +33,13 @@ URL = "/policies/TUITION"
 def image_policy(monkeypatch):
     monkeypatch.setattr(settings, "policy_authoring_path", AUTHORING)
     monkeypatch.setattr(settings, "policy_bindings_path", BINDINGS)
+    monkeypatch.setattr(settings, "policy_edit_enabled", True)
+
+
+def _use_image(monkeypatch, name: str) -> None:
+    """A deployment that brings another image policy (same program)."""
+    monkeypatch.setattr(settings, "policy_authoring_path", ROOT / f"policies/examples/{name}_authoring.yaml")
+    monkeypatch.setattr(settings, "policy_bindings_path", ROOT / f"policies/examples/{name}_bindings.yaml")
 
 
 def _edited(version: str, *, max_terms: int = 10) -> str:
@@ -51,6 +58,9 @@ def test_before_any_publish_the_image_authoring_is_shown(client):
     assert body["policy_version"] == BASE_VERSION
     assert body["authoring_yaml"] == AUTHORING.read_text(encoding="utf-8")
     assert body["history"] == []
+    assert body["edit_enabled"] is True
+    assert body["stale_published_version"] is None
+    assert body["last_review_policy"] is None
 
 
 def test_unconfigured_program_is_404(client):
@@ -174,3 +184,81 @@ def test_published_version_judged_another_way_is_not_used(client, upload, policy
     with caplog.at_level(logging.WARNING, logger="review-worker"):
         assert review.with_active_policy(image, SessionLocal) is image
     assert "POLICY_WIRING_CHANGED" in caplog.text
+
+
+def test_publishing_is_off_unless_enabled(client, monkeypatch):
+    """The demo role headers are not an authentication: publishing and undo stay off by default."""
+    monkeypatch.setattr(settings, "policy_edit_enabled", False)
+    assert client.get(URL).json()["edit_enabled"] is False
+    assert client.post(f"{URL}/validate", json={"authoring_yaml": _edited("TUITION-HR-1")}).json()["valid"] is True
+    r = client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "POLICY_EDIT_DISABLED"
+    r = client.post(f"{URL}/versions/{BASE_VERSION}/activate")
+    assert r.status_code == 403
+    with SessionLocal() as s:
+        assert s.scalar(select(PolicyVersion.id)) is None
+
+
+def test_image_hash_is_the_one_the_worker_runs(policy_path):  # noqa: F811
+    """The worker's policy (compiled at image build) and the api's compile of the same files agree."""
+    from app import policy_store
+    assert policy_store._image_policy("TUITION").image_policy_sha256 == \
+        review.load_setup(policy_path, None).policy.ref.policy_sha256
+
+
+def test_undo_reactivates_an_earlier_version_or_the_image(client):
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-2", max_terms=9)})
+
+    r = client.post(f"{URL}/versions/TUITION-HR-1/activate")
+    assert r.status_code == 200, r.text
+    assert r.json()["policy_version"] == "TUITION-HR-1" and r.json()["source"] == "database"
+    assert [(h["policy_version"], h["active"]) for h in r.json()["history"]] == [
+        ("TUITION-HR-2", False), ("TUITION-HR-1", True)]
+
+    r = client.post(f"{URL}/versions/{BASE_VERSION}/activate")
+    assert r.json()["source"] == "image" and r.json()["policy_version"] == BASE_VERSION
+    assert not any(h["active"] for h in r.json()["history"])
+
+    r = client.post(f"{URL}/versions/NOPE/activate")
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "POLICY_VERSION_NOT_FOUND"
+
+
+def test_the_image_version_name_cannot_be_reused_after_a_publish(client):
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    body = client.post(f"{URL}/validate", json={"authoring_yaml": _edited(BASE_VERSION)}).json()
+    assert [e["code"] for e in body["errors"]] == ["POLICY_VERSION_EXISTS"]
+
+
+def test_a_new_image_policy_retires_versions_edited_from_the_old_one(client, monkeypatch):
+    """A deployment brings a newer reviewed policy: an HR edit of the old one must not hide it."""
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    _use_image(monkeypatch, "tuition_automatic_v3")
+    view = client.get(URL).json()
+    assert view["source"] == "image" and view["policy_version"] == "TUITION-AUTOMATIC-v3-draft"
+    assert view["stale_published_version"] == "TUITION-HR-1"
+    assert [h["current_image"] for h in view["history"]] == [False]
+    r = client.post(f"{URL}/versions/TUITION-HR-1/activate")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "POLICY_BASE_CHANGED"
+
+
+def test_worker_skips_a_version_edited_from_another_image_policy(client, policy_path, caplog):  # noqa: F811
+    published = client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")}).json()
+    setup = review.load_setup(policy_path, None)
+    with SessionLocal() as s:
+        s.get(PolicyVersion, published["id"]).image_policy_sha256 = "0" * 64
+        s.commit()
+    with caplog.at_level(logging.WARNING, logger="review-worker"):
+        assert review.with_active_policy(setup, SessionLocal) is setup
+    assert "POLICY_BASE_CHANGED" in caplog.text
+
+
+def test_result_and_policy_view_show_a_service_edit_ran(client, upload, policy_path, tmp_path):  # noqa: F811
+    setup = review.load_setup(policy_path, _fixture(tmp_path, requested_amount=3_000_000))
+    before = _review_once(upload, setup)
+    assert "source" not in before.policy_ref
+    client.post(URL, json={"authoring_yaml": _edited("TUITION-HR-1")})
+    after = _review_once(upload, setup)
+    assert after.policy_ref["source"] == "service_edit"
+    assert after.policy_ref["image_policy_sha256"] == setup.policy.ref.policy_sha256
+    assert client.get(URL).json()["last_review_policy"] == after.policy_ref

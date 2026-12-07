@@ -141,21 +141,25 @@ POST /claims/12/decisions
 
 ## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
 
-HR·규정 관리자가 작성용(authoring) YAML을 고쳐 게시하면 **재배포 없이 다음 검수부터** 그 버전으로 검사·산정한다. 검사 연결(bindings)은 개발자 검토본을 그대로 쓰므로 고칠 수 있는 것은 authoring뿐이다. 조건 id·입력 키처럼 검사 연결이 걸린 부분을 바꾸면 검증에서 막힌다(수치·문구·상태값 수정용).
+HR·규정 관리자가 작성용(authoring) YAML을 고쳐 게시하면 **재배포 없이 다음 검수부터** 그 버전으로 검사·산정한다. 검사 연결(bindings)은 개발자 검토본을 그대로 쓰므로 고칠 수 있는 것은 authoring뿐이다.
+
+> **시연 전용(PoC).** 역할은 클라이언트가 보내는 `X-Demo-Role` 헤더라 인증이 아니다. 그래서 게시·되돌리기는 `POLICY_EDIT_ENABLED=true`인 배포에서만 열리고(기본 꺼짐, 403 `POLICY_EDIT_DISABLED`), 조회·검증은 항상 된다. 서비스 게시본은 개발자 검토를 거치지 않았으므로 검수 결과의 `policy_ref`에 `source: "service_edit"`와 기준 이미지 정책 해시(`image_policy_sha256`)가 붙는다. 운영에는 인증된 관리자 권한이 필요하다.
 
 | 요청 | 동작 |
 |---|---|
-| `GET /policies/TUITION` | 현재 규정. `source`: `database`(게시본) 또는 `image`(아직 게시한 적 없음, 이미지의 기준 파일). `authoring_yaml` 원문, `history`(게시 이력, 최신순) |
+| `GET /policies/TUITION` | 현재 규정. `source`: `database`(게시본) / `image`(이미지 기준 규정). `authoring_yaml` 원문, `history`(최신순, `current_image`: 지금 기준 규정에서 고친 버전인지), `edit_enabled`, `stale_published_version`(배포로 기준 규정이 바뀌어 적용되지 않는 예전 게시본), `last_review_policy`(가장 최근 검수가 실제로 쓴 규정) |
 | `POST /policies/TUITION/validate` | 본문 `{"authoring_yaml": "..."}`. 저장하지 않고 검증만. `valid`, `policy_version`, `based_on`, `changed_fields`, `errors[{code, message}]`, `policy_sha256` |
-| `POST /policies/TUITION` | 본문 `{"authoring_yaml": "...", "note": "바꾼 이유(선택)"}`. 통과하면 201로 새 버전을 저장하고 바로 활성화(이전 버전은 이력으로 남음). 막히면 422 `POLICY_REFUSED`, `detail.errors`에 이유 |
+| `POST /policies/TUITION` | 본문 `{"authoring_yaml": "...", "note": "바꾼 이유(선택)"}`. 통과하면 201로 새 버전을 저장하고 바로 활성화. 막히면 422 `POLICY_REFUSED`(`detail.errors`) |
+| `POST /policies/TUITION/versions/{policy_version}/activate` | 되돌리기. 이전 게시 버전을 다시 활성화. 이미지 기준 규정의 버전명을 주면 게시본을 모두 내리고 기준 규정으로 돌아간다. 없는 버전 404, 예전 기준 규정에서 고친 버전 409 `POLICY_BASE_CHANGED` |
 
-- 고친 규정에는 **새 `policy_version` 이름**이 필요하다. 같은 이름이면 `POLICY_VERSION_EXISTS`.
-- `program_code`는 경로와 같아야 한다(`POLICY_PROGRAM_MISMATCH`). 256KB 이하.
-- 이미 끝난 검수 결과는 그때의 규정 버전·해시(`policy_ref`)를 그대로 갖는다. 되돌리기는 이전 내용을 새 버전 이름으로 다시 게시한다.
+- 고친 규정에는 **새 `policy_version` 이름**이 필요하다(기준 규정·이전 게시본과 같으면 `POLICY_VERSION_EXISTS`). `program_code`는 경로와 같아야 한다. 256KB 이하.
+- 검증 범위: 조건 id·입력·참조가 개발자 검토 bindings로 그대로 해석돼야 통과한다. 수치·문구·상태값과 지원/제외 항목 목록·비교값 변경은 허용되고(이 PoC의 편집 범위), 조건 추가·삭제나 입력 이름 변경은 막힌다.
+- 배포로 기준 규정(이미지 정책)이 바뀌면 예전 기준에서 고친 게시본은 적용되지 않는다(워커가 건너뛰고 조회는 `source: image`). 새 기준에서 다시 고쳐 게시한다.
+- 이미 끝난 검수 결과는 그때의 규정 버전·해시(`policy_ref`)를 그대로 갖는다.
 - 편집 기준 파일이 설정되지 않은 지원 종류는 404 `POLICY_NOT_CONFIGURED`.
 
 ```bash
-curl -s -H 'X-Demo-Role: policy_admin' -H 'X-Demo-User: admin-1' $API/policies/TUITION | jq '.policy_version, .source'
+curl -s -H 'X-Demo-Role: policy_admin' -H 'X-Demo-User: admin-1' $API/policies/TUITION | jq '.policy_version, .source, .edit_enabled'
 jq -Rs '{authoring_yaml: .}' edited.yaml | curl -s -X POST -H 'Content-Type: application/json' \
   -H 'X-Demo-Role: policy_admin' -H 'X-Demo-User: admin-1' -d @- $API/policies/TUITION/validate | jq '.valid, .errors'
 ```
