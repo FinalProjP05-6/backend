@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import storage
-from app.api import claims, documents
+from app.api import claims, documents, policies
 from app.logging_config import configure_logging
 
 
@@ -20,6 +20,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="backend", lifespan=lifespan)
 app.include_router(claims.router)
 app.include_router(documents.router)
+app.include_router(policies.router)
 
 
 @app.get("/health")

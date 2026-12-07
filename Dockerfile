@@ -111,3 +111,6 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
+# #120: 규정 편집 API가 DB에 게시본이 없을 때 시작점으로 보여 줄 authoring·bindings 원본.
+# 배포가 POLICY_AUTHORING_PATH / POLICY_BINDINGS_PATH로 고른다(워커의 REVIEW_POLICY_PATH와 같은 버전).
+COPY policies ./policies

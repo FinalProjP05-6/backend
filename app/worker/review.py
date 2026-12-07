@@ -12,7 +12,7 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import error_codes
+from app import error_codes, policy_store
 from app.config import settings
 from app.db import SessionLocal
 from app.deps import get_job_queue
@@ -34,7 +34,7 @@ from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
 from app.rule_engine.execution_schemas import CalculationRequestV2
-from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_file
+from app.rule_engine.policy_loader import LoadedPolicy, PolicyResolver, load_policy_bytes, load_policy_file
 from app.rule_engine.runtime import select_plan
 from app.rule_engine.schemas import CheckRequest
 from app.worker import job_log
@@ -80,6 +80,9 @@ class ReviewSetup:
     school_registry: SchoolReview | None = None
     contexts: DecisionContexts | None = None
     observation_ids: tuple[str, ...] = ()
+    # Set when the policy is a version published in the service (#120): added to the result's
+    # policy_ref so a result shows it ran an HR edit, not the developer-reviewed image policy.
+    published: dict[str, str] | None = None
 
 
 def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path: Path | None = None) -> ReviewSetup:
@@ -119,6 +122,66 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
         from app.worker.upload_context import UploadContexts
         contexts=UploadContexts()
     return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("readability",) if contexts else ())
+
+
+# Published versions (#120) already turned into a setup, by (base setup, policy_sha256). A version is immutable
+# once published, so an entry never goes stale; a few versions per worker life at most.
+_PUBLISHED: dict[tuple[int, str], ReviewSetup] = {}
+
+
+def _wiring(policy: LoadedPolicy) -> list[tuple[Any, ...]]:
+    """How each condition is judged (stage, code/Jev, decision rule): fixed by the image, not by HR."""
+    return sorted((c.id, c.stage, c.method, c.decision.model_dump(mode="json") if c.decision else None)
+                  for c in policy.definition.conditions)
+
+
+def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session]) -> ReviewSetup:
+    """The setup this job runs with: the program's active published policy (#120), or the image's.
+
+    Looked up per job in its own short session (hashes only; the policy body only when this worker
+    has not loaded that version yet), so a version HR publishes applies from the next job without a
+    redeploy. Only the policy changes; fixture, school registry and contexts stay. A published version
+    is skipped with a warning, and the image policy runs, when it was edited from another image policy
+    (a deployment brought a newer one), or cannot run here (other inputs, or conditions judged another
+    way: code vs Jev, decision rule). The result's policy_ref says which one ran."""
+    image_sha = setup.policy.ref.policy_sha256
+    program = setup.policy.ref.program_code
+    with session_factory() as session:
+        active = policy_store.active_ref(session, program)
+        if active is None or active.policy_sha256 == image_sha:
+            return setup
+        if active.image_policy_sha256 != image_sha:
+            log.warning("published policy skipped program=%s sha256=%s code=POLICY_BASE_CHANGED",
+                        program, active.policy_sha256)
+            return setup
+        cached = _PUBLISHED.get((id(setup), active.policy_sha256))
+        if cached is not None:
+            return cached
+        content = policy_store.runtime_policy(session, program, active.policy_sha256)
+    sha = active.policy_sha256
+    if content is None:  # deactivated between the two reads: the next job looks again
+        return setup
+    try:
+        loaded = load_policy_bytes(content)
+        resolver = PolicyResolver([loaded])
+        resolver.resolve(loaded.ref.program_code, loaded.ref.policy_version, for_execution=True)
+    except Exception as e:  # describe_policy_error keeps contents out of the log
+        log.warning("published policy skipped program=%s sha256=%s code=%s", program, sha,
+                    describe_policy_error(e).code)
+        return setup
+    keys = policy_input_keys(loaded.definition)
+    if loaded.ref.program_code != program or set(keys) != set(setup.input_keys):
+        log.warning("published policy skipped program=%s sha256=%s code=POLICY_INPUTS_CHANGED", program, sha)
+        return setup
+    # Same inputs is not enough: an edit based on another image policy (e.g. v2 where the image runs
+    # a code+jev variant) would silently switch Jev judgements off. Only numbers and wording change.
+    if _wiring(loaded) != _wiring(setup.policy):
+        log.warning("published policy skipped program=%s sha256=%s code=POLICY_WIRING_CHANGED", program, sha)
+        return setup
+    swapped = replace(setup, policy=loaded, resolver=resolver, input_keys=keys, published={
+        "source": policy_store.RESULT_SOURCE, "image_policy_sha256": image_sha})
+    _PUBLISHED[(id(setup), sha)] = swapped
+    return swapped
 
 
 @dataclass
@@ -327,7 +390,8 @@ def _record(job: ClaimedJob, data: _Loaded, client: DecisionClient, setup: Revie
             calculation_result=p.calculation_result, error=p.error, rule_ms=p.rule_ms, decision_ms=p.decision_ms,
         )
     return ReviewResult(
-        **common, policy_ref=setup.policy.ref.model_dump(), decision_client_version=client.version,
+        **common, policy_ref={**setup.policy.ref.model_dump(), **(setup.published or {})},
+        decision_client_version=client.version,
         status=outcome.calculation_result["status"], inputs=outcome.inputs.record,
         check_request=outcome.check_request, check_result=outcome.check_result,
         decision_requests=outcome.decision_requests, decision_responses=outcome.decision_responses,
@@ -346,7 +410,7 @@ def run_once(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
     if job is None:
         return False
     try:
-        _process(queue, setup, client, session_factory, job, claim_ms)
+        _process(queue, with_active_policy(setup, session_factory), client, session_factory, job, claim_ms)
     except Exception as e:
         raise JobCrashed(job.id) from e
     return True
