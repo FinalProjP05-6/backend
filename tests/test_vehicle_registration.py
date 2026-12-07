@@ -36,8 +36,8 @@ class VehicleExtractor:
     document-ai would not read a tuition document as a vehicle one."""
     version = "77be138+accurate"
 
-    def __init__(self, name="vehicle_ok"):
-        self.name, self.calls = name, []
+    def __init__(self, name="vehicle_ok", change=None):
+        self.name, self.calls, self.change = name, [], change
 
     def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
         self.calls.append(scenario_id)
@@ -50,6 +50,8 @@ class VehicleExtractor:
             result[part].update(document_id=document_id, extraction_run_id=extraction_run_id, source_sha256=sha)
         for e in result["extraction"]["evidence"]:
             e["document_id"] = document_id
+        if self.change:
+            self.change(result)
         return result
 
 
@@ -161,3 +163,40 @@ def test_paid_programs_still_need_an_amount(client, upload):
     run_once(PostgresJobQueue(), MockExtractor(sleep=lambda _: None))
     r = client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved", "reason": "확인"})
     assert r.status_code == 422 and r.json()["detail"]["code"] == "APPROVED_AMOUNT_REQUIRED"
+
+
+def _keys(value):
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys(v)}
+    return set()
+
+
+def _recovered_plate(result):
+    """document-ai #192 shape for a plate OCR could not settle: the review field keeps the value null
+    (needs_review) with re-read candidates; the re-read attempts stay in extraction.identifier_recovery."""
+    field = result["review"]["fields"]["vehicle_registration_number"]
+    field.update(status="needs_review", normalized_value=None, candidates=[
+        {"normalized_value": "12가3456", "source": "identifier_recovery", "evidence_refs": field.get("evidence_refs", [])},
+        {"normalized_value": "12거3456", "source": "identifier_recovery", "evidence_refs": field.get("evidence_refs", [])}])
+    result["extraction"]["identifier_recovery"] = {"calls": 2, "fields": {"vehicle_registration_number": {
+        "initial_value_refs": [], "attempts": [{"calls": 2}], "candidates": ["12가3456", "12거3456"]}}}
+
+
+def test_reread_candidates_reach_hr_but_recovery_stays_in_the_database(client, upload):
+    """#123: candidates are shown as produced and never become the value; identifier_recovery (the
+    re-read attempts) is stored but not part of the HR detail (2026-12-07 decision)."""
+    up = upload(make_pdf(marker="recovered"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor(change=_recovered_plate)) is True
+
+    with SessionLocal() as s:
+        saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
+        assert saved.extraction["identifier_recovery"]["calls"] == 2
+    detail = client.get(f"/claims/{up['claim_id']}").json()
+    assert "identifier_recovery" not in _keys(detail) and "attempts" not in _keys(detail)
+    plate = detail["documents"][0]["reading"]["fields"]["vehicle_registration_number"]
+    assert plate["status"] == "needs_review" and plate["normalized_value"] is None
+    assert [c["normalized_value"] for c in plate["candidates"]] == ["12가3456", "12거3456"]
+    row = _row(client, up["claim_id"])
+    assert {"field": "vehicle_registration_number", "status": "needs_review"} in row["documents"][0]["attention_fields"]
