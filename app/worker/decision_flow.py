@@ -52,17 +52,20 @@ def verify_condition_evidence(value, bundle):
             or review.get("source_sha256") != extraction.get("source_sha256")):
         raise DecisionInputError("확정 판단이 현재 원본 문서/추출 실행과 다릅니다.")
     if value.condition_id == "scholarship_class" and value.value == "scholarship_field_missing":
+        # Each layer on its own: the original (extraction) and the reviewed result must both carry the
+        # same scholarship fields, every one unread with no candidate. A field only in one layer (e.g.
+        # extraction not_found, review without the key) is not proof that the review found nothing.
         names = ("scholarship_amount", "scholarship_reduction", "scholarship_direct")
-        field_sets = (extraction.get("fields", {}), review.get("fields", {}))
-        fields = [fields[name] for fields in field_sets for name in names if name in fields]
-        if (value.evidence_refs or not fields
+        layers = [{n: f for n in names if isinstance(f := layer.get("fields", {}).get(n), dict)}
+                  for layer in (extraction, review)]
+        if (value.evidence_refs or not layers[0] or layers[0].keys() != layers[1].keys()
                 or extraction.get("document_type") not in {
                     "tuition_receipt", "tuition_payment_table", "education_tax_certificate"}
                 or any(field.get("normalized_value") is not None
                        or field.get("status") not in {"not_found", "not_present", "not_in_template"}
                        or field.get("candidates") not in (None, [])
-                       for field in fields)):
-            raise DecisionInputError("장학금 금액 필드가 미확보 상태인 경우만 검산을 생략합니다.")
+                       for layer in layers for field in layer.values())):
+            raise DecisionInputError("장학금 금액 필드가 원본·검토 모두에서 미확보 상태인 경우만 검산을 생략합니다.")
         return
     evidence_ids = {e["id"] for e in extraction.get("evidence", [])
                     if e.get("document_id") == identity[0]}
@@ -90,10 +93,10 @@ def verify_condition_evidence(value, bundle):
                     or observed["gross"] <= 0 or observed["gross"] - observed["scholarship"] != observed["paid"]
                     or observed != review["fields"][field_name].get("observed_amounts")):
                 raise DecisionInputError("장학금 검산 금액이 원본·검토에서 일치해야 합니다.")
-            paid = review["fields"].get("paid_amount", {})
-            if (paid.get("status") == "conflict"
-                    or (paid.get("status") == "extracted" and paid.get("normalized_value") != observed["paid"])):
-                raise DecisionInputError("장학금 검산의 실납입액과 검토된 실납입액이 일치해야 합니다.")
+            # The reviewed paid amount must be settled and equal: needs_review / conflict / missing hold.
+            paid = review["fields"].get("paid_amount") or {}
+            if paid.get("status") != "extracted" or paid.get("normalized_value") != observed["paid"]:
+                raise DecisionInputError("장학금 검산의 실납입액은 확정된 검토 실납입액과 같아야 합니다.")
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
