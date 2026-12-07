@@ -37,6 +37,10 @@ class Scenario:
     accurate: bool = True
     # review.followup.action values this scenario's contract returns. Anything else is a contract error.
     followup_actions: frozenset[str] = FOLLOWUP_ACTIONS
+    # False: an approval pays nothing (자동차등록증 confirms a tax-free allowance, not a reimbursement),
+    # so HR approves without an amount and an amount is refused (app/api/claims.py create_decision).
+    # Independent of policy_review: 의료비 has no policy yet but pays the approved amount.
+    pays_out: bool = True
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -44,10 +48,11 @@ SCENARIOS: dict[str, Scenario] = {
     # document-ai #177/#185. Read only: owner match with the employee and 비과세 eligibility are not
     # decided here (no policy yet), so the result is not queued for review-worker.
     "VEHICLE": Scenario(VEHICLE_REGISTRATION, frozenset({"document-vehicle-registration-v3-draft"}),
-                        frozenset({"document-vehicle-review-v2-draft"}), policy_review=False),
+                        frozenset({"document-vehicle-review-v2-draft"}), policy_review=False, pays_out=False),
     # document-ai #187. One form (진료비 계산서·영수증), read only: no medical policy yet (a made-up one
     # would be a separate version), so HR reads it. No accurate mode. followup "none" means every
     # field was read; HR still decides (claim_status: anything but reupload/policy wait is hr_review).
+    # It pays out: HR approves an amount up to the request, with a reason (no policy amount to match).
     "MEDICAL": Scenario(MEDICAL, frozenset({"document-medical-receipt-v1-draft"}),
                         frozenset({"document-medical-review-v1-draft"}), policy_review=False, accurate=False,
                         followup_actions=frozenset({"hr_review", "none"})),
@@ -58,6 +63,15 @@ DEFAULT_PROGRAM = "TUITION"
 
 class UnsupportedProgram(Exception):
     """The claim's program_code has no scenario. Retrying will not help."""
+
+
+def pays_out(program_code: str | None) -> bool:
+    """Whether an approval of this program pays an amount. An unknown program (or none: tuition before
+    #50) pays out, so approval keeps requiring an amount."""
+    try:
+        return for_program(program_code).pays_out
+    except UnsupportedProgram:
+        return True
 
 
 def policy_review(program_code: str | None) -> bool:
