@@ -103,3 +103,48 @@ def test_school_field_can_link_spaced_name_without_inventing_course_type():
     result = build_text_context('school_official', bundle, approval)
     assert ids(result) == ['line-1']
     assert 'course_type' not in str(result)
+
+
+@pytest.mark.parametrize("text", ["상기 학생은 등록하였음을 확인합니다", "교육비를 지출하였음을 증명합니다",
+                                  "다음과 같이 등록한 사실을 확인함",
+                                  "위와 같이 본 대학교 등록금을 남입하였음을 확인합니다",
+                                  "위와 같이 납부하였음을 확인함."])
+def test_payment_selects_reviewed_attestation(text):
+    bundle, approval = sample()
+    bundle["extraction"]["evidence"][-1]["text"] = text
+    assert "assertion" in ids(build_text_context("payment_status", bundle, approval))
+    approval.text.evidence_ids.remove("assertion")
+    assert "assertion" not in ids(build_text_context("payment_status", bundle, approval))
+
+
+def test_j7_date_caption_requires_resolved_source():
+    bundle, approval = sample()
+    bundle["extraction"]["evidence"].append(
+        {"id": "date", "text": "등록일자: 2026.03.02", "page": 1}
+    )
+    approval.text.evidence_ids.append("date")
+    assert "date" in ids(build_text_context("payment_status", bundle, approval))
+    bundle["review"]["fields"]["payment_date"] = {
+        "status": "needs_review", "evidence_refs": ["date"],
+    }
+    assert "date" not in ids(build_text_context("payment_status", bundle, approval))
+
+
+def test_j7_monthly_rows_keep_both_periods_and_only_confirmed_detail_cells():
+    bundle, approval = sample()
+    for index, (month, kind, status) in enumerate([
+        ("2025-03", "detail", "extracted"), ("2026-09", "detail", "extracted"),
+        ("2026-09", "detail", "needs_review"), ("2026-09", "total", "extracted"),
+    ]):
+        label, amount = f"row-{index}", f"amount-{index}"
+        bundle["extraction"]["evidence"].extend(
+            [{"id": label, "text": month, "page": 1}, {"id": amount, "text": "12,000", "page": 1}]
+        )
+        approval.text.evidence_ids.extend([label, amount])
+        bundle["extraction"]["tables"].append({
+            "kind": kind, "payment_month": month, "evidence_refs": [label],
+            "cells": {"paid_amount": {"status": status, "evidence_refs": [amount]}},
+        })
+    selected = set(ids(build_text_context("payment_status", bundle, approval)))
+    assert {"row-0", "amount-0", "row-1", "amount-1"} <= selected
+    assert not selected & {"row-2", "amount-2", "row-3", "amount-3"}
