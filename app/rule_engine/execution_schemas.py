@@ -78,7 +78,8 @@ class ApprovalLimitCase(FrozenPlan):
 
 
 class CalculationPlan(FrozenPlan):
-    kind: Literal["reimbursement", "fixed"]
+    # none: 지급액 없는 지원(#122). 금액·신청액을 보지 않고 조건 결과로만 판정한다.
+    kind: Literal["reimbursement", "fixed", "none"]
     amount_condition_id: Identifier
     classification_condition_id: Identifier | None = None
     fixed_amount_krw: Won | None = None
@@ -115,6 +116,11 @@ class CalculationPlan(FrozenPlan):
             raise ValueError(
                 "실비는 분류 조건이 필요하며 고정 지급액을 지정하지 않습니다."
             )
+        if self.kind == "none" and (
+            self.fixed_amount_krw is not None or self.classification_condition_id is not None
+            or self.limit_kind != "none" or self.support_labels or self.exclude_labels
+        ):
+            raise ValueError("지급 없음에는 지급액·항목 분류·금액 한도를 지정하지 않습니다.")
         if (self.limit_kind == "fixed") != (self.maximum_krw is not None):
             raise ValueError("한도 없음과 확정 금액 한도를 명시적으로 구분해야 합니다.")
         return self

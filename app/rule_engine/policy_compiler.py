@@ -74,7 +74,7 @@ class ApprovalCaseBinding(AuthoringModel):
 
 class CalculationBinding(AuthoringModel):
     benefit_id: LocalId
-    kind: Literal["reimbursement", "fixed"]
+    kind: Literal["reimbursement", "fixed", "none"]
     amount_condition_id: Identifier
     classification_condition_id: Identifier | None = None
     fixed_amount_ref: Identifier | None = None
@@ -575,6 +575,10 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         ):
             raise PolicyValidationError(
                 "실비 계산은 현업 지원·제외 분류 목록을 참조해야 합니다."
+            )
+        if benefit.kind == "none" and any(ref is not None for ref in (fixed_ref, support_ref, exclude_ref, maximum_ref)):
+            raise PolicyValidationError(
+                "지급 없음은 지급액·분류 목록·금액 한도를 참조하지 않습니다."
             )
         if maximum_ref is not None and not maximum_ref.endswith(".amount_krw"):
             raise PolicyValidationError(

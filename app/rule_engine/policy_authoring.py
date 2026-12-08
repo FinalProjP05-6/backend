@@ -66,7 +66,8 @@ class Benefit(AuthoringModel):
     id: LocalId
     selector: InputSelector | None = None
     label: Identifier
-    kind: Literal["fixed", "reimbursement"]
+    # none: 지급액이 없는 지원(예: 차량 보유 비과세 확인, #122). 조건 결과로만 판정하고 금액을 만들지 않는다.
+    kind: Literal["fixed", "reimbursement", "none"]
     clause: Identifier
     period: Period
     amount_krw: Count | None = None
@@ -83,6 +84,8 @@ class Benefit(AuthoringModel):
             raise ValueError("정액 지급액은 확정된 원 단위 정수가 필요합니다.")
         if self.kind == "reimbursement" and (self.amount_basis is None or self.amount_krw is not None):
             raise ValueError("실비는 고정 지급액 대신 지급 기준을 작성합니다.")
+        if self.kind == "none" and (self.amount_krw is not None or self.amount_basis is not None or self.term_limits):
+            raise ValueError("지급 없음은 지급액·지급 기준·학기 한도를 작성하지 않습니다.")
         if (self.age_min is None) != (self.age_max is None):
             raise ValueError("나이 범위는 시작과 끝을 함께 작성합니다.")
         if self.age_min is not None and self.age_min > self.age_max:
