@@ -24,8 +24,8 @@ benefits:
   period: null
 inputs:
 - id: document_type
-  label: Document AI가 판정한 문서 종류
-  fact_key: extraction.document_type
+  label: Document AI가 분류를 확정한 문서 종류 (혼합·복수 페이지면 확인 필요)
+  fact_key: extraction.classified_document_type
   data_type: string
 - id: issue_age_days
   label: 발급일부터 신청일까지 지난 일수
@@ -39,7 +39,8 @@ conditions:
   - 문서 종류 확인 (프로젝트 설계)
   status: 원문확인
   criteria:
-  - 제출 문서는 자동차등록증이어야 합니다. Document AI가 자동차등록증으로 판정하면 규칙으로 확인하고, 아니면 Decision AI C1로 문서 종류를 봅니다.
+  - 제출 문서는 자동차등록증이어야 합니다. Document AI가 자동차등록증으로 분류를 확정하면 규칙으로 확인하고, 아니면 Decision AI C1로 문서 종류를 봅니다.
+  - 등록증에 다른 페이지가 섞였거나(MIXED_DOCUMENT_PAGES) 등록증이 여러 장이면(MULTIPLE_VEHICLE_DOCUMENTS) 분류가 확정되지 않아 규칙으로 통과하지 않습니다(#128 리뷰).
   - 등록원부·리스/렌트 계약서·보험증권이거나 종류를 확정하지 못하면(모델 보류) 재제출을 요청합니다. 판단을 실행하지 못했으면 HR이 확인합니다.
   notes:
   - 원문확인은 설계 문서 기준 확인이라는 뜻이며 사규 원문 확인이 아닙니다.

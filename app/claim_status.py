@@ -43,7 +43,11 @@ def policy_check_status(processing: ProcessingStatus, review_job_status: str | N
     """From the extract stage and the latest review job queued after it."""
     if processing == "failed":
         return "not_available"
-    if review_job_status is None or review_job_status == "queued":
+    if review_job_status is None:
+        # The review job is enqueued in the transaction that finishes the extract job, so a finished
+        # reading without one never gets a check: a document read before its program had a policy (#122).
+        return "not_available" if processing == "succeeded" else "pending"
+    if review_job_status == "queued":
         return "pending"  # also while the review job waits for a retry
     if review_job_status == "running":
         return "running"

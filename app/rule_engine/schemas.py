@@ -219,6 +219,8 @@ class CalculationResult(DraftModel):
     # 앞선 조건 결과로 적용 대상이 아니게 된 조건(#127). 결과·미실행 어디에도 넣지 않는다.
     not_applicable_condition_ids: list[Identifier] = Field(
         default_factory=list, exclude_if=lambda rows: not rows)
+    # none: 지급액이 없는 인정형(confirmation, #127·#128). 금액이 null이어도 누락이 아니라 금액 개념이 없음.
+    payout: Literal["amount", "none"] = "amount"
 
     @model_validator(mode="after")
     def validate_amount(self):
@@ -237,10 +239,12 @@ class CalculationResult(DraftModel):
             raise ValueError("outcome must agree with calculation status")
         if self.result_code != expected_code:
             raise ValueError("result code must agree with calculation status")
+        if self.payout == "none" and (self.amount is not None or self.eligible_amount is not None):
+            raise ValueError("a benefit without payment has no amount")
         if self.status == "calculated":
-            if self.amount is None or self.eligible_amount is None:
+            if self.payout == "amount" and (self.amount is None or self.eligible_amount is None):
                 raise ValueError("calculated requires candidate and eligible amounts")
-            if self.amount > self.eligible_amount:
+            if self.payout == "amount" and self.amount > self.eligible_amount:
                 raise ValueError("candidate amount cannot exceed eligible amount")
             if not self.condition_results or any(result.status != "pass" for result in self.condition_results):
                 raise ValueError("unresolved or failed conditions cannot yield a calculated amount")

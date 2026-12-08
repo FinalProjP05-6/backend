@@ -160,7 +160,8 @@ def test_document_screen_status(processing, action, policy, expected):
     [
         ("failed", None, False, "not_available"),
         ("queued", None, False, "pending"),
-        ("succeeded", None, False, "pending"),
+        # Read before its program had a policy: no review job will come (#122).
+        ("succeeded", None, False, "not_available"),
         ("succeeded", "queued", False, "pending"),
         ("succeeded", "running", False, "running"),
         ("succeeded", "failed", False, "failed"),

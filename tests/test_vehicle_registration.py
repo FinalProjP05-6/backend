@@ -15,13 +15,18 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.jobs import kinds
 from app.jobs.postgres import PostgresJobQueue
-from app.models import ExtractionResult, Job
+from app.models import ExtractionResult, Job, ReviewResult
+from app.rule_engine.policy_review import main as policy_review
+from app.worker import review
+from app.worker.decision import MockDecisionClient
 from app.worker.extract import run_once
 from app.worker.extract_mock import MockExtractor
 from app.worker.extractor import ExtractionError
 from tests.conftest import make_pdf
 
 FIXTURES = Path(__file__).parent / "fixtures" / "vehicle"
+ROOT = Path(__file__).resolve().parents[1]
+VEHICLE_POLICY = "VH-DESIGN-20261207-v1-draft"
 VEHICLE = {"program_code": "VEHICLE"}
 TUITION = {"program_code": "TUITION", "beneficiary": "self", "student_name": "가상직원",
            "academic_year": 2026, "semester": "2", "requested_amount": 1_000_000}
@@ -55,6 +60,23 @@ class VehicleExtractor:
         return result
 
 
+@pytest.fixture(scope="session")
+def vehicle_setup(tmp_path_factory):
+    """The vehicle policy (#127), compiled like the review-worker image does."""
+    out = tmp_path_factory.mktemp("vehicle-policy") / "vehicle_registration_v1.json"
+    assert policy_review([str(ROOT / "policies/examples/vehicle_registration_v1_authoring.yaml"),
+                          "--bindings", str(ROOT / "policies/examples/vehicle_registration_v1_bindings.yaml"),
+                          "--runtime-output", str(out), "--require-executable"]) == 0
+    return review.load_setup(out, None)
+
+
+def _read_and_review(up, setup, name="vehicle_ok", client=None):
+    assert run_once(PostgresJobQueue(), VehicleExtractor(name)) is True
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": setup}, client or MockDecisionClient()) is True
+    with SessionLocal() as s:
+        return s.scalars(select(ReviewResult).where(ReviewResult.document_id == up["document_id"])).one()
+
+
 def _detail(client, claim_id):
     return client.get(f"/claims/{claim_id}").json()
 
@@ -74,7 +96,7 @@ def test_vehicle_application_takes_only_the_program(client):
 
 
 @pytest.mark.parametrize(("name", "owner_status"), [("vehicle_ok", "extracted"), ("vehicle_joint", "needs_review")])
-def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, name, owner_status):
+def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, vehicle_setup, name, owner_status):
     up = upload(make_pdf(marker=name), application=VEHICLE)
     ex = VehicleExtractor(name)
     assert run_once(PostgresJobQueue(), ex) is True
@@ -82,20 +104,22 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
 
     with SessionLocal() as s:
         saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
-        # The vehicle policy reviews it (#127): one review job, run with the VEHICLE policy only
-        # (tests/test_vehicle_review_e2e.py), never the tuition policy, J5 or amounts.
+        # #122: queued for review-worker with the vehicle policy (never the tuition one).
         assert len(s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all()) == 1
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
     assert saved.document_ai_version == "77be138+accurate+scenario=vehicle_registration"
     assert (saved.extraction_schema_version, saved.review_schema_version) == (
         "document-vehicle-registration-v3-draft", "document-vehicle-review-v2-draft")
 
     claim = _detail(client, up["claim_id"])
     [doc] = claim["documents"]
-    # ready_for_policy_check waits for the policy check; a reading that already needs HR (공동명의
-    # needs_review) is shown to HR right away while the check runs.
-    screen = "processing" if owner_status == "extracted" else "hr_review"
-    assert doc["screen_status"] == screen and claim["screen_status"] == screen
-    assert doc["policy_check"]["status"] == "pending"
+    assert doc["screen_status"] == "hr_review" and claim["screen_status"] == "hr_review"
+    check = doc["policy_check"]
+    assert check["status"] == "completed" and check["policy"]["policy_version"] == VEHICLE_POLICY
+    # Mock Decision AI does not judge C3, so the check stays undetermined; no amount either way.
+    assert (check["calculation_status"], check["amount"], check["eligible_amount"]) == ("undetermined", None, None)
+    # No amount because nothing is paid, not because one is missing (qodo #128).
+    assert check["payout"] == "none"
     assert claim["policy_amount"] is None
     reading = doc["reading"]
     assert reading["document_type"] == "vehicle_registration_certificate"
@@ -109,8 +133,9 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
     assert all(len(e["bbox"]) == 4 for e in reading["evidence"])
 
     row = _row(client, up["claim_id"])
-    assert row["screen_status"] == screen and row["documents"][0]["policy_check"]["status"] == "pending"
-    # #109 list summary: the vehicle's own document type and unsettled fields, no policy review codes.
+    assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"]["status"] == "completed"
+    assert row["documents"][0]["policy_check"]["payout"] == "none"
+    # #109 list summary: the vehicle's own document type and unsettled fields.
     summary = row["documents"][0]
     assert summary["document_type"] == "vehicle_registration_certificate"
     assert ({"field": "owner_name", "status": owner_status} in summary["attention_fields"]) == (owner_status != "extracted")
@@ -141,15 +166,9 @@ def test_hr_can_decide_a_vehicle_claim_without_a_policy_amount(client, upload):
     assert _detail(client, up["claim_id"])["screen_status"] == "supplement_requested"
 
 
-def test_vehicle_is_approved_without_an_amount(client, upload, tmp_path):
-    from app.worker import review
-    from app.worker.decision import MockDecisionClient
-    from tests.vehicle_review_support import write_policy
+def test_vehicle_is_approved_without_an_amount(client, upload, vehicle_setup):
     up = upload(make_pdf(marker="approve"), application=VEHICLE)
-    run_once(PostgresJobQueue(), VehicleExtractor())
-    # The policy check finishes first (#127); its result is a basis for HR, never the decision.
-    setup = review.load_setup(write_policy(tmp_path), None)
-    assert review.run_once(PostgresJobQueue(), {"VEHICLE": setup}, MockDecisionClient()) is True
+    _read_and_review(up, vehicle_setup)
     url = f"/claims/{up['claim_id']}/decisions"
     # Nothing is paid for a vehicle: an amount (even 0) is refused instead of stored.
     for amount in (0, 1):
@@ -166,6 +185,75 @@ def test_vehicle_approval_still_waits_for_the_reading(client, upload):
     up = upload(make_pdf(marker="early"), application=VEHICLE)
     r = client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved"})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+
+def test_vehicle_approval_waits_for_the_policy_check_even_when_hr_sees_the_reading(client, upload, vehicle_setup):
+    """공동명의 is read as hr_review, so HR sees it before C3 runs. Without an amount nothing else stops
+    an approval made before the check, so it waits (qodo #128). Other decisions do not wait."""
+    up = upload(make_pdf(marker="joint-early"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_joint")) is True
+    url = f"/claims/{up['claim_id']}/decisions"
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert (doc["screen_status"], doc["policy_check"]["status"]) == ("hr_review", "pending")
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
+    assert client.post(url, json={"decision": "approved"}).status_code == 201
+
+
+def test_vehicle_read_before_its_policy_is_not_left_waiting(client, upload):
+    """A vehicle document read before #122 has no review job and never gets one. Its check is
+    not_available, so HR can decide it as before instead of it staying processing (qodo #128)."""
+    up = upload(make_pdf(marker="before-policy"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_ok")) is True  # ready_for_policy_check
+    with SessionLocal() as s:
+        for job in s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)):
+            s.delete(job)
+        s.commit()
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert (doc["screen_status"], doc["policy_check"]["status"]) == ("hr_review", "not_available")
+    # Approving without a policy check result needs a reason (#128 review).
+    url = f"/claims/{up['claim_id']}/decisions"
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    assert client.post(url, json={"decision": "approved", "reason": "정책 도입 전 판독, 원본 확인"}).status_code == 201
+
+
+def test_vehicle_approval_after_a_failed_check_needs_a_reason(client, upload, vehicle_setup):
+    """The vehicle policy is not loaded (deploy without REVIEW_EXTRA_POLICY_PATHS): the review job fails
+    with POLICY_PROGRAM_NOT_CONFIGURED. A bare approval would close the claim with nothing checked and
+    no amount to compare, so HR has to say why (#128 review)."""
+    up = upload(make_pdf(marker="check-failed"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_ok")) is True
+    assert review.run_once(PostgresJobQueue(), {"OTHER": vehicle_setup}, MockDecisionClient()) is True
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert doc["policy_check"]["status"] == "failed"
+    assert doc["policy_check"]["error"]["code"] == "POLICY_PROGRAM_NOT_CONFIGURED"
+    url = f"/claims/{up['claim_id']}/decisions"
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    assert client.post(url, json={"decision": "approved", "reason": "규정 검사 실패, 원본 직접 확인"}).status_code == 201
+
+
+@pytest.mark.parametrize("code", ["MIXED_DOCUMENT_PAGES", "MULTIPLE_VEHICLE_DOCUMENTS"])
+def test_vehicle_kind_is_not_passed_when_document_ai_did_not_settle_the_classification(client, upload,
+                                                                                       vehicle_setup, code):
+    """A certificate with other pages mixed in (or several certificates) is still typed
+    vehicle_registration_certificate, but document-ai leaves the classification needs_review. C1 follows
+    the classification, not the type alone (#128 review)."""
+    def mixed(result):
+        result["extraction"]["classification"].update(status="needs_review", reason_code=code)
+    up = upload(make_pdf(marker=f"mixed-{code}"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor(change=mixed)) is True
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
+    with SessionLocal() as s:
+        result = s.scalars(select(ReviewResult).where(ReviewResult.document_id == up["document_id"])).one()
+    by_id = {c["condition_id"]: c for c in result.calculation_result["condition_results"]}
+    assert by_id["document_kind"]["status"] == "review"
+    fact = result.inputs["facts"]["extraction.classified_document_type"]["value"]
+    assert fact["state"] == "needs_review" and code in fact["reason"]
+    assert result.calculation_result["status"] == "undetermined"
 
 
 def test_paid_programs_still_need_an_amount(client, upload):

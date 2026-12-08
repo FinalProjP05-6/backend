@@ -5,7 +5,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: VEHICLE
 policy_version: VH-DESIGN-20261207-v1-draft
-authoring_sha256: 373885d0769b9e9cbd3731daf6ce899d4095dd0606d97ae4006d6f70d8c4be08
+authoring_sha256: 7705e4f34779a1464f9ec4ce2c9548492be6cbe40102d4427463375af21e858a
 reviewed: true
 clauses:
 - chunk_id: VH-D01-OWNER
