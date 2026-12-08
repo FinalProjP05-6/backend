@@ -85,6 +85,7 @@ facts = {
 | 필드 | 위치 | 의미 |
 |---|---|---|
 | `fail_action: resubmit` | 조건 | 이 조건의 위반은 불인정이 아니라 새 문서 재제출 요청 |
+| `hold_outcome_on_review: true` | 조건 | 이 조건이 확인 필요면 다른 조건의 위반이 있어도 전체 결과를 확인 필요로 둠(#135) |
 | `decision.requires` | AI 조건 | 앞선 조건의 통과(값 생략) 또는 특정 판단값이 전제. 미충족이면 적용 대상 아님, 미확인이면 미실행 |
 | `decision.inputs_from` | AI 조건 | 같은 문서의 앞선 조건 원본 판단을 요청 문맥 키로 전달(예: C3 → C4 `ownership_result`) |
 | `decision.hold: resubmit` | AI 조건 | 모델이 실행됐지만 확정하지 못한 보류를 재제출로 처리(미실행 보류는 항상 확인 필요) |

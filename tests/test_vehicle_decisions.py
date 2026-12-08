@@ -289,3 +289,17 @@ def test_mixed_or_multiple_documents_go_to_hr_even_when_c1_says_certificate(tmp_
     assert rows["single_document"]["status"] == "review"
     assert rows["single_document"]["reason"] == "다른 페이지가 섞였거나 등록증이 여러 장이라 HR 확인이 필요합니다."
     assert _calc(outcome) == ("undetermined", "hr_review")
+
+
+def test_mixed_document_stays_with_hr_even_when_another_condition_fails(tmp_path, monkeypatch):
+    """#136 리뷰: 섞인 제출본에서 읽은 발급일이 90일을 넘어도 재제출로 확정하지 않고 HR이 본다."""
+    def mixed_and_old(bundle):
+        bundle["extraction"]["classification"].update(status="needs_review", reason_code="MIXED_DOCUMENT_PAGES")
+        set_field(bundle, "issue_date", raw_value="2026.08.01", normalized_value="2026-08-01", status="extracted",
+                  evidence_refs=["issued"], value_type="date")
+    outcome, _, _ = _run(tmp_path, monkeypatch, "sole", {"document_kind": "vehicle_registration_certificate"},
+                         change=mixed_and_old)
+    rows = results(outcome)
+    assert rows["issue_date_recent"]["status"] == "fail" and rows["single_document"]["status"] == "review"
+    assert _calc(outcome) == ("undetermined", "hr_review")
+    assert "먼저 확인이 필요한 조건이 있어 위반 판정을 확정하지 않았습니다." in outcome.calculation_result["reasons"]

@@ -404,7 +404,12 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
     pending = [c.id for c in conditions if c.id not in results and c.id not in not_applicable]
     statuses = {row.status for row in ordered_results}
     outcome = None
-    if "fail" in statuses or money_status == "fail":
+    holds = {c.id for c in conditions if c.hold_outcome_on_review}
+    held = any(row.status == "review" and row.condition_id in holds for row in ordered_results)
+    if held:
+        # 이 조건의 확인이 먼저다: 다른 조건의 위반도 확정하지 않는다(#135).
+        status, code = "undetermined", "REVIEW_REQUIRED"
+    elif "fail" in statuses or money_status == "fail":
         status, code = "policy_violation", "POLICY_VIOLATION"
     elif pending or "review" in statuses or money_status != "pass":
         status, code = "undetermined", "REVIEW_REQUIRED"
@@ -415,6 +420,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         outcome = {"policy_violation": "resubmit" if any(r.action == "resubmit" for r in ordered_results)
                    else "not_recognized", "undetermined": "hr_review", "confirmed": "recognized"}[status]
     reasons = [money_reason]
+    if held:
+        reasons.append("먼저 확인이 필요한 조건이 있어 위반 판정을 확정하지 않았습니다.")
     if pending:
         reasons.append("필수 미실행 조건이 남아 있습니다.")
     if "review" in statuses:

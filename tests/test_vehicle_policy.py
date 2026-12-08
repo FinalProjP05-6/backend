@@ -15,7 +15,7 @@ from app.rule_engine.policy_loader import load_policy_bytes, parse_policy_yaml
 from app.worker.compile_tuition_jev_policy import compile_policy as compile_tuition_jev
 from app.worker.hr_profiles import FixtureHrProfiles, HrProfileError
 from app.worker.vehicle_context import readability_region
-from tests.vehicle_review_support import EXAMPLES, SERVICE_EVAL, compiled_policy, synthetic
+from tests.vehicle_review_support import EXAMPLES, SERVICE_EVAL, compiled_policy, set_field, synthetic
 
 AUTHORING = EXAMPLES / "vehicle_registration_v1_authoring.yaml"
 BINDINGS = EXAMPLES / "vehicle_registration_v1_bindings.yaml"
@@ -255,10 +255,25 @@ def test_readability_region_masks_every_other_line_such_as_an_address():
         [236, 181, 324, 204]))                                                # 대상 칸과 겹치는 재판독
 
 
-def test_readability_region_is_none_when_a_line_inside_cannot_be_located():
+def test_identifier_lines_are_masked_even_when_they_overlap_the_owner_cell():
+    """#136 리뷰(형민님 P1): 소유자 성명과 생년월일이 같은 줄이라 상자가 겹쳐도 생년월일 줄은 가린다."""
     bundle = _positioned(synthetic("sole"))
-    next(e for e in bundle["extraction"]["evidence"] if e["id"] == "vin").pop("bbox")
+    owner = next(e for e in bundle["extraction"]["evidence"] if e["id"] == "owner")
+    bundle["extraction"]["evidence"].append({**owner, "id": "birth", "text": "[IDENTIFIER_REDACTED]",
+                                             "bbox": [300, 182, 420, 204], "privacy_redacted": True})
+    set_field(bundle, "owner_birth_date", status="extracted", normalized_value="800101",
+              evidence_refs=["birth"], value_evidence_refs=["birth"])
+    assert [300, 182, 420, 204] in readability_region(bundle, (1000, 1200))["redactions"]
+
+
+def test_unlocated_identifier_line_stops_the_crop_but_other_lines_do_not():
+    """식별정보 줄은 위치를 모르면 이미지를 만들지 않는다. 그 밖의 줄은 위치를 몰라도 크롭을 막지 않는다."""
+    bundle = _positioned(synthetic("sole"))
+    next(e for e in bundle["extraction"]["evidence"] if e["id"] == "vin").pop("bbox")  # 차대번호 값
     assert readability_region(bundle, (1000, 1200)) is None
+    other = _positioned(synthetic("sole"))
+    next(e for e in other["extraction"]["evidence"] if e["id"] == "registered").pop("bbox")
+    assert readability_region(other, (1000, 1200)) is not None
 
 
 def test_readability_region_is_none_when_a_field_is_not_located():
@@ -305,14 +320,22 @@ def test_empty_hr_profiles_setting_turns_it_off(monkeypatch):
     assert str(Settings(database_url="x").review_hr_profiles_path) == "/srv/hr.json"
 
 
-def test_current_owner_on_a_ledger_uses_the_approved_lines():
+def test_current_owner_on_a_ledger_uses_only_owner_history_lines():
+    """#136 리뷰: 원부 C5는 승인 범위의 소유자·이력 줄만 보낸다. 차량번호·차대번호·생년월일 줄은 빼고,
+    고를 줄이 없으면 비워 decision-ai가 보류한다."""
     from app.worker.automatic_context import TextApproval
     from app.worker.vehicle_context import text_context
     bundle = synthetic("ledger")
-    approval = TextApproval(evidence_ids=["owner-final", "history-1", "history-2"], text_origin="synthetic",
-                            external_text_reviewed=True, readability="readable")
+    evidence = bundle["extraction"]["evidence"]
+    evidence.append({**evidence[0], "id": "birth", "text": "소유자 생년월일 800101-1******"})
+    every = [e["id"] for e in evidence]
+    approval = TextApproval(evidence_ids=every, text_origin="synthetic", external_text_reviewed=True,
+                            readability="readable")
     refs = [r["evidence_id"] for r in text_context("current_owner", bundle, approval)["evidence_refs"]]
     assert refs == ["owner-final", "history-1", "history-2"]
+    titles_only = TextApproval(evidence_ids=["title", "plate"], text_origin="synthetic", external_text_reviewed=True,
+                               readability="readable")
+    assert text_context("current_owner", bundle, titles_only)["evidence_refs"] == []
     # 등록증의 소유자 조건은 계속 소유자 칸 줄만 쓴다.
     sole = synthetic("sole")
     approval = TextApproval(evidence_ids=[e["id"] for e in sole["extraction"]["evidence"]], text_origin="synthetic",
@@ -336,11 +359,15 @@ def test_decision_ai_bundle_has_no_birth_date_values_but_keeps_their_lines():
     from tests.vehicle_review_support import set_field
     bundle = synthetic("sole")
     set_field(bundle, "owner_birth_date", raw_value="800101", normalized_value="800101", status="extracted",
-              evidence_refs=["first"], value_evidence_refs=["first"], candidates=[{"value": "800101"}])
+              evidence_refs=["first"], value_evidence_refs=["first"], candidates=[{"value": "800101"}],
+              normalization={"raw_value": "800101", "normalized_value": "800101", "status": "extracted",
+                             "version": "test"})
     sent = provider_bundle(bundle)
+    assert "800101" not in json.dumps(sent, ensure_ascii=False)
     for layer in ("extraction", "review"):
         field = sent[layer]["fields"]["owner_birth_date"]
         assert (field["raw_value"], field["normalized_value"], "candidates" in field) == (None, None, False)
+        assert field["normalization"] == {"status": "extracted", "version": "test"}
         assert field["value_evidence_refs"] == ["first"]
         assert bundle[layer]["fields"]["owner_birth_date"]["normalized_value"] == "800101"  # 원본은 그대로
     tuition = {"extraction": {"scenario_id": "tuition", "fields": {}}, "review": {"fields": {}}}

@@ -102,6 +102,8 @@ conditions:
     values_ref: conditions.single_document.support
     on_miss: review
     miss_reason: 다른 페이지가 섞였거나 등록증이 여러 장이라 HR 확인이 필요합니다.
+  # 섞인 제출본에서 읽은 다른 위반(발급일·소유 형태·판독)도 확정하지 않고 HR 확인으로 둔다(#136 리뷰).
+  hold_outcome_on_review: true
 - id: issue_date_recent
   stage: 0
   method: code

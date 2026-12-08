@@ -105,6 +105,9 @@ class PolicyCondition(PolicyModel):
     benefit_ids: Annotated[tuple[Identifier, ...], BeforeValidator(_sequence)] = ()
     # 이 조건의 위반은 불인정이 아니라 재제출 요청이다(#127, 예: 문서 종류·판독 불가·발급일 경과).
     fail_action: Literal["resubmit"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    # 이 조건이 확인 필요(review)면 다른 조건의 위반이 있어도 전체 결과를 확인 필요로 둔다(#135, 예: 여러
+    # 문서가 섞인 제출본은 그 안에서 읽은 위반도 믿을 수 없다). 기본값이면 직렬화하지 않는다.
+    hold_outcome_on_review: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="before")
     @classmethod

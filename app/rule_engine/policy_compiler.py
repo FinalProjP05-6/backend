@@ -49,6 +49,8 @@ class ConditionBinding(AuthoringModel):
     decision: DecisionRule | None = None
     # 위반이면 불인정이 아니라 재제출 요청(#127).
     fail_action: Literal["resubmit"] | None = None
+    # 확인 필요면 다른 위반이 있어도 전체 결과를 확인 필요로 둔다(#135).
+    hold_outcome_on_review: bool = False
 
 
 class ApprovalBinding(AuthoringModel):
@@ -515,6 +517,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 benefit_ids=row.benefit_ids,
                 decision=row.decision.model_dump(mode="json") if row.decision else None,
                 **({"fail_action": row.fail_action} if row.fail_action else {}),
+                **({"hold_outcome_on_review": True} if row.hold_outcome_on_review else {}),
             )
         )
     if any(

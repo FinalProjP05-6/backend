@@ -445,7 +445,7 @@ Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automati
 정책 조건 순서가 실행 순서다. 선행 조건이 미충족이면 그 조건은 적용 대상이 아니고(`not_applicable_condition_ids`), 아직 모르면 미실행(`pending_condition_ids`)으로 남는다.
 
 1. C1 `document_kind`(code+jev, 규칙 우선): Document AI 문서 종류가 `vehicle_registration_certificate`이면 AI 없이 통과한다. 아니면 Decision AI C1을 부른다. 원부·리스/렌트 계약서·보험증권이거나 모델이 확정하지 못하면(`other`·`unknown`) 재제출이다. 전송 승인이 없어 C1을 실행하지 못했으면 재제출이 아니라 HR 확인이다.
-   - 한 장 확인(code, #135): Document AI 분류 사유가 다른 페이지 섞임(`MIXED_DOCUMENT_PAGES`)이나 등록증 여러 장(`MULTIPLE_VEHICLE_DOCUMENTS`)이면, C1 Jev가 등록증이라고 판단해도 확인 필요(HR)다.
+   - 한 장 확인(code, #135): Document AI 분류 사유가 다른 페이지 섞임(`MIXED_DOCUMENT_PAGES`)이나 등록증 여러 장(`MULTIPLE_VEHICLE_DOCUMENTS`)이면, C1 Jev가 등록증이라고 판단해도 확인 필요(HR)다. 이 조건은 `hold_outcome_on_review`라 다른 조건(발급일·소유 형태·판독)이 위반이어도 결과를 확정하지 않고 HR 확인으로 둔다(섞인 제출본에서 읽은 위반은 믿을 수 없음).
 2. 발급일 기한(code): `age_days.document.issue_date`(발급일 → 그 서류의 제출일 KST)가 90일 이하. 보완 재제출 서류는 다시 올린 날 기준(#135). 넘으면 재제출. 발급일이 확정되지 않았으면(`needs_review`, 예 `IMPLICIT_ISSUE_DATE_CONTEXT`) HR 확인. 규칙 위반이 있으면 Decision AI는 부르지 않는다.
 3. C3 `ownership_type`(C1 통과 후): 단독·공동은 통과, 금융회사·렌트·법인은 불인정, 사유 코드 `C3_COMMERCIAL_ANNOTATION`은 재제출.
 4. C2 `owner_match`: true면 통과, false(한 글자 차이 등)·보류는 HR 확인(VH-D02, 불인정으로 닫지 않음).
@@ -490,6 +490,10 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 ### 개인정보 경계 보완 (#135)
 
 - 검수 기록(`review_results.decision_requests`)에는 HR 이름(`applicant_reference`·`spouse_reference`)을 남기지 않고 `*_provided: true`만 남긴다.
-- Decision AI에 넘기는 문서 묶음에서 생년월일 앞 6자리 값을 비운다(근거 참조는 유지해 C1 발췌에서 그 줄을 계속 뺀다).
+- Decision AI에 넘기는 문서 묶음에서 생년월일 앞 6자리 값을 비운다. 필드 안의 정규화 사본(`normalization`)까지 비우고, 근거 참조는 유지해 C1 발췌에서 그 줄을 계속 뺀다. 판독 원문 줄의 숫자는 Document AI가 이미 `[IDENTIFIER_REDACTED]`로 가린다.
 - 신청자(`employee`)의 상세 조회 응답에서 `owner_birth_date`·`co_owner_birth_date`를 뺀다. HR은 그대로 본다.
 - C6 크롭은 세 대상 칸의 값·라벨 외에 영역 안의 모든 OCR 줄(주소·차대번호 등)을 가린다. OCR이 읽지 못한 글자는 가릴 수 없다.
+  - 식별정보 줄(차대번호·생년월일 값, 주민번호 형태, Document AI가 가린 줄)은 대상 칸과 겹쳐도 항상 가리고, 위치를 모르면 이미지를 만들지 않는다.
+  - 그 밖의 줄은 대상 칸과 겹치면 같은 칸의 재판독일 수 있어 남기고, 위치를 모르면 건너뛴다.
+- 등록원부 C5는 소유자 칸이 없으면 승인 범위에서 소유자·소유 이력 줄만 보내고 식별정보 줄은 뺀다. 고를 줄이 없으면 보내지 않아 decision-ai가 보류한다.
+- Decision AI 응답에는 HR 이름이 들어오지 않는다: 차량 C2·C4의 사유는 고정 문장이고 모델 결과는 확률(Noul)·선택지(Choice)뿐이다.
