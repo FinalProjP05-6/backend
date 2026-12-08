@@ -17,6 +17,7 @@ from app.rule_engine.policy_loader import LoadedPolicy
 from app.rule_engine.errors import PolicyValidationError
 from app.worker.decision_policy import ADAPTER_VERSION, RuntimePolicyProvider
 from app.worker.condition_policy import VERSION as CONDITION_VERSION, RuntimeConditionProvider, RuntimeObservationProvider
+from app.worker.scenarios import policy_questions
 from app.worker.tuition_jev import VERSION as TUITION_JEV_VERSION, classify_approved_document, uses_tuition_jev
 
 
@@ -217,9 +218,9 @@ class DecisionAiClient:
             if uses_tuition_jev(condition.id, condition.method):
                 self._lib.CommonDecisionRequest.model_validate(request)
                 return classify_approved_document(request, self._client)
-            # 학자금 외 지원 종류(차량, #122)는 Decision AI에 등록된 그 종류의 판단 프로필을 쓴다. 정책 버전이
-            # 그 프로필 버전이어야 한다(VH-DESIGN-...). 학자금 질문 틀(RuntimeConditionProvider)을 쓰지 않는다.
-            provider = RuntimeConditionProvider(policy) if policy.ref.program_code == "TUITION" else None
+            # 질문 출처는 지원 종류 설정(scenarios.Scenario.policy_questions)이 정한다. False(차량, #122)면
+            # Decision AI에 등록된 그 정책 버전의 판단 프로필을 쓰고 BE 정책의 질문 틀을 넘기지 않는다.
+            provider = RuntimeConditionProvider(policy) if policy_questions(policy.ref.program_code) else None
 
         if request["condition_id"] == "payment_status":
             request = _payment_request_with_optional_months(request)

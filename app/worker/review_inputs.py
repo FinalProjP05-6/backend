@@ -124,8 +124,8 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     unknown = sorted(set(facts) - set(input_keys))
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
-    if any(k.startswith((DOCUMENT_PREFIX, "registry.", APPLICATION_PREFIX)) or k == DOCUMENT_TYPE_FACT for k in facts):
-        raise FixtureError("document.*, registry.*, application.* and extraction.document_type values come from "
+    if any(k.startswith((DOCUMENT_PREFIX, "registry.", "employee.", APPLICATION_PREFIX)) or k == DOCUMENT_TYPE_FACT for k in facts):
+        raise FixtureError("document.*, registry.*, employee.*, application.* and extraction.document_type values come from "
                            "verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
         raise FixtureError("fixture facts must be strings, integers or booleans")
@@ -285,6 +285,10 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
             sources[key] = {"source": "document", "field": "extraction.document_type"}
         elif key.startswith("registry."):
             facts[key] = _unavailable("학교 명부 조회 전입니다.")
+            sources[key] = {"source": "none"}
+        elif key.startswith("employee."):
+            # 직원 정보와의 대조(#130)가 연결되기 전에는 값이 없다. fixture로 채우지 않는다.
+            facts[key] = _unavailable("직원 정보와 대조하기 전입니다.")
             sources[key] = {"source": "none"}
         elif fixture is not None and key in fixture.facts:
             facts[key] = _fixture_value(fixture, fixture.facts[key])

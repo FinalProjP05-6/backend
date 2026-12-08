@@ -70,3 +70,12 @@ def test_policy_edit_starts_from_each_programs_own_files(client, monkeypatch):
     r = client.get("/policies/VEHICLE")
     assert r.status_code == 404 and r.json()["detail"]["code"] == "POLICY_NOT_CONFIGURED"
     assert client.get("/policies/MEDICAL").status_code == 404
+
+
+def test_decision_question_source_is_set_per_program_not_branched_on_its_code():
+    """#128 review: whether Decision AI asks with the BE policy's questions or its own packaged profile
+    is a scenario setting (CLAUDE.md: no per-program branch in code)."""
+    from app.worker.scenarios import policy_questions
+    assert policy_questions("TUITION") is True and policy_questions(None) is True
+    assert policy_questions("VEHICLE") is False
+    assert policy_questions("NO_SUCH_PROGRAM") is True

@@ -279,15 +279,17 @@ def test_reread_candidates_reach_hr_but_recovery_stays_in_the_database(client, u
     assert {"field": "vehicle_registration_number", "status": "needs_review"} in row["documents"][0]["attention_fields"]
 
 
-@pytest.mark.parametrize(("name", "ownership", "status"), [
-    ("vehicle_ok", "sole_individual", "calculated"),     # 개인 단독 명의: every condition passes
-    ("vehicle_joint", "joint", "undetermined"),          # 공동명의: HR checks the co-owner
+@pytest.mark.parametrize(("name", "ownership"), [
+    ("vehicle_ok", "sole_individual"),     # 개인 단독 명의: C3 passes
+    ("vehicle_joint", "joint"),            # 공동명의: HR checks the co-owner
 ])
 def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, upload, vehicle_setup,
-                                                                   name, ownership, status):
-    """#122: C1 document kind and C6 key fields by rule, C3 ownership by Decision AI (structured, no
-    model call). A vehicle pays nothing: even a fully passed check has no amount, not 0. Needs the
-    review dependency group (decision-ai), like the review-worker image; CI without it skips."""
+                                                                   name, ownership):
+    """#122: C1 document kind and the required fields by rule, C3 ownership by Decision AI (structured,
+    no model call). Whether the owner is the applying employee is not matched yet, so even a sole owner
+    stays undetermined with owner_identity in review: never a pass on an unchecked owner. A vehicle
+    pays nothing, so there is no amount, not 0. Needs the review dependency group (decision-ai), like
+    the review-worker image; CI without it skips."""
     pytest.importorskip("decision_ai")
     up = upload(make_pdf(marker=f"review-{name}"), application=VEHICLE)
     result = _read_and_review(up, vehicle_setup, name, StructuredOwnership())
@@ -296,9 +298,13 @@ def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, uploa
     assert (decision["condition_id"], decision["judgment"]["value"], decision["decision_method"]) == (
         "ownership_type", ownership, "structured_fields")
     calc = result.calculation_result
-    assert (calc["status"], calc["amount"], calc["eligible_amount"], calc["payout"]) == (status, None, None, "none")
+    assert (calc["status"], calc["amount"], calc["eligible_amount"], calc["payout"]) == (
+        "undetermined", None, None, "none")
     by_id = {c["condition_id"]: c["status"] for c in calc["condition_results"]}
     assert by_id["document_kind"] == "pass"
+    assert by_id["owner_identity"] == "review"
+    owner = result.inputs["facts"]["employee.vehicle_owner_identity"]
+    assert (owner["source"], owner["value"]["state"]) == ("none", "unavailable")
     assert by_id["ownership_type"] == ("pass" if ownership == "sole_individual" else "review")
     assert by_id["required_fields"] == ("pass" if name == "vehicle_ok" else "review")
     claim = _detail(client, up["claim_id"])

@@ -2,7 +2,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: VEHICLE
 policy_version: VH-DESIGN-20261207-v1-draft
-authoring_sha256: e22f8eab4a9be174223c02dff4a8e26d9aa40fed3ac8ed4201361ab7f3986a7d
+authoring_sha256: 6f3e95ba4a2b42d67b3750131c1f5c4a058cc93f7f2501127ecd080d112962c1
 reviewed: true
 clauses:
 - chunk_id: VH-D01-OWNER
@@ -50,6 +50,18 @@ conditions:
     - vehicle_registration_number
     - owner_name
     - issue_date
+- id: owner_identity
+  stage: 1
+  method: code
+  clauses:
+  - VH-D01-OWNER
+  benefit_ids: []
+  checks:
+  - kind: allowed_values
+    field: owner_identity
+    values_ref: conditions.owner_identity.support
+    on_miss: review
+    miss_reason: 등록증 소유자가 신청 직원과 같은 사람인지 확인이 필요합니다.
 - id: ownership_type
   stage: 1
   method: jev
