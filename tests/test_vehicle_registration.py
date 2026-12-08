@@ -15,13 +15,18 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.jobs import kinds
 from app.jobs.postgres import PostgresJobQueue
-from app.models import ExtractionResult, Job
+from app.models import ExtractionResult, Job, ReviewResult
+from app.rule_engine.policy_review import main as policy_review
+from app.worker import review
+from app.worker.decision import MockDecisionClient
 from app.worker.extract import run_once
 from app.worker.extract_mock import MockExtractor
 from app.worker.extractor import ExtractionError
 from tests.conftest import make_pdf
 
 FIXTURES = Path(__file__).parent / "fixtures" / "vehicle"
+ROOT = Path(__file__).resolve().parents[1]
+VEHICLE_POLICY = "VH-DESIGN-20261207-v1-draft"
 VEHICLE = {"program_code": "VEHICLE"}
 TUITION = {"program_code": "TUITION", "beneficiary": "self", "student_name": "가상직원",
            "academic_year": 2026, "semester": "2", "requested_amount": 1_000_000}
@@ -55,6 +60,42 @@ class VehicleExtractor:
         return result
 
 
+@pytest.fixture(scope="session")
+def vehicle_setup(tmp_path_factory):
+    """The vehicle design policy (#122), compiled like the review-worker image does."""
+    out = tmp_path_factory.mktemp("vehicle-policy") / "vehicle_design.json"
+    assert policy_review([str(ROOT / "policies/examples/vehicle_design_authoring.yaml"),
+                          "--bindings", str(ROOT / "policies/examples/vehicle_design_bindings.yaml"),
+                          "--runtime-output", str(out), "--require-executable"]) == 0
+    return review.load_setup(out, None)
+
+
+class StructuredOwnership:
+    """decision_ai.decide on the packaged vehicle profile, as DecisionAiClient calls it for VEHICLE
+    (provider None), with a model client that must not be called: C3 settles sole/joint from the
+    owner structure alone (decision-ai #90)."""
+    version = "structured-only"
+
+    def decide(self, request, *, policy=None, plan=None):
+        import decision_ai
+
+        class NoModel:
+            def __getattr__(self, name):
+                raise AssertionError(f"model call {name}")
+        model = decision_ai.CommonDecisionRequest.model_validate(request)
+        return decision_ai.decide(model, provider=None, client=NoModel()).model_dump(mode="json")
+
+    def is_retryable(self, result):
+        return False
+
+
+def _read_and_review(up, setup, name="vehicle_ok", client=None):
+    assert run_once(PostgresJobQueue(), VehicleExtractor(name)) is True
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": setup}, client or MockDecisionClient()) is True
+    with SessionLocal() as s:
+        return s.scalars(select(ReviewResult).where(ReviewResult.document_id == up["document_id"])).one()
+
+
 def _detail(client, claim_id):
     return client.get(f"/claims/{claim_id}").json()
 
@@ -74,7 +115,7 @@ def test_vehicle_application_takes_only_the_program(client):
 
 
 @pytest.mark.parametrize(("name", "owner_status"), [("vehicle_ok", "extracted"), ("vehicle_joint", "needs_review")])
-def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, name, owner_status):
+def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, vehicle_setup, name, owner_status):
     up = upload(make_pdf(marker=name), application=VEHICLE)
     ex = VehicleExtractor(name)
     assert run_once(PostgresJobQueue(), ex) is True
@@ -82,8 +123,9 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
 
     with SessionLocal() as s:
         saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
-        # No policy for vehicles yet: nothing is queued for review-worker (tuition policy, J5, amounts).
-        assert s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all() == []
+        # #122: queued for review-worker with the vehicle policy (never the tuition one).
+        assert len(s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all()) == 1
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
     assert saved.document_ai_version == "77be138+accurate+scenario=vehicle_registration"
     assert (saved.extraction_schema_version, saved.review_schema_version) == (
         "document-vehicle-registration-v3-draft", "document-vehicle-review-v2-draft")
@@ -91,7 +133,10 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
     claim = _detail(client, up["claim_id"])
     [doc] = claim["documents"]
     assert doc["screen_status"] == "hr_review" and claim["screen_status"] == "hr_review"
-    assert doc["policy_check"] == {"status": "not_available"}
+    check = doc["policy_check"]
+    assert check["status"] == "completed" and check["policy"]["policy_version"] == VEHICLE_POLICY
+    # Mock Decision AI does not judge C3, so the check stays undetermined; no amount either way.
+    assert (check["calculation_status"], check["amount"], check["eligible_amount"]) == ("undetermined", None, None)
     assert claim["policy_amount"] is None
     reading = doc["reading"]
     assert reading["document_type"] == "vehicle_registration_certificate"
@@ -105,8 +150,8 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
     assert all(len(e["bbox"]) == 4 for e in reading["evidence"])
 
     row = _row(client, up["claim_id"])
-    assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"] == {"status": "not_available"}
-    # #109 list summary: the vehicle's own document type and unsettled fields, no policy review codes.
+    assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"]["status"] == "completed"
+    # #109 list summary: the vehicle's own document type and unsettled fields.
     summary = row["documents"][0]
     assert summary["document_type"] == "vehicle_registration_certificate"
     assert ({"field": "owner_name", "status": owner_status} in summary["attention_fields"]) == (owner_status != "extracted")
@@ -137,9 +182,9 @@ def test_hr_can_decide_a_vehicle_claim_without_a_policy_amount(client, upload):
     assert _detail(client, up["claim_id"])["screen_status"] == "supplement_requested"
 
 
-def test_vehicle_is_approved_without_an_amount(client, upload):
+def test_vehicle_is_approved_without_an_amount(client, upload, vehicle_setup):
     up = upload(make_pdf(marker="approve"), application=VEHICLE)
-    run_once(PostgresJobQueue(), VehicleExtractor())
+    _read_and_review(up, vehicle_setup)
     url = f"/claims/{up['claim_id']}/decisions"
     # Nothing is paid for a vehicle: an amount (even 0) is refused instead of stored.
     for amount in (0, 1):
@@ -200,3 +245,28 @@ def test_reread_candidates_reach_hr_but_recovery_stays_in_the_database(client, u
     assert [c["normalized_value"] for c in plate["candidates"]] == ["12가3456", "12거3456"]
     row = _row(client, up["claim_id"])
     assert {"field": "vehicle_registration_number", "status": "needs_review"} in row["documents"][0]["attention_fields"]
+
+
+@pytest.mark.parametrize(("name", "ownership", "status"), [
+    ("vehicle_ok", "sole_individual", "calculated"),     # 개인 단독 명의: every condition passes
+    ("vehicle_joint", "joint", "undetermined"),          # 공동명의: HR checks the co-owner
+])
+def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, upload, vehicle_setup,
+                                                                   name, ownership, status):
+    """#122: C1 document kind and C6 key fields by rule, C3 ownership by Decision AI (structured, no
+    model call). A vehicle pays nothing: even a fully passed check has no amount, not 0."""
+    up = upload(make_pdf(marker=f"review-{name}"), application=VEHICLE)
+    result = _read_and_review(up, vehicle_setup, name, StructuredOwnership())
+    assert result.policy_ref["policy_version"] == VEHICLE_POLICY
+    [decision] = result.decision_responses
+    assert (decision["condition_id"], decision["judgment"]["value"], decision["decision_method"]) == (
+        "ownership_type", ownership, "structured_fields")
+    calc = result.calculation_result
+    assert (calc["status"], calc["amount"], calc["eligible_amount"], calc["payout"]) == (status, None, None, "none")
+    by_id = {c["condition_id"]: c["status"] for c in calc["condition_results"]}
+    assert by_id["document_kind"] == "pass"
+    assert by_id["ownership_type"] == ("pass" if ownership == "sole_individual" else "review")
+    assert by_id["required_fields"] == ("pass" if name == "vehicle_ok" else "review")
+    claim = _detail(client, up["claim_id"])
+    assert claim["policy_amount"] is None and claim["screen_status"] == "hr_review"
+

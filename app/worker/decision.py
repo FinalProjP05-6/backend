@@ -217,7 +217,9 @@ class DecisionAiClient:
             if uses_tuition_jev(condition.id, condition.method):
                 self._lib.CommonDecisionRequest.model_validate(request)
                 return classify_approved_document(request, self._client)
-            provider = RuntimeConditionProvider(policy)
+            # 학자금 외 지원 종류(차량, #122)는 Decision AI에 등록된 그 종류의 판단 프로필을 쓴다. 정책 버전이
+            # 그 프로필 버전이어야 한다(VH-DESIGN-...). 학자금 질문 틀(RuntimeConditionProvider)을 쓰지 않는다.
+            provider = RuntimeConditionProvider(policy) if policy.ref.program_code == "TUITION" else None
 
         if request["condition_id"] == "payment_status":
             request = _payment_request_with_optional_months(request)
