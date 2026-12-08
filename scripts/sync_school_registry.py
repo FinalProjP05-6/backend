@@ -25,7 +25,7 @@ def sync(rag_root, revision, output):
     question = {key: school[key] for key in ("id", "jev", "kind", "question", "options")}
     question.update(criteria_version=criteria["criteria_version"], policy_version=criteria["policy_version"],
                     confidence_threshold=criteria["confidence_threshold"], unknown_option=criteria["unknown_option"])
-    data["j3.json"] = (json.dumps(question, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    data["j3.yaml"] = yaml.safe_dump(question, allow_unicode=True, sort_keys=True).encode()
     manifest = {"repository": "FinalProjP05-6/rag", "revision": commit,
                 "criteria_source_sha256": hashlib.sha256(criteria_bytes).hexdigest(),
                 "files": {name: hashlib.sha256(content).hexdigest() for name, content in data.items()}}

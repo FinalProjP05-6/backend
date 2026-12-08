@@ -3,8 +3,9 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from app.worker.jev_questions import runtime_questions
 from app.worker.tuition_jev import (
-    J4_CHOICES, choice_result, confirmation_title_matches, reviewed_lines, term_guard, verified_semester_field,
+    choice_result, confirmation_title_matches, reviewed_lines, term_guard, verified_semester_field,
 )
 
 
@@ -60,7 +61,7 @@ def test_high_confidence_unsupported_choice_is_held(monkeypatch):
             return SimpleNamespace(choice="semester_2", confidence=.99,
                                    model_dump=lambda **kw: {"choice": "semester_2", "confidence": .99})
 
-    result = choice_result(Answer(), "term_regular", question="학기 구분", choices=J4_CHOICES,
+    result = choice_result(Answer(), "term_regular", question="학기 구분", choices=runtime_questions().term_regular.options,
                            state={"excerpts": ["2026-08-25"]}, evidence_refs=["date"], threshold=.9,
                            guard=lambda choice: term_guard(["2026-08-25"], choice))
     assert result["status"] == "review"
@@ -85,7 +86,7 @@ def test_low_confidence_is_resolved_only_with_matching_verified_evidence(monkeyp
     client = SimpleNamespace(classify=lambda **kw: SimpleNamespace(
         choice=choice, confidence=.7, model_dump=lambda **kw: {"choice": choice, "confidence": .7},
     ))
-    result = choice_result(client, "term_regular", question="학기 구분", choices=J4_CHOICES,
+    result = choice_result(client, "term_regular", question="학기 구분", choices=runtime_questions().term_regular.options,
                            state={"excerpts": ["2학기"]}, evidence_refs=["term"], threshold=.9,
                            guard=lambda value: value == "semester_2",
                            corroborates=lambda value: supported and value == "semester_2")
