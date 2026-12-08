@@ -203,6 +203,8 @@ class CalculationResult(DraftModel):
     pending_condition_ids: list[Identifier]
     result_code: Literal["NORMAL", "REVIEW_REQUIRED", "POLICY_VIOLATION"]
     route: Literal["hr_review"] = "hr_review"
+    # none: 지급액이 없는 지원(#122). calculated여도 금액이 없다(0원이 아니라 금액 개념이 없음).
+    payout: Literal["amount", "none"] = "amount"
 
     @model_validator(mode="after")
     def validate_amount(self):
@@ -212,10 +214,12 @@ class CalculationResult(DraftModel):
         }[self.status]
         if self.result_code != expected_code:
             raise ValueError("result code must agree with calculation status")
+        if self.payout == "none" and (self.amount is not None or self.eligible_amount is not None):
+            raise ValueError("a benefit without payment has no amount")
         if self.status == "calculated":
-            if self.amount is None or self.eligible_amount is None:
+            if self.payout == "amount" and (self.amount is None or self.eligible_amount is None):
                 raise ValueError("calculated requires candidate and eligible amounts")
-            if self.amount > self.eligible_amount:
+            if self.payout == "amount" and self.amount > self.eligible_amount:
                 raise ValueError("candidate amount cannot exceed eligible amount")
             if not self.condition_results or any(result.status != "pass" for result in self.condition_results):
                 raise ValueError("unresolved or failed conditions cannot yield a calculated amount")

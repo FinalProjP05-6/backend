@@ -161,10 +161,10 @@ def test_hr_approval_without_a_policy_needs_a_reason_and_stays_within_the_reques
 
 def test_program_switches_live_in_one_scenario_table():
     """policy_review and pays_out are both Scenario fields (#111 review): a new program sets both in
-    one place. 의료비: no policy yet but pays out; 차량: neither; unknown/none: tuition defaults."""
+    one place. 의료비: no policy yet but pays out; 차량: reviewed (#122) but pays nothing; unknown/none: tuition defaults."""
     from app.worker.scenarios import pays_out, policy_review
     assert (policy_review("TUITION"), pays_out("TUITION")) == (True, True)
-    assert (policy_review("VEHICLE"), pays_out("VEHICLE")) == (False, False)
+    assert (policy_review("VEHICLE"), pays_out("VEHICLE")) == (True, False)
     assert (policy_review("MEDICAL"), pays_out("MEDICAL")) == (False, True)
     assert (policy_review(None), pays_out(None)) == (True, True)
     assert (policy_review("UNKNOWN"), pays_out("UNKNOWN")) == (True, True)

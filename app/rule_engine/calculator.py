@@ -42,6 +42,9 @@ def _money(request, plan, *, verified_scholarship_basis=False):
     (scholarship_class) 통과값이 판단한다: 감면 방식(tuition_discount)·원문 검산 일치
     (scholarship_amount_reconciled)·항목 부재만 통과하고 직접지급 등은 확인 필요로 남는다.
     additional 계획은 이 값을 지원 항목 합계에서 뺀다."""
+    if plan.kind == "none":
+        # 지급액이 없는 지원(#122): 신청 금액·실납입액을 보지 않고, 0원으로도 만들지 않는다.
+        return "pass", None, None, "지급액이 없는 지원이라 금액을 산정하지 않습니다."
     if request.requested_amount.state != "available":
         return "review", None, None, "신청 금액을 확정할 수 없습니다."
     if plan.kind == "fixed":
@@ -378,6 +381,7 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         status=status,
         result_code=code,
         amount=candidate if status == "calculated" else None,
+        payout="none" if plan.kind == "none" else "amount",
         eligible_amount=eligible,
         reasons=reasons,
         condition_results=ordered_results,

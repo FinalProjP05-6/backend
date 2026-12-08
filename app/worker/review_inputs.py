@@ -51,6 +51,10 @@ SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_paym
 UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 DOCUMENT_TYPE_FACT = "extraction.document_type"
+# The document type only once document-ai settled the classification (classification.status
+# extracted). Mixed or multiple pages (MIXED_DOCUMENT_PAGES, MULTIPLE_VEHICLE_DOCUMENTS) stay
+# needs_review, so a policy that checks this fact does not pass the kind (#128 review).
+CLASSIFIED_TYPE_FACT = "extraction.classified_document_type"
 MONEY_FIELDS = ("requested_amount",)  # paid_amount and deductible_amount come from the document only
 DOCUMENT_MONEY_FIELDS = ("paid_amount", "deductible_amount")  # refused in a fixture, never ignored
 # 사규 제13조 장학금등: the scholarship fields of each document type (document-ai schemas/*.yaml).
@@ -124,8 +128,9 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     unknown = sorted(set(facts) - set(input_keys))
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
-    if any(k.startswith((DOCUMENT_PREFIX, "registry.", APPLICATION_PREFIX)) or k == DOCUMENT_TYPE_FACT for k in facts):
-        raise FixtureError("document.*, registry.*, application.* and extraction.document_type values come from "
+    if any(k.startswith((DOCUMENT_PREFIX, "registry.", "employee.", APPLICATION_PREFIX))
+           or k in (DOCUMENT_TYPE_FACT, CLASSIFIED_TYPE_FACT) for k in facts):
+        raise FixtureError("document.*, registry.*, employee.*, application.* and extraction.document_type values come from "
                            "verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
         raise FixtureError("fixture facts must be strings, integers or booleans")
@@ -210,6 +215,22 @@ def _document_type(extraction: dict[str, Any], document: DocumentRef) -> dict[st
             "method": "document_ai_document_type", "evidence_refs": evidence_refs}
 
 
+def _classified_document_type(extraction: dict[str, Any], document: DocumentRef) -> dict[str, Any]:
+    classification = extraction.get("classification")
+    if not isinstance(classification, dict) or not classification.get("status"):
+        return _unavailable("문서 결과에 문서 분류 결과가 없습니다.")
+    refs = [{**document.model_dump(), "evidence_id": evidence_id}
+            for evidence_id in dict.fromkeys(classification.get("evidence_refs") or [])]
+    value = extraction.get("document_type")
+    if classification["status"] == "extracted" and isinstance(value, str) and value.strip():
+        return {"state": "available", "value": value, "reason": "Document AI가 분류를 확정한 문서 종류입니다.",
+                "method": "document_ai_classification", "evidence_refs": refs}
+    code = classification.get("reason_code") or classification["status"]
+    return {"state": "needs_review", "value": None,
+            "reason": f"Document AI가 문서 분류를 확정하지 못했습니다({code}).",
+            "method": "document_ai_classification", "evidence_refs": refs}
+
+
 def _unsupported_layout(extraction: dict[str, Any]) -> bool:
     """True unless document-ai recognized the layout. Either signal is enough: document_type is not one
     of the recognized types (`unknown`, or anything the contract does not list), or the result carries
@@ -283,8 +304,15 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
         elif key == DOCUMENT_TYPE_FACT:
             facts[key] = _document_type(extraction, document)
             sources[key] = {"source": "document", "field": "extraction.document_type"}
+        elif key == CLASSIFIED_TYPE_FACT:
+            facts[key] = _classified_document_type(extraction, document)
+            sources[key] = {"source": "document", "field": "extraction.document_type + extraction.classification"}
         elif key.startswith("registry."):
             facts[key] = _unavailable("학교 명부 조회 전입니다.")
+            sources[key] = {"source": "none"}
+        elif key.startswith("employee."):
+            # 직원 정보와의 대조(#130)가 연결되기 전에는 값이 없다. fixture로 채우지 않는다.
+            facts[key] = _unavailable("직원 정보와 대조하기 전입니다.")
             sources[key] = {"source": "none"}
         elif fixture is not None and key in fixture.facts:
             facts[key] = _fixture_value(fixture, fixture.facts[key])
