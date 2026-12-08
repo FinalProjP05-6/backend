@@ -56,7 +56,7 @@ from app.worker.hr_profiles import FixtureHrProfiles, HrProfileError, HrProfileS
 from app.worker import vehicle_context
 from app.worker.review_inputs import AGE_PREFIX
 
-# 신청일(발급일 기한 등, #127)은 회사 기준 날짜로 센다.
+# 문서 제출일(발급일 기한 등, #127·#135)은 회사 기준 날짜로 센다.
 _KST = ZoneInfo("Asia/Seoul")
 
 log = logging.getLogger("review-worker")
@@ -251,7 +251,7 @@ class _Loaded:
     prior: ReviewResult | None
     storage_key: str | None = None
     item_result: dict | None = None
-    # The claim's applicant (HR lookup) and submission date (KST), #127.
+    # The claim's applicant (HR lookup, #127) and this document's upload date (KST, #135).
     applicant_id: str | None = None
     submitted_on: date | None = None
 
@@ -307,10 +307,12 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         if row is None:
             raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
         claim = session.execute(
-            select(Claim.application, Claim.applicant_id, Claim.created_at).join(Document, Document.claim_id == Claim.id)
+            select(Claim.application, Claim.applicant_id, Document.created_at).join(Document, Document.claim_id == Claim.id)
             .where(Document.id == job.document_id)).one_or_none()
-        application, applicant_id, created_at = claim if claim is not None else (None, None, None)
-        submitted_on = created_at.astimezone(_KST).date() if created_at is not None else None
+        application, applicant_id, uploaded_at = claim if claim is not None else (None, None, None)
+        # The document's own upload date, not the claim's (#135): a certificate re-uploaded after a
+        # supplement request is counted from when it was submitted, not from the first application.
+        submitted_on = uploaded_at.astimezone(_KST).date() if uploaded_at is not None else None
         reuse_key = _reuse_key(job, setup, client, application, row.item_result, extraction=row.extraction,
                                applicant_id=applicant_id, submitted_on=submitted_on)
         prior = session.scalars(
@@ -408,6 +410,7 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
             initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,
             client=client, run_id=job.run_id, result_id=data.result_id,
             attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=contexts, enrich=enrich,
+            request_bundle=vehicle_context.provider_bundle(bundle),
         )
         observations=execute_observations(condition_ids=setup.observation_ids,initial=initial,checked=checked,
             policy=setup.policy,bundle=bundle,client=client,contexts=contexts,run_id=job.run_id,

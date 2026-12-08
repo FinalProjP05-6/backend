@@ -40,9 +40,13 @@ class Outcome:
     # 같은 조건의 확정 AI 판단값. 코드로만 결정됐으면 비어 있다.
     values: tuple = ()
     pass_values: tuple = ()
+    # 앞선 조건 결과로 적용 대상이 아니게 된 조건. 이 조건을 전제로 하는 조건도 적용 대상이 아니다(#135).
+    not_applicable: bool = False
 
 
 def requirement_state(row: Requirement, outcome: Outcome | None) -> Literal["met", "unmet", "unresolved"]:
+    if outcome is not None and outcome.not_applicable:
+        return "unmet"
     if outcome is None or outcome.status is None:
         return "unresolved"
     if not row.values:

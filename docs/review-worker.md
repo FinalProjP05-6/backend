@@ -445,7 +445,8 @@ Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automati
 정책 조건 순서가 실행 순서다. 선행 조건이 미충족이면 그 조건은 적용 대상이 아니고(`not_applicable_condition_ids`), 아직 모르면 미실행(`pending_condition_ids`)으로 남는다.
 
 1. C1 `document_kind`(code+jev, 규칙 우선): Document AI 문서 종류가 `vehicle_registration_certificate`이면 AI 없이 통과한다. 아니면 Decision AI C1을 부른다. 원부·리스/렌트 계약서·보험증권이거나 모델이 확정하지 못하면(`other`·`unknown`) 재제출이다. 전송 승인이 없어 C1을 실행하지 못했으면 재제출이 아니라 HR 확인이다.
-2. 발급일 기한(code): `age_days.document.issue_date`(발급일 → 신청일 KST)가 90일 이하. 넘으면 재제출. 발급일이 확정되지 않았으면(`needs_review`, 예 `IMPLICIT_ISSUE_DATE_CONTEXT`) HR 확인. 규칙 위반이 있으면 Decision AI는 부르지 않는다.
+   - 한 장 확인(code, #135): Document AI 분류 사유가 다른 페이지 섞임(`MIXED_DOCUMENT_PAGES`)이나 등록증 여러 장(`MULTIPLE_VEHICLE_DOCUMENTS`)이면, C1 Jev가 등록증이라고 판단해도 확인 필요(HR)다. 이 조건은 `hold_outcome_on_review`라 다른 조건(발급일·소유 형태·판독)이 위반이어도 결과를 확정하지 않고 HR 확인으로 둔다(섞인 제출본에서 읽은 위반은 믿을 수 없음).
+2. 발급일 기한(code): `age_days.document.issue_date`(발급일 → 그 서류의 제출일 KST)가 90일 이하. 보완 재제출 서류는 다시 올린 날 기준(#135). 넘으면 재제출. 발급일이 확정되지 않았으면(`needs_review`, 예 `IMPLICIT_ISSUE_DATE_CONTEXT`) HR 확인. 규칙 위반이 있으면 Decision AI는 부르지 않는다.
 3. C3 `ownership_type`(C1 통과 후): 단독·공동은 통과, 금융회사·렌트·법인은 불인정, 사유 코드 `C3_COMMERCIAL_ANNOTATION`은 재제출.
 4. C2 `owner_match`: true면 통과, false(한 글자 차이 등)·보류는 HR 확인(VH-D02, 불인정으로 닫지 않음).
 5. C4 `co_owner_match`: C3이 `joint`일 때만. 요청에 같은 문서의 C3 원본 결과(`ownership_result`)를 넣는다. false는 불인정.
@@ -467,8 +468,8 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 ### 배포 설정
 
 - 워커: `REVIEW_EXTRA_POLICY_PATHS=["/srv/review-policies/examples/vehicle_registration_v1.json"]`(이미지 빌드에서 컴파일), `REVIEW_HR_PROFILES_PATH`(선택). 차량 정책 없이 VEHICLE 검수가 켜져 있으면 차량 작업은 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다. compose는 둘 다 기본값으로 넣었고, deploy 저장소 매니페스트에도 같은 값이 필요하다.
-- api: `POLICY_EXTRA_SOURCES`의 VEHICLE 편집 시작점. 게시본은 새 버전명이 필요하지만 차량 정책 버전은 decision-ai 프로필명이라, 이름을 바꾼 게시본은 워커가 쓰지 않고 이미지 정책을 쓴다(경고 `POLICY_VERSION_PINNED`). 차량 기준을 서비스에서 바꿔 실행하려면 decision-ai 프로필 버전과 함께 바꿔야 한다(후속).
-- AI 고정 버전: decision-ai `2ac248c`(미병합 #94→#96→#98→#100 끝, 병합 후 main 커밋으로 재고정), document-ai `35d3c9a`(#195 병합). document-ai #198이 병합되면 발급일이 `extracted`로 나와 90일 규칙이 자동으로 확정된다.
+- api: `POLICY_EXTRA_SOURCES`의 VEHICLE 편집 시작점. 게시에는 새 버전명이 필요하지만 차량 정책 버전은 decision-ai 프로필명이라, bindings의 `version_pinned: true`로 서비스 게시를 막는다(검증·게시 응답 오류 `POLICY_VERSION_PINNED`, #135). 워커도 이름이 다른 게시본은 쓰지 않는다(같은 코드 경고). 차량 기준은 decision-ai 프로필 버전과 함께 개발 배포로 바꾼다.
+- AI 고정 버전: decision-ai `ea65358`(main, #94·#96·#98·#100·#92 병합), document-ai `2d423b7`(main, #198 법정 서식 발급일 포함, #133). 발급일이 `extracted`로 확정되면 90일 규칙이 규칙으로 판정된다.
 
 ### 검증 (2026-12-08, 로컬)
 
@@ -476,3 +477,23 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 - 학자금 실행 정책 6종의 컴파일 해시가 #126 커밋(`13d6c03`)과 같다(`tests/test_vehicle_policy.py`가 고정).
 - 판정 테스트 `tests/test_vehicle_decisions.py`: decision-ai 가상 차량 7건과 실제 `decision_ai.decide`, 모델만 고정 응답. 종단 `tests/test_vehicle_review_e2e.py`: 업로드 → 추출 → 워커 → `review_results` → 상세·목록 API → HR 승인.
 - 실제 Jev 호출과 실제 차량 문서 평가는 이 PR에서 하지 않았다.
+
+### 테스트 결과와 실제 서비스 기본 경로 (#129 리뷰, #135)
+
+- 테스트의 `confirmed`·`recognized`는 **가상 문서에 검토된 문맥(문구 전송 승인, C6 크롭 승인)을 넣은 결과**다(`tests/test_vehicle_review_e2e.py`, `tests/test_vehicle_decisions.py`).
+- 실제 서비스의 새 업로드는 자동 준비 문맥(`REVIEW_AUTOMATIC_CONTEXT`)이나 문맥 없이 돈다. 이때 `text_origin`이 없고 `external_image_reviewed=False`라 **C1 Jev와 C6 Score는 호출되지 않는다.**
+  - C1: Document AI가 등록증으로 분류를 확정하면 규칙으로 통과, 아니면 확인 필요(HR)
+  - C3·C2·C4: 단독·공동명의와 이름 정확 일치는 구조화로 확정, 그 밖(법인 명의, 이름 차이)은 보류(HR)
+  - C6: 호출되지 않아 미실행 → 결과는 `undetermined`·`hr_review`
+- 즉 현재 배포에서 차량 신청은 위반(불인정·재제출)이 규칙·구조화로 확정되는 경우를 빼면 **HR 확인**으로 간다. 자동 `recognized`가 나오려면 문서별 전송 승인 절차(또는 decision-ai #86의 실제 이름 전송 결정)가 필요하다.
+
+### 개인정보 경계 보완 (#135)
+
+- 검수 기록(`review_results.decision_requests`)에는 HR 이름(`applicant_reference`·`spouse_reference`)을 남기지 않고 `*_provided: true`만 남긴다.
+- Decision AI에 넘기는 문서 묶음에서 생년월일 앞 6자리 값을 비운다. 필드 안의 정규화 사본(`normalization`)까지 비우고, 근거 참조는 유지해 C1 발췌에서 그 줄을 계속 뺀다. 판독 원문 줄의 숫자는 Document AI가 이미 `[IDENTIFIER_REDACTED]`로 가린다.
+- 신청자(`employee`)의 상세 조회 응답에서 `owner_birth_date`·`co_owner_birth_date`를 뺀다. HR은 그대로 본다.
+- C6 크롭은 세 대상 칸의 값·라벨 외에 영역 안의 모든 OCR 줄(주소·차대번호 등)을 가린다. OCR이 읽지 못한 글자는 가릴 수 없다.
+  - 식별정보 줄(차대번호·생년월일 값, 주민번호 형태, Document AI가 가린 줄)은 대상 칸과 겹쳐도 항상 가리고, 위치를 모르면 이미지를 만들지 않는다.
+  - 그 밖의 줄은 대상 칸과 겹치면 같은 칸의 재판독일 수 있어 남기고, 위치를 모르면 건너뛴다.
+- 등록원부 C5는 소유자 칸이 없으면 승인 범위에서 소유자·소유 이력 줄만 보내고 식별정보 줄은 뺀다. 고를 줄이 없으면 보내지 않아 decision-ai가 보류한다.
+- Decision AI 응답에는 HR 이름이 들어오지 않는다: 차량 C2·C4의 사유는 고정 문장이고 모델 결과는 확률(Noul)·선택지(Choice)뿐이다.

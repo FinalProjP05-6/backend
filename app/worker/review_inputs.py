@@ -52,12 +52,17 @@ SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_paym
 UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 DOCUMENT_TYPE_FACT = "extraction.document_type"
-# age_days.document.<field>: 문서 날짜 필드에서 신청일(claims.created_at, KST)까지 지난 일수(#127, 발급일 기한).
+# age_days.document.<field>: 문서 날짜 필드에서 그 문서의 제출일(documents.created_at, KST)까지 지난 일수
+# (#127 발급일 기한, #135: 보완 재제출 문서는 다시 올린 날 기준).
 AGE_PREFIX = "age_days.document."
 # The document type only once document-ai settled the classification (classification.status
 # extracted). Mixed or multiple pages (MIXED_DOCUMENT_PAGES, MULTIPLE_VEHICLE_DOCUMENTS) stay
 # needs_review, so a policy that checks this fact does not pass the kind (#128 review).
 CLASSIFIED_TYPE_FACT = "extraction.classified_document_type"
+# Document AI's classification reason code as given (e.g. VEHICLE_DOCUMENT_IDENTIFIED, MIXED_DOCUMENT_PAGES,
+# MULTIPLE_VEHICLE_DOCUMENTS). A policy can send mixed or multiple documents to HR whatever a model
+# later says about the kind (#135).
+CLASSIFICATION_REASON_FACT = "extraction.classification_reason"
 MONEY_FIELDS = ("requested_amount",)  # paid_amount and deductible_amount come from the document only
 DOCUMENT_MONEY_FIELDS = ("paid_amount", "deductible_amount")  # refused in a fixture, never ignored
 # 사규 제13조 장학금등: the scholarship fields of each document type (document-ai schemas/*.yaml).
@@ -132,7 +137,7 @@ def load_fixture(path: Path, *, input_keys: tuple[str, ...]) -> Fixture:
     if unknown:
         raise FixtureError(f"fixture facts not read by the policy: {unknown}")
     if any(k.startswith((DOCUMENT_PREFIX, "registry.", "employee.", APPLICATION_PREFIX))
-           or k in (DOCUMENT_TYPE_FACT, CLASSIFIED_TYPE_FACT) for k in facts):
+           or k in (DOCUMENT_TYPE_FACT, CLASSIFIED_TYPE_FACT, CLASSIFICATION_REASON_FACT) for k in facts):
         raise FixtureError("document.*, registry.*, employee.*, application.* and extraction.document_type values come from "
                            "verified sources, not the fixture")
     if any(not isinstance(v, (str, int, bool)) for v in facts.values()):
@@ -234,6 +239,17 @@ def _classified_document_type(extraction: dict[str, Any], document: DocumentRef)
             "method": "document_ai_classification", "evidence_refs": refs}
 
 
+def _classification_reason(extraction: dict[str, Any], document: DocumentRef) -> dict[str, Any]:
+    classification = extraction.get("classification")
+    code = classification.get("reason_code") if isinstance(classification, dict) else None
+    if not isinstance(code, str) or not code.strip():
+        return _unavailable("문서 결과에 문서 분류 사유가 없습니다.")
+    refs = [{**document.model_dump(), "evidence_id": evidence_id}
+            for evidence_id in dict.fromkeys(classification.get("evidence_refs") or [])]
+    return {"state": "available", "value": code, "reason": "Document AI의 문서 분류 사유 코드입니다.",
+            "method": "document_ai_classification", "evidence_refs": refs}
+
+
 def _unsupported_layout(extraction: dict[str, Any]) -> bool:
     """True unless document-ai recognized the layout. Either signal is enough: document_type is not one
     of the recognized types (`unknown`, or anything the contract does not list), or the result carries
@@ -274,12 +290,12 @@ def _items_complete(extraction: dict[str, Any], fixture: Fixture | None, items: 
 
 
 def _age_days(field: dict[str, Any] | None, document: DocumentRef, submitted_on: date | None) -> dict[str, Any]:
-    """문서 날짜에서 신청일까지의 일수. 날짜가 확정(extracted)이 아니면 그 상태를 그대로 둔다(추정 없음)."""
+    """문서 날짜에서 문서 제출일까지의 일수. 날짜가 확정(extracted)이 아니면 그 상태를 그대로 둔다(추정 없음)."""
     value = _document_value(field, document, "문서 결과에 날짜 필드가 없습니다.")
     if value["state"] != "available":
         return value
     if submitted_on is None:
-        return _unavailable("신청일을 확인할 수 없습니다.")
+        return _unavailable("문서 제출일을 확인할 수 없습니다.")
     try:
         issued = date.fromisoformat(value["value"]) if isinstance(value["value"], str) else None
     except ValueError:
@@ -288,8 +304,8 @@ def _age_days(field: dict[str, Any] | None, document: DocumentRef, submitted_on:
         return {**_unavailable("문서 날짜를 날짜 형식으로 확인할 수 없습니다."), "evidence_refs": value["evidence_refs"]}
     days = (submitted_on - issued).days
     if days < 0:
-        return {**_unavailable("문서 날짜가 신청일보다 늦어 확인이 필요합니다."), "evidence_refs": value["evidence_refs"]}
-    return {"state": "available", "value": days, "reason": "문서 날짜부터 신청일까지 지난 일수입니다.",
+        return {**_unavailable("문서 날짜가 제출일보다 늦어 확인이 필요합니다."), "evidence_refs": value["evidence_refs"]}
+    return {"state": "available", "value": days, "reason": "문서 날짜부터 제출일까지 지난 일수입니다.",
             "method": _BE, "evidence_refs": value["evidence_refs"]}
 
 
@@ -333,6 +349,9 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
         elif key == DOCUMENT_TYPE_FACT:
             facts[key] = _document_type(extraction, document)
             sources[key] = {"source": "document", "field": "extraction.document_type"}
+        elif key == CLASSIFICATION_REASON_FACT:
+            facts[key] = _classification_reason(extraction, document)
+            sources[key] = {"source": "document", "field": "extraction.classification.reason_code"}
         elif key == CLASSIFIED_TYPE_FACT:
             facts[key] = _classified_document_type(extraction, document)
             sources[key] = {"source": "document", "field": "extraction.document_type + extraction.classification"}

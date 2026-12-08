@@ -80,8 +80,8 @@ def test_sole_owner_recognized_by_rule_and_structured_fields(tmp_path, monkeypat
     assert outcome.calculation_result["amount"] is None and outcome.calculation_result["eligible_amount"] is None
     rows = results(outcome)
     assert {k: rows[k]["status"] for k in rows} == {
-        "document_kind": "pass", "issue_date_recent": "pass", "ownership_type": "pass", "owner_match": "pass",
-        "readability": "pass"}
+        "document_kind": "pass", "single_document": "pass", "issue_date_recent": "pass", "ownership_type": "pass",
+        "owner_match": "pass", "readability": "pass"}
     # C1은 Document AI 문서 종류로 확인(AI 미호출), C3·C2는 구조화 확정(모델 미호출). 모델은 C6 하나.
     assert _calls(jev) == ["readability"]
     assert outcome.calculation_result["not_applicable_condition_ids"] == ["co_owner_match", "current_owner"]
@@ -157,8 +157,10 @@ def test_not_a_registration_certificate_asks_for_resubmission(tmp_path, monkeypa
     row = results(outcome)["document_kind"]
     assert row["status"] == "fail" and row["action"] == "resubmit"
     # C1이 등록증이 아니면 C3·C2·C6은 요청하지 않는다(적용 대상 아님).
-    assert {"ownership_type", "owner_match", "readability"} <= set(
+    # C3에 딸린 C4도 적용 대상이 아니다(대기로 남지 않음, #135).
+    assert {"ownership_type", "owner_match", "co_owner_match", "readability"} <= set(
         outcome.calculation_result["not_applicable_condition_ids"])
+    assert "co_owner_match" not in outcome.calculation_result["pending_condition_ids"]
     # C5는 C1이 원부일 때만 요청한다(모델 호출 여부는 HR 대조 상태에 따라 decision-ai가 정함).
     requested = [r["condition_id"] for r in outcome.decision_requests]
     assert ("current_owner" in requested) is c5_called
@@ -255,3 +257,49 @@ def test_birth_dates_are_compared_in_be_and_never_sent_or_recorded(tmp_path, mon
     assert "800101" not in record and "820202" not in record and "가상둘" not in record
     # 크롭 이미지 바이트는 저장하지 않는다(해시만).
     assert all("image_base64" not in r["context"] for r in outcome.decision_requests)
+
+
+def test_decision_ai_receives_the_bundle_without_birth_date_values(tmp_path, monkeypatch):
+    """#135: BE가 대조한 생년월일 앞 6자리는 decision-ai로 넘기는 문서 묶음에서 값을 비운다."""
+    from app.worker.decision import DecisionAiClient
+    sent = []
+    original = DecisionAiClient.decide
+
+    def capture(self, request, **kwargs):
+        sent.append(request["documents"][0])
+        return original(self, request, **kwargs)
+    monkeypatch.setattr(DecisionAiClient, "decide", capture)
+    outcome, _, _ = _run(tmp_path, monkeypatch, "sole", {})
+    assert _calc(outcome) == ("confirmed", "recognized")  # 대조는 BE에서 했으므로 판단은 그대로
+    assert sent and all(json.dumps(doc, ensure_ascii=False).count("800101") == 0 for doc in sent)
+    assert all(doc["extraction"]["fields"]["owner_birth_date"]["status"] == "extracted" for doc in sent)
+
+
+@pytest.mark.parametrize("reason", ["MIXED_DOCUMENT_PAGES", "MULTIPLE_VEHICLE_DOCUMENTS"])
+def test_mixed_or_multiple_documents_go_to_hr_even_when_c1_says_certificate(tmp_path, monkeypatch, reason):
+    """#135(형민님 #129 질문): 분류가 확정되지 않은 혼합·복수 문서는 규칙을 통과하지 못해 C1 Jev로 간다.
+    Jev가 제목만 보고 등록증이라 해도 '한 장 확인' 조건이 확인 필요라 인정되지 않고 HR이 본다."""
+    def mixed(bundle):
+        bundle["extraction"]["classification"].update(status="needs_review", reason_code=reason)
+    outcome, jev, _ = _run(tmp_path, monkeypatch, "sole", {"document_kind": "vehicle_registration_certificate"},
+                           change=mixed)
+    rows = results(outcome)
+    assert rows["document_kind"]["status"] == "pass"           # C1 Jev는 등록증으로 판단
+    assert "document_kind" in _calls(jev)
+    assert rows["single_document"]["status"] == "review"
+    assert rows["single_document"]["reason"] == "다른 페이지가 섞였거나 등록증이 여러 장이라 HR 확인이 필요합니다."
+    assert _calc(outcome) == ("undetermined", "hr_review")
+
+
+def test_mixed_document_stays_with_hr_even_when_another_condition_fails(tmp_path, monkeypatch):
+    """#136 리뷰: 섞인 제출본에서 읽은 발급일이 90일을 넘어도 재제출로 확정하지 않고 HR이 본다."""
+    def mixed_and_old(bundle):
+        bundle["extraction"]["classification"].update(status="needs_review", reason_code="MIXED_DOCUMENT_PAGES")
+        set_field(bundle, "issue_date", raw_value="2026.08.01", normalized_value="2026-08-01", status="extracted",
+                  evidence_refs=["issued"], value_type="date")
+    outcome, _, _ = _run(tmp_path, monkeypatch, "sole", {"document_kind": "vehicle_registration_certificate"},
+                         change=mixed_and_old)
+    rows = results(outcome)
+    assert rows["issue_date_recent"]["status"] == "fail" and rows["single_document"]["status"] == "review"
+    assert _calc(outcome) == ("undetermined", "hr_review")
+    assert "먼저 확인이 필요한 조건이 있어 위반 판정을 확정하지 않았습니다." in outcome.calculation_result["reasons"]

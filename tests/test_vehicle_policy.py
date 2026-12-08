@@ -15,7 +15,7 @@ from app.rule_engine.policy_loader import load_policy_bytes, parse_policy_yaml
 from app.worker.compile_tuition_jev_policy import compile_policy as compile_tuition_jev
 from app.worker.hr_profiles import FixtureHrProfiles, HrProfileError
 from app.worker.vehicle_context import readability_region
-from tests.vehicle_review_support import EXAMPLES, SERVICE_EVAL, compiled_policy, synthetic
+from tests.vehicle_review_support import EXAMPLES, SERVICE_EVAL, compiled_policy, set_field, synthetic
 
 AUTHORING = EXAMPLES / "vehicle_registration_v1_authoring.yaml"
 BINDINGS = EXAMPLES / "vehicle_registration_v1_bindings.yaml"
@@ -40,9 +40,9 @@ def test_vehicle_policy_compiles_as_a_no_amount_policy_with_design_clauses():
     assert {c.chunk_id for c in definition.clauses} >= {
         "VH-D01-OWNER", "VH-D02-IDENTITY", "VH-D03-JOINT", "VH-D04-LEASE", "VH-D05-RENTAL",
         "VH-D06-CURRENT", "VH-D07-COMMERCIAL", "VH-D08-CORPORATE"}
-    # 실행 순서 = 정책 순서: C1 → 발급일 → C3 → C2 → C4 → C5 → C6.
+    # 실행 순서 = 정책 순서: C1 → 한 장 확인 → 발급일 → C3 → C2 → C4 → C5 → C6.
     assert [c.id for c in definition.conditions] == [
-        "document_kind", "issue_date_recent", "ownership_type", "owner_match", "co_owner_match",
+        "document_kind", "single_document", "issue_date_recent", "ownership_type", "owner_match", "co_owner_match",
         "current_owner", "readability"]
     # 차종·용도는 현업 미확정: 실행 조건이 아니다.
     assert not any("vehicle_type" in c.id or "usage" in c.id for c in definition.conditions)
@@ -239,6 +239,43 @@ def test_readability_region_covers_the_three_fields_and_masks_identifiers():
     assert all(box != [235, 180, 325, 205] for box in region["redactions"])
 
 
+def test_readability_region_masks_every_other_line_such_as_an_address():
+    """#135: 대상 칸 사이의 주소(사용본거지) 같은 줄도 가린다. 대상 라벨은 남기고, 대상 칸과 겹치는 다른
+    판독(같은 칸의 재판독)은 대상 값을 덮지 않게 가리지 않는다."""
+    bundle = _positioned(synthetic("sole"))
+    evidence = bundle["extraction"]["evidence"]
+    owner = next(e for e in evidence if e["id"] == "owner")
+    evidence += [{**owner, "id": "address", "text": "가상시 가상구 가상로 1", "bbox": [235, 215, 420, 235]},
+                 {**owner, "id": "owner-reread", "text": "가상소유자", "bbox": [236, 181, 324, 204]}]
+    region = readability_region(bundle, (1000, 1200))
+    assert [235, 215, 420, 235] in region["redactions"]                       # 주소
+    assert [30, 130, 120, 155] in region["redactions"]                        # 차대번호 라벨도 대상 밖
+    assert all(box not in region["redactions"] for box in (
+        [30, 80, 120, 105], [30, 180, 120, 205],                              # 대상 라벨(차량번호·소유자)
+        [236, 181, 324, 204]))                                                # 대상 칸과 겹치는 재판독
+
+
+def test_identifier_lines_are_masked_even_when_they_overlap_the_owner_cell():
+    """#136 리뷰(형민님 P1): 소유자 성명과 생년월일이 같은 줄이라 상자가 겹쳐도 생년월일 줄은 가린다."""
+    bundle = _positioned(synthetic("sole"))
+    owner = next(e for e in bundle["extraction"]["evidence"] if e["id"] == "owner")
+    bundle["extraction"]["evidence"].append({**owner, "id": "birth", "text": "[IDENTIFIER_REDACTED]",
+                                             "bbox": [300, 182, 420, 204], "privacy_redacted": True})
+    set_field(bundle, "owner_birth_date", status="extracted", normalized_value="800101",
+              evidence_refs=["birth"], value_evidence_refs=["birth"])
+    assert [300, 182, 420, 204] in readability_region(bundle, (1000, 1200))["redactions"]
+
+
+def test_unlocated_identifier_line_stops_the_crop_but_other_lines_do_not():
+    """식별정보 줄은 위치를 모르면 이미지를 만들지 않는다. 그 밖의 줄은 위치를 몰라도 크롭을 막지 않는다."""
+    bundle = _positioned(synthetic("sole"))
+    next(e for e in bundle["extraction"]["evidence"] if e["id"] == "vin").pop("bbox")  # 차대번호 값
+    assert readability_region(bundle, (1000, 1200)) is None
+    other = _positioned(synthetic("sole"))
+    next(e for e in other["extraction"]["evidence"] if e["id"] == "registered").pop("bbox")
+    assert readability_region(other, (1000, 1200)) is not None
+
+
 def test_readability_region_is_none_when_a_field_is_not_located():
     bundle = _positioned(synthetic("sole"))
     bundle["extraction"]["fields"]["issue_date"]["value_evidence_refs"] = []
@@ -247,6 +284,94 @@ def test_readability_region_is_none_when_a_field_is_not_located():
     unlocated = _positioned(synthetic("sole"))
     next(e for e in unlocated["extraction"]["evidence"] if e["id"] == "plate").pop("bbox")
     assert readability_region(unlocated, (1000, 1200)) is None
+
+
+# --- #135 보완 -----------------------------------------------------------------------------------
+
+def test_single_confirmation_policy_with_a_guarded_limit_compiles_instead_of_crashing():
+    """선택 기준 없는 단일 인정형 정책에서 selector가 있는 한도를 검사가 참조해도 AttributeError가 아니라
+    정상 컴파일된다. 다른 구분 값이면 확인 필요로 남는 보조 검사가 붙는다."""
+    import yaml
+    authoring = yaml.safe_load(AUTHORING.read_text())
+    authoring["inputs"] += [
+        {"id": "x_amount", "label": "가상 금액", "fact_key": "document.x_amount", "data_type": "integer", "unit": "KRW"},
+        {"id": "x_kind", "label": "가상 구분", "fact_key": "document.x_kind", "data_type": "string"}]
+    condition = next(c for c in authoring["conditions"] if c["id"] == "issue_date_recent")
+    condition["limits"] = [{"id": "cap", "selector": {"input_id": "x_kind", "equals": "a"}, "label": "가상 한도",
+                            "amount_krw": 100, "basis": "가상", "period": "연간", "reference_year": 2026,
+                            "status": "원문확인"}]
+    content = yaml.safe_dump(authoring, allow_unicode=True, sort_keys=False).encode()
+    bindings = _bindings()
+    bindings["authoring_sha256"] = hashlib.sha256(content).hexdigest()
+    next(c for c in bindings["conditions"] if c["id"] == "issue_date_recent")["checks"].append(
+        {"kind": "limit", "field": "x_amount", "maximum_ref": "conditions.issue_date_recent.limits.cap.amount_krw"})
+    checks = next(c for c in compile_authoring_bytes(content, bindings).definition.conditions
+                  if c.id == "issue_date_recent").checks
+    guarded = [b for b in checks if b.kind == "limit" and b.when]
+    assert [(g.field, g.equals) for g in guarded[0].when] == [("document.x_kind", "a")]
+    assert any(b.kind == "allowed_values" and b.field == "document.x_kind" and b.on_miss == "review" for b in checks)
+
+
+def test_empty_hr_profiles_setting_turns_it_off(monkeypatch):
+    from app.config import Settings
+    monkeypatch.setenv("REVIEW_HR_PROFILES_PATH", "")
+    assert Settings(database_url="x").review_hr_profiles_path is None
+    monkeypatch.setenv("REVIEW_HR_PROFILES_PATH", "/srv/hr.json")
+    assert str(Settings(database_url="x").review_hr_profiles_path) == "/srv/hr.json"
+
+
+def test_current_owner_on_a_ledger_uses_only_owner_history_lines():
+    """#136 리뷰: 원부 C5는 승인 범위의 소유자·이력 줄만 보낸다. 차량번호·차대번호·생년월일 줄은 빼고,
+    고를 줄이 없으면 비워 decision-ai가 보류한다."""
+    from app.worker.automatic_context import TextApproval
+    from app.worker.vehicle_context import text_context
+    bundle = synthetic("ledger")
+    evidence = bundle["extraction"]["evidence"]
+    evidence.append({**evidence[0], "id": "birth", "text": "소유자 생년월일 800101-1******"})
+    every = [e["id"] for e in evidence]
+    approval = TextApproval(evidence_ids=every, text_origin="synthetic", external_text_reviewed=True,
+                            readability="readable")
+    refs = [r["evidence_id"] for r in text_context("current_owner", bundle, approval)["evidence_refs"]]
+    assert refs == ["owner-final", "history-1", "history-2"]
+    titles_only = TextApproval(evidence_ids=["title", "plate"], text_origin="synthetic", external_text_reviewed=True,
+                               readability="readable")
+    assert text_context("current_owner", bundle, titles_only)["evidence_refs"] == []
+    # 등록증의 소유자 조건은 계속 소유자 칸 줄만 쓴다.
+    sole = synthetic("sole")
+    approval = TextApproval(evidence_ids=[e["id"] for e in sole["extraction"]["evidence"]], text_origin="synthetic",
+                            external_text_reviewed=True, readability="readable")
+    assert [r["evidence_id"] for r in text_context("owner_match", sole, approval)["evidence_refs"]] == ["owner"]
+
+
+def test_stored_requests_keep_only_whether_an_hr_name_was_given():
+    from app.worker.decision_flow import stored_request
+    request = {"context": {"applicant_reference": "가상직원", "spouse_reference": "가상배우자",
+                           "identity_corroboration_reviewed": True, "image_base64": "x"},
+               "documents": [{"extraction": {"document_id": "D", "extraction_run_id": "R"}}]}
+    context = stored_request(request, 1)["context"]
+    assert context == {"identity_corroboration_reviewed": True, "applicant_reference_provided": True,
+                       "spouse_reference_provided": True}
+    assert "applicant_reference_provided" not in stored_request({**request, "context": {}}, 1)["context"]
+
+
+def test_decision_ai_bundle_has_no_birth_date_values_but_keeps_their_lines():
+    from app.worker.vehicle_context import provider_bundle
+    from tests.vehicle_review_support import set_field
+    bundle = synthetic("sole")
+    set_field(bundle, "owner_birth_date", raw_value="800101", normalized_value="800101", status="extracted",
+              evidence_refs=["first"], value_evidence_refs=["first"], candidates=[{"value": "800101"}],
+              normalization={"raw_value": "800101", "normalized_value": "800101", "status": "extracted",
+                             "version": "test"})
+    sent = provider_bundle(bundle)
+    assert "800101" not in json.dumps(sent, ensure_ascii=False)
+    for layer in ("extraction", "review"):
+        field = sent[layer]["fields"]["owner_birth_date"]
+        assert (field["raw_value"], field["normalized_value"], "candidates" in field) == (None, None, False)
+        assert field["normalization"] == {"status": "extracted", "version": "test"}
+        assert field["value_evidence_refs"] == ["first"]
+        assert bundle[layer]["fields"]["owner_birth_date"]["normalized_value"] == "800101"  # 원본은 그대로
+    tuition = {"extraction": {"scenario_id": "tuition", "fields": {}}, "review": {"fields": {}}}
+    assert provider_bundle(tuition) is tuition
 
 
 # --- HR 기준 정보 파일 ----------------------------------------------------------------------------
