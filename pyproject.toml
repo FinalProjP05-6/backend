@@ -46,7 +46,7 @@ extract = [
 [tool.uv.sources]
 # Document AI main (#193 장학금·실납부액 검산, #196·#197·#201 의료비, #198 차량 발급일, #205 새 학자금 양식),
 # pinned for the workers.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "0de7cce50033d1dc969c09a97789f76725635895" }
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "762d9e5e56c541d4a4bf593e08bf6be73761d231" }
 
 # Decision AI main after the vehicle stack (#94·#96·#98·#100·#92: C1~C7, #97 eligibility), pinned for
 # the review-worker only.
