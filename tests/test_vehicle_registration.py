@@ -254,7 +254,9 @@ def test_reread_candidates_reach_hr_but_recovery_stays_in_the_database(client, u
 def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, upload, vehicle_setup,
                                                                    name, ownership, status):
     """#122: C1 document kind and C6 key fields by rule, C3 ownership by Decision AI (structured, no
-    model call). A vehicle pays nothing: even a fully passed check has no amount, not 0."""
+    model call). A vehicle pays nothing: even a fully passed check has no amount, not 0. Needs the
+    review dependency group (decision-ai), like the review-worker image; CI without it skips."""
+    pytest.importorskip("decision_ai")
     up = upload(make_pdf(marker=f"review-{name}"), application=VEHICLE)
     result = _read_and_review(up, vehicle_setup, name, StructuredOwnership())
     assert result.policy_ref["policy_version"] == VEHICLE_POLICY
