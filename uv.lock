@@ -131,11 +131,11 @@ dev = [
     { name = "moto", extras = ["s3"], specifier = ">=5.2.5" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]
-extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=7564ce0451eb2d474b312ccb5aedc01dcd5c213b" }]
+extract = [{ name = "skala-document-ai", extras = ["ocr", "preprocess"], git = "https://github.com/FinalProjP05-6/document-ai?rev=35d3c9a5d7d61f56c045faa9ab444525542ba5f1" }]
 review = [
     { name = "pymupdf", specifier = ">=1.26,<2" },
-    { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=7923407cf320dae59ced0c3c78d3d5dcf10b40fe" },
-    { name = "skala-document-ai", git = "https://github.com/FinalProjP05-6/document-ai?rev=7564ce0451eb2d474b312ccb5aedc01dcd5c213b" },
+    { name = "skala-decision-ai", git = "https://github.com/FinalProjP05-6/decision-ai?rev=ea65358f91c196fb37d0291cbde6cc53270bc5a4" },
+    { name = "skala-document-ai", git = "https://github.com/FinalProjP05-6/document-ai?rev=35d3c9a5d7d61f56c045faa9ab444525542ba5f1" },
 ]
 
 [[package]]
@@ -1401,7 +1401,7 @@ wheels = [
 [[package]]
 name = "skala-decision-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/decision-ai?rev=7923407cf320dae59ced0c3c78d3d5dcf10b40fe#7923407cf320dae59ced0c3c78d3d5dcf10b40fe" }
+source = { git = "https://github.com/FinalProjP05-6/decision-ai?rev=ea65358f91c196fb37d0291cbde6cc53270bc5a4#ea65358f91c196fb37d0291cbde6cc53270bc5a4" }
 dependencies = [
     { name = "pydantic" },
     { name = "python-dotenv" },
@@ -1412,7 +1412,7 @@ dependencies = [
 [[package]]
 name = "skala-document-ai"
 version = "0.1.0"
-source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=7564ce0451eb2d474b312ccb5aedc01dcd5c213b#7564ce0451eb2d474b312ccb5aedc01dcd5c213b" }
+source = { git = "https://github.com/FinalProjP05-6/document-ai?rev=35d3c9a5d7d61f56c045faa9ab444525542ba5f1#35d3c9a5d7d61f56c045faa9ab444525542ba5f1" }
 dependencies = [
     { name = "pymupdf" },
     { name = "pyyaml", version = "6.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-7-backend-extract'" },

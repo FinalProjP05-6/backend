@@ -1,0 +1,115 @@
+# 자동차등록증(VEHICLE) 차량 인정 기준 — backend #127
+# 구분: 조항 VH-D01~D08은 모두 프로젝트 설계(decision-ai #97, 출처 TEAM_ASSUMPTION)이며 사규 원문이 아닙니다(사규 미확인).
+# 발급일 기한 90일도 팀 가정입니다. 차종·용도 허용 기준은 현업 미확정이라 실행하지 않습니다(아래 provisions).
+# 규정 버전은 decision-ai 차량 프로필과 같아야 합니다(decision-ai가 요청의 policy_version으로 차량 질문·조항을 고름).
+# 지급액이 없는 인정형(kind: confirmation)입니다. 인정·불인정·재제출·HR 확인은 권고이고 최종 결정은 HR입니다.
+schema_version: rule-policy-authoring-v6-draft
+name: 자동차등록증 본인 차량 확인 기준 (프로젝트 설계 · 사규 미확인)
+program_code: VEHICLE
+policy_version: VH-DESIGN-20261207-v1-draft
+review_status: 검토완료
+execution_enabled: false
+source:
+  # 사규 원문이 없어 decision-ai의 설계 조항 파일(고정 커밋 2ac248c)을 기준 원본으로 둡니다.
+  filename: decision-ai/decision_ai/data/policies.yml
+  sha256: 28544c93db2a20584f11c2d121bed41b0064065bfab1a8fc8d7ac238dbabcf04
+  section: VH-D01~D08 차량 인정 기준 (프로젝트 설계, 사규 미확인)
+  revision_date: null
+  effective_date: null
+benefits:
+- id: vehicle_registration
+  label: 자동차등록증 본인 차량 확인 (지급액 없음)
+  kind: confirmation
+  clause: VH-D01~D08 (프로젝트 설계 · 사규 미확인)
+  period: null
+inputs:
+- id: document_type
+  label: Document AI가 분류를 확정한 문서 종류 (혼합·복수 페이지면 확인 필요)
+  fact_key: extraction.classified_document_type
+  data_type: string
+- id: issue_age_days
+  label: 발급일부터 신청일까지 지난 일수
+  fact_key: age_days.document.issue_date
+  data_type: integer
+  unit: days
+conditions:
+- id: document_kind
+  label: 자동차등록증 여부 (C1)
+  clauses:
+  - 문서 종류 확인 (프로젝트 설계)
+  status: 원문확인
+  criteria:
+  - 제출 문서는 자동차등록증이어야 합니다. Document AI가 자동차등록증으로 분류를 확정하면 규칙으로 확인하고, 아니면 Decision AI C1로 문서 종류를 봅니다.
+  - 등록증에 다른 페이지가 섞였거나(MIXED_DOCUMENT_PAGES) 등록증이 여러 장이면(MULTIPLE_VEHICLE_DOCUMENTS) 분류가 확정되지 않아 규칙으로 통과하지 않습니다(#128 리뷰).
+  - 등록원부·리스/렌트 계약서·보험증권이거나 종류를 확정하지 못하면(모델 보류) 재제출을 요청합니다. 판단을 실행하지 못했으면 HR이 확인합니다.
+  notes:
+  - 원문확인은 설계 문서 기준 확인이라는 뜻이며 사규 원문 확인이 아닙니다.
+  support:
+  - vehicle_registration_certificate
+- id: issue_date_recent
+  label: 발급일 기한
+  clauses:
+  - 발급일 기한 (팀 가정)
+  status: 원문확인
+  criteria:
+  - 발급일부터 신청일까지 90일 이내여야 합니다. 지나면 새 등록증 재제출을 요청합니다.
+  - 발급일이 확정되지 않았으면(확인 필요·미기재) HR이 확인합니다. 값을 추정하지 않습니다.
+  notes:
+  - 90일은 팀 가정이며 사규 미확인입니다.
+  day_limit:
+    input_id: issue_age_days
+    maximum_days: 90
+- id: ownership_type
+  label: 소유 형태 (C3)
+  clauses:
+  - VH-D01·D04·D05·D07·D08
+  status: 원문확인
+  criteria:
+  - 본인 단독(sole_individual)·공동명의(joint)는 다음 조건으로 넘어가고, 금융회사(리스)·렌트·일반 법인 명의는 인정하지 않습니다.
+  - 상품용 표기(C3_COMMERCIAL_ANNOTATION)가 있으면 인정하지 않고 재제출을 요청합니다.
+  support:
+  - sole_individual
+  - joint
+  exclude:
+  - financial_company
+  - rental
+  - corporate
+- id: owner_match
+  label: 소유자와 신청 직원 동일인 (C2)
+  clauses:
+  - VH-D01·D02
+  status: 원문확인
+  criteria:
+  - 소유자 표기가 HR 직원 정보와 같고 생년월일 앞 6자리가 일치해야 합니다. 대조는 BE가 하고 Decision AI에는 확인 여부만 보냅니다.
+  - 한 글자라도 다른 이름, 판단 보류는 HR이 확인합니다(불인정으로 닫지 않음).
+- id: co_owner_match
+  label: 공동소유자가 HR 등록 배우자 (C4)
+  clauses:
+  - VH-D02·D03
+  status: 원문확인
+  criteria:
+  - 공동명의(C3 joint)일 때만 봅니다. 다른 공동소유자가 HR에 등록된 배우자여야 합니다. 지분 요건은 없습니다.
+  - 배우자가 아닌 가족·제3자로 판단되면 인정하지 않습니다. 판단 보류는 HR이 확인합니다.
+- id: current_owner
+  label: 현재 소유 (C5)
+  clauses:
+  - VH-D06
+  status: 원문확인
+  criteria:
+  - 소유 이력 문서(등록원부)에서만 봅니다. 등록증에는 실행하지 않습니다.
+- id: readability
+  label: 판독 가능성 (C6)
+  clauses:
+  - 판독 가능성 (프로젝트 설계)
+  status: 원문확인
+  criteria:
+  - 차량번호·소유자·발급일 세 칸을 읽을 수 없으면(C6 false) 재제출을 요청합니다. 점수가 중간이면 HR이 확인합니다.
+provisions:
+- id: vehicle_type_usage
+  label: 차종·용도 허용 기준 (현업 미확정)
+  clause: 현업 미확정
+  criteria:
+  - 허용 차종·용도가 정해지지 않아 규칙으로 검사하지 않습니다. 등록증 확인 단계에서 HR이 원문으로 봅니다.
+  notes:
+  - 2026-12-08 기준 Document AI는 차종·용도 값을 출력하지 않습니다(라벨 위치 구분에만 씀). 기준과 추출이 정해지면 조건으로 추가합니다.
+open_questions: []

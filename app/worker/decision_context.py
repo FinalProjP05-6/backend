@@ -70,6 +70,10 @@ class DecisionContexts:
         approval_key = self._key("document_approval", target, policy.model_dump(mode="json"),
             bundle_sha256(bundle["extraction"], bundle["review"]), submission_id)
         approval = self.approvals.get(approval_key)
+        from app.worker import vehicle_context
+        if vehicle_context.is_vehicle(bundle) and condition_id in vehicle_context.TEXT_CONDITIONS:
+            # 자동차등록증(#127): 같은 승인 범위에서 조건별(문서 종류·소유자 칸) 발췌를 고른다.
+            return vehicle_context.text_context(condition_id, bundle, approval.text if approval else None)
         if condition_id in IMAGE_CONDITIONS:
             from app.worker.decision_material import build_image_context
             return build_image_context(condition_id, bundle, approval, source_path)

@@ -53,6 +53,13 @@ class DurationLimit(AuthoringModel):
     starts: Literal["다음 학기"]
 
 
+class DayLimit(AuthoringModel):
+    """일수 상한(#127, 예: 발급일로부터 신청일까지 90일 이내). 입력은 일 단위 정수다."""
+
+    input_id: LocalId
+    maximum_days: Count
+
+
 class TermLimit(AuthoringModel):
     id: LocalId
     selector: InputSelector | None = None
@@ -66,10 +73,10 @@ class Benefit(AuthoringModel):
     id: LocalId
     selector: InputSelector | None = None
     label: Identifier
-    # none: 지급액이 없는 지원(예: 차량 보유 비과세 확인, #122). 조건 결과로만 판정하고 금액을 만들지 않는다.
-    kind: Literal["fixed", "reimbursement", "none"]
+    # confirmation(#127): 지급액 없이 요건 충족만 확인하는 인정형(예: 자동차등록증).
+    kind: Literal["fixed", "reimbursement", "confirmation"]
     clause: Identifier
-    period: Period
+    period: Period | None
     amount_krw: Count | None = None
     amount_basis: Identifier | None = None
     years: Count | None = None
@@ -84,8 +91,13 @@ class Benefit(AuthoringModel):
             raise ValueError("정액 지급액은 확정된 원 단위 정수가 필요합니다.")
         if self.kind == "reimbursement" and (self.amount_basis is None or self.amount_krw is not None):
             raise ValueError("실비는 고정 지급액 대신 지급 기준을 작성합니다.")
-        if self.kind == "none" and (self.amount_krw is not None or self.amount_basis is not None or self.term_limits):
-            raise ValueError("지급 없음은 지급액·지급 기준·학기 한도를 작성하지 않습니다.")
+        if self.kind == "confirmation" and (
+            self.amount_krw is not None or self.amount_basis is not None or self.term_limits
+            or self.payments_per_year is not None
+        ):
+            raise ValueError("인정형에는 지급액·지급 기준·지급 횟수를 작성하지 않습니다.")
+        if self.kind != "confirmation" and self.period is None:
+            raise ValueError("지급 표에는 지급 주기가 필요합니다.")
         if (self.age_min is None) != (self.age_max is None):
             raise ValueError("나이 범위는 시작과 끝을 함께 작성합니다.")
         if self.age_min is not None and self.age_min > self.age_max:
@@ -151,6 +163,7 @@ class AuthoringCondition(AuthoringModel):
     criteria: list[Identifier] = Field(min_length=1)
     notes: list[Identifier] = Field(default_factory=list)
     count_limit: CountLimit | None = None
+    day_limit: DayLimit | None = None
     support: list[Identifier] = Field(default_factory=list)
     exclude: list[Identifier] = Field(default_factory=list)
     review: list[Identifier] = Field(default_factory=list)
@@ -215,6 +228,7 @@ class AuthoringPolicy(AuthoringModel):
             if selector.equals is not None and type(selector.equals) is not expected:
                 raise ValueError("대상 선택 값의 타입이 연결된 입력 타입과 다릅니다.")
         thresholds = [row.count_limit for row in self.conditions if row.count_limit is not None]
+        thresholds += [row.day_limit for row in self.conditions if row.day_limit is not None]
         thresholds += [row.duration_limit for row in self.provisions if row.duration_limit is not None]
         for threshold in thresholds:
             if threshold.input_id not in inputs or inputs[threshold.input_id].data_type != "integer":
@@ -236,7 +250,7 @@ def validate_authoring_policy(
             name
             for model in (AuthoringPolicy, Benefit, TermLimit, AmountLimit, Provision, PendingCondition,
                           AuthoringSource, PreviousReference, AuthoringCondition, InputBinding,
-                          InputSelector, CountLimit, DurationLimit)
+                          InputSelector, CountLimit, DurationLimit, DayLimit)
             for name in model.model_fields
         }
         locations = []
@@ -254,6 +268,7 @@ def validate_authoring_policy(
                 "period": "주기는 반기별·분기별·학기별·연간·월별·일회 중에서 선택하세요.",
                 "maximum": "최대 횟수에는 비음수 정수를 입력하세요.",
                 "minimum_days": "기준 일수에는 비음수 정수를 입력하세요.",
+                "maximum_days": "최대 일수에는 비음수 정수를 입력하세요.",
             }.get(last, "값의 타입과 기준 간 연결을 확인하세요.")
             locations.append((path or "정책표 전체") + ": " + hint)
         raise PolicyValidationError(

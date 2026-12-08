@@ -29,5 +29,7 @@
 [사규 기반 학자금 연동 작성표](examples/tuition_integration_authoring.yaml)와 [연동 연결 설정](examples/tuition_integration_bindings.yaml)은 **국내 일반 4년제 대학 실비 일부 기준**의 개발용 예제다. 원문의 지원/제외 항목·최대 8학기를 보존하고, 생략한 자동 검사·미합의 내용은 필수 연동 전제 검토로 구분한다. 사규 전체를 구현한 운영 정책이 아니다. 공식 버전·RAG 조항 ID를 대신하지 않는 `TUITION-INTEGRATION-v2-draft`를 사용한다. 운영 `policies/runtime/`에는 넣지 않으며 경로를 직접 지정해 컴파일한다. 입력 연결 제안·컴파일 명령·검증 범위는 [학자금 연동 예제 안내](../docs/rule-engine/execution.md#사규-기반-학자금-연동-예제)를 따른다.
 
 
+[자동차등록증 작성표](examples/vehicle_registration_v1_authoring.yaml)와 [실행 연결](examples/vehicle_registration_v1_bindings.yaml)(#127)은 지급액이 없는 인정형(`kind: confirmation`) 정책이다. 조항 VH-D01~D08은 **프로젝트 설계(decision-ai #97, `TEAM_ASSUMPTION`)이며 사규 원문이 아니다**. 발급일 90일은 팀 가정, 차종·용도 허용 기준은 현업 미확정이라 실행 조건이 아니다(`provisions`에 기록). 규정 버전은 decision-ai 차량 프로필과 같은 `VH-DESIGN-20261207-v1-draft`다. 판정 흐름은 [review-worker 문서](../docs/review-worker.md#자동차등록증vehicle-검수-127)를 따른다.
+
 검증·미리보기 명령: `uv run python -m app.rule_engine.policy_review policies/drafts/tuition_v1.yaml`.
 작성 형식 검증과 실행 보류를 구분하고, `--previous`로 동일 형식의 이전 정책과 비교한다. 명령 성공은 실제 실행 준비나 승인을 뜻하지 않는다. 상세 사용법은 작성 안내를 따른다.

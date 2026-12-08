@@ -95,13 +95,13 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         policies/examples/tuition_automatic_v3_authoring.yaml \
         --bindings policies/examples/tuition_automatic_v3_bindings.yaml \
         --runtime-output /srv/review-policies/examples/tuition_automatic_v3.json --require-executable
-# #122: 차량 검수 설계 정책(VH-DESIGN, 팀 설계안·지급 없음). REVIEW_EXTRA_POLICY_PATHS로 선택한다.
-RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
-        policies/examples/vehicle_design_authoring.yaml \
-        --bindings policies/examples/vehicle_design_bindings.yaml \
-        --runtime-output /srv/review-policies/examples/vehicle_design.json --require-executable
 RUN python -m app.worker.compile_tuition_jev_policy --examples policies/examples \
         --output /srv/review-policies/examples/tuition_automatic_jev.json
+# #127: 자동차등록증 인정 기준(프로젝트 설계 VH-D01~D08, 사규 미확인). REVIEW_EXTRA_POLICY_PATHS로 올린다.
+RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/vehicle_registration_v1_authoring.yaml \
+        --bindings policies/examples/vehicle_registration_v1_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/vehicle_registration_v1.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
 

@@ -41,20 +41,15 @@ class Scenario:
     # so HR approves without an amount and an amount is refused (app/api/claims.py create_decision).
     # Independent of policy_review: 의료비 has no policy yet but pays the approved amount.
     pays_out: bool = True
-    # Where Decision AI gets the questions for this program's AI conditions. True: compiled from the BE
-    # policy (RuntimeConditionProvider, tuition). False: Decision AI's own packaged profile for the
-    # policy version (VEHICLE VH-DESIGN, decision-ai #85/#90), so that policy version must match it.
-    policy_questions: bool = True
 
 
 SCENARIOS: dict[str, Scenario] = {
     "TUITION": Scenario(TUITION, frozenset({EXTRACTION_SCHEMA_VERSION}), frozenset({REVIEW_SCHEMA_VERSION})),
-    # document-ai #177/#185. Reviewed with the vehicle design policy (#122, VH-DESIGN, team assumption):
-    # document kind and key fields by rule, ownership form by Decision AI C3. Nothing is paid (benefit
-    # kind none): HR approves without an amount. Owner match with the employee is not decided yet.
+    # document-ai #177/#185. Reviewed by the vehicle policy (#127, policies/examples/vehicle_registration_v1_*:
+    # project design VH-D01~D08, not 사규): rules + Decision AI C1~C6, recognized / not recognized /
+    # resubmit / HR review. HR still decides; an approval pays nothing.
     "VEHICLE": Scenario(VEHICLE_REGISTRATION, frozenset({"document-vehicle-registration-v3-draft"}),
-                        frozenset({"document-vehicle-review-v2-draft"}), pays_out=False,
-                        policy_questions=False),
+                        frozenset({"document-vehicle-review-v2-draft"}), pays_out=False),
     # document-ai #187. One form (진료비 계산서·영수증), read only: no medical policy yet (a made-up one
     # would be a separate version), so HR reads it. No accurate mode. followup "none" means every
     # field was read; HR still decides (claim_status: anything but reupload/policy wait is hr_review).
@@ -76,15 +71,6 @@ def pays_out(program_code: str | None) -> bool:
     #50) pays out, so approval keeps requiring an amount."""
     try:
         return for_program(program_code).pays_out
-    except UnsupportedProgram:
-        return True
-
-
-def policy_questions(program_code: str | None) -> bool:
-    """Whether Decision AI asks this program's AI conditions with questions from the BE policy (True)
-    or with its packaged profile (False). An unknown program keeps the default."""
-    try:
-        return for_program(program_code).policy_questions
     except UnsupportedProgram:
         return True
 

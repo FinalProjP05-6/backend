@@ -30,6 +30,16 @@ class FrozenPlan(DraftModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
+class Requirement(FrozenPlan):
+    """앞선 조건의 결과가 이 조건의 적용 전제다(#127). 값이 없으면 앞선 조건의 통과가 전제다."""
+
+    condition_id: Identifier
+    values: Annotated[tuple[Scalar, ...], BeforeValidator(_values)] = ()
+
+
+ReasonCode = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")]
+
+
 class DecisionRule(FrozenPlan):
     scope: Literal["all_documents", "all_items"]
     pass_values: Annotated[
@@ -39,6 +49,25 @@ class DecisionRule(FrozenPlan):
     scholarship_mode: Literal["structured", "amount_only"] | None = Field(
         default=None, exclude_if=lambda mode: mode is None
     )
+    # 아래 확장(#127)은 기본값이면 직렬화하지 않는다. 기존 정책의 원본 해시가 바뀌지 않는다.
+    # 앞선 조건 결과가 전제를 충족할 때만 요청하고, 충족하지 않으면 이 조건은 적용 대상이 아니다.
+    requires: Annotated[tuple[Requirement, ...], BeforeValidator(_values)] = Field(
+        default=(), exclude_if=lambda rows: not rows
+    )
+    # 요청 문맥 키 -> 같은 문서의 앞선 조건. 그 조건의 원본 판단 결과를 문맥으로 전달한다.
+    inputs_from: dict[Identifier, Identifier] = Field(
+        default_factory=dict, exclude_if=lambda rows: not rows
+    )
+    # 모델이 실행됐지만 확정하지 못한 결과(보류)의 처리. 미실행(skipped) 보류는 항상 확인 필요다.
+    hold: Literal["review", "resubmit"] = Field(
+        default="review", exclude_if=lambda value: value == "review"
+    )
+    # 확정 판단의 사유 코드가 이 중 하나이면 판단값과 관계없이 재제출 요청 위반이다.
+    resubmit_reason_codes: Annotated[tuple[ReasonCode, ...], BeforeValidator(_values)] = Field(
+        default=(), exclude_if=lambda rows: not rows
+    )
+    # code+jev 조건에서 코드 검사가 모두 통과하면 AI를 부르지 않고 통과한다(규칙 우선).
+    ai_fallback_only: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def unique_values(self):
@@ -47,6 +76,13 @@ class DecisionRule(FrozenPlan):
             raise ValueError(
                 "판단값은 중복하거나 통과·위반에 동시에 지정할 수 없습니다."
             )
+        required = [row.condition_id for row in self.requires]
+        if len(required) != len(set(required)):
+            raise ValueError("같은 선행 조건을 중복 지정할 수 없습니다.")
+        if len(self.resubmit_reason_codes) != len(set(self.resubmit_reason_codes)):
+            raise ValueError("재제출 사유 코드가 중복되었습니다.")
+        if (self.hold != "review" or self.resubmit_reason_codes) and self.scope != "all_documents":
+            raise ValueError("재제출 처리는 문서 단위 판단에만 지정합니다.")
         return self
 
 
@@ -78,24 +114,39 @@ class ApprovalLimitCase(FrozenPlan):
 
 
 class CalculationPlan(FrozenPlan):
-    # none: 지급액 없는 지원(#122). 금액·신청액을 보지 않고 조건 결과로만 판정한다.
-    kind: Literal["reimbursement", "fixed", "none"]
-    amount_condition_id: Identifier
+    # confirmation(#127): 지급액이 없는 인정형(예: 자동차등록증). 금액·분류·한도 필드를 모두 비운다.
+    kind: Literal["reimbursement", "fixed", "confirmation"]
+    amount_condition_id: Identifier | None = None
     classification_condition_id: Identifier | None = None
     fixed_amount_krw: Won | None = None
     # additional은 항목 실납입액에 아직 반영되지 않은 금액만 차감한다.
-    deduction_mode: Literal["additional", "already_reflected"]
-    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"]
-    limit_kind: Literal["none", "fixed"]
+    deduction_mode: Literal["additional", "already_reflected"] | None = None
+    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"] | None = None
+    limit_kind: Literal["none", "fixed"] | None = None
     maximum_krw: Won | None = None
-    exceed: Literal["reduce", "violate"]
+    exceed: Literal["reduce", "violate"] | None = None
     support_labels: Annotated[tuple[Identifier, ...], BeforeValidator(_values)] = ()
     exclude_labels: Annotated[tuple[Identifier, ...], BeforeValidator(_values)] = ()
-    eligible_fact: Identifier
-    candidate_fact: Identifier
+    eligible_fact: Identifier | None = None
+    candidate_fact: Identifier | None = None
+
+    @property
+    def produced_facts(self) -> tuple[Identifier, ...]:
+        """엔진이 만드는 산출 입력 키. 인정형에는 없다."""
+        return tuple(k for k in (self.eligible_fact, self.candidate_fact) if k is not None)
 
     @model_validator(mode="after")
     def validate_plan(self):
+        money = (self.amount_condition_id, self.deduction_mode, self.requested_mode, self.limit_kind,
+                 self.exceed, self.eligible_fact, self.candidate_fact)
+        if self.kind == "confirmation":
+            if (any(v is not None for v in money) or self.classification_condition_id is not None
+                    or self.fixed_amount_krw is not None or self.maximum_krw is not None
+                    or self.support_labels or self.exclude_labels):
+                raise ValueError("인정형에는 금액·분류·한도 기준을 지정하지 않습니다.")
+            return self
+        if any(v is None for v in money):
+            raise ValueError("지급 계산에는 금액 조건·처리 방식·산출 입력이 모두 필요합니다.")
         if set(self.support_labels) & set(self.exclude_labels):
             raise ValueError("지원·제외 분류명이 겹칠 수 없습니다.")
         if self.kind == "reimbursement" and not self.support_labels:
@@ -116,11 +167,6 @@ class CalculationPlan(FrozenPlan):
             raise ValueError(
                 "실비는 분류 조건이 필요하며 고정 지급액을 지정하지 않습니다."
             )
-        if self.kind == "none" and (
-            self.fixed_amount_krw is not None or self.classification_condition_id is not None
-            or self.limit_kind != "none" or self.support_labels or self.exclude_labels
-        ):
-            raise ValueError("지급 없음에는 지급액·항목 분류·금액 한도를 지정하지 않습니다.")
         if (self.limit_kind == "fixed") != (self.maximum_krw is not None):
             raise ValueError("한도 없음과 확정 금액 한도를 명시적으로 구분해야 합니다.")
         return self
@@ -163,6 +209,8 @@ class ConditionDecision(DraftModel):
     condition_status: Literal["classified", "needs_review", "error"]
     value: Scalar | None
     evidence_refs: list[EvidenceRef] = Field(default_factory=list)
+    # 공급자 사유의 고정 코드(예: C3_COMMERCIAL_ANNOTATION, #127). 비어 있으면 직렬화하지 않는다.
+    reason_codes: list[ReasonCode] = Field(default_factory=list, exclude_if=lambda rows: not rows)
 
     @model_validator(mode="after")
     def validate_target(self):

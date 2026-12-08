@@ -62,31 +62,12 @@ class VehicleExtractor:
 
 @pytest.fixture(scope="session")
 def vehicle_setup(tmp_path_factory):
-    """The vehicle design policy (#122), compiled like the review-worker image does."""
-    out = tmp_path_factory.mktemp("vehicle-policy") / "vehicle_design.json"
-    assert policy_review([str(ROOT / "policies/examples/vehicle_design_authoring.yaml"),
-                          "--bindings", str(ROOT / "policies/examples/vehicle_design_bindings.yaml"),
+    """The vehicle policy (#127), compiled like the review-worker image does."""
+    out = tmp_path_factory.mktemp("vehicle-policy") / "vehicle_registration_v1.json"
+    assert policy_review([str(ROOT / "policies/examples/vehicle_registration_v1_authoring.yaml"),
+                          "--bindings", str(ROOT / "policies/examples/vehicle_registration_v1_bindings.yaml"),
                           "--runtime-output", str(out), "--require-executable"]) == 0
     return review.load_setup(out, None)
-
-
-class StructuredOwnership:
-    """decision_ai.decide on the packaged vehicle profile, as DecisionAiClient calls it for VEHICLE
-    (provider None), with a model client that must not be called: C3 settles sole/joint from the
-    owner structure alone (decision-ai #90)."""
-    version = "structured-only"
-
-    def decide(self, request, *, policy=None, plan=None):
-        import decision_ai
-
-        class NoModel:
-            def __getattr__(self, name):
-                raise AssertionError(f"model call {name}")
-        model = decision_ai.CommonDecisionRequest.model_validate(request)
-        return decision_ai.decide(model, provider=None, client=NoModel()).model_dump(mode="json")
-
-    def is_retryable(self, result):
-        return False
 
 
 def _read_and_review(up, setup, name="vehicle_ok", client=None):
@@ -317,39 +298,3 @@ def test_reread_candidates_reach_hr_but_recovery_stays_in_the_database(client, u
     assert [c["normalized_value"] for c in plate["candidates"]] == ["12가3456", "12거3456"]
     row = _row(client, up["claim_id"])
     assert {"field": "vehicle_registration_number", "status": "needs_review"} in row["documents"][0]["attention_fields"]
-
-
-@pytest.mark.parametrize(("name", "ownership"), [
-    ("vehicle_ok", "sole_individual"),     # 개인 단독 명의: C3 passes
-    ("vehicle_joint", "joint"),            # 공동명의: HR checks the co-owner
-])
-def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, upload, vehicle_setup,
-                                                                   name, ownership):
-    """#122: C1 document kind and the required fields by rule, C3 ownership by Decision AI (structured,
-    no model call). Whether the owner is the applying employee is not matched yet, so even a sole owner
-    stays undetermined with owner_identity in review: never a pass on an unchecked owner. A vehicle
-    pays nothing, so there is no amount, not 0. Needs the review dependency group (decision-ai), like
-    the review-worker image; CI without it skips."""
-    pytest.importorskip("decision_ai")
-    up = upload(make_pdf(marker=f"review-{name}"), application=VEHICLE)
-    result = _read_and_review(up, vehicle_setup, name, StructuredOwnership())
-    assert result.policy_ref["policy_version"] == VEHICLE_POLICY
-    [decision] = result.decision_responses
-    assert (decision["condition_id"], decision["judgment"]["value"], decision["decision_method"]) == (
-        "ownership_type", ownership, "structured_fields")
-    calc = result.calculation_result
-    assert (calc["status"], calc["amount"], calc["eligible_amount"], calc["payout"]) == (
-        "undetermined", None, None, "none")
-    by_id = {c["condition_id"]: c["status"] for c in calc["condition_results"]}
-    assert by_id["document_kind"] == "pass"
-    # C1 passes on the settled classification, with document-ai's classification evidence.
-    kind = result.inputs["facts"]["extraction.classified_document_type"]["value"]
-    assert kind["state"] == "available" and kind["evidence_refs"]
-    assert by_id["owner_identity"] == "review"
-    owner = result.inputs["facts"]["employee.vehicle_owner_identity"]
-    assert (owner["source"], owner["value"]["state"]) == ("none", "unavailable")
-    assert by_id["ownership_type"] == ("pass" if ownership == "sole_individual" else "review")
-    assert by_id["required_fields"] == ("pass" if name == "vehicle_ok" else "review")
-    claim = _detail(client, up["claim_id"])
-    assert claim["policy_amount"] is None and claim["screen_status"] == "hr_review"
-

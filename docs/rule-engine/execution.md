@@ -253,7 +253,7 @@ AI 어댑터는 `decision-common-result-v1-draft`와 `decision-common-result-v2-
 ## 계산 기준
 
 - 정액: 선택한 지급 표의 확정액. 실제 자격 조건은 별도 필수 조건으로 모두 통과해야 한다.
-- 지급 없음(`none`, #122): 지급액이 없는 지원(차량 보유 확인). 신청액·실납입액을 보지 않고 조건 결과로만 판정한다. 모두 통과해도 `calculated`에 `amount`·`eligible_amount`는 null이고 결과에 `payout: "none"`이 붙는다(0원이 아니라 금액 개념이 없음). 지급액·분류 목록·금액 한도를 지정하지 않는다.
+- 인정형 결과의 `payout`(#128): 계산 결과에 `payout`을 남긴다. 지급 계획은 `amount`, 인정형(`confirmation`)은 `none`이라 금액이 null이어도 누락과 구분된다. 이전 결과에는 키가 없어 API가 `amount`로 응답한다.
 - 실비: 전체 항목의 실납입액 합계가 납입 총액과 일치하고 목록 완전성·전체 분류가 확인되어야 한다. 지원 항목 합계만 산정한다.
 - 실비 항목 행이 0개면 `items_complete`와 실납입액 값과 상관없이 분류 조건과 금액 산정을 review로 둔다. 분류할 대상이 없는데 "전체 분류 완료"로 통과하거나, 행 합계 0과 실납입액 0원이 일치해 0원으로 확정되지 않게 하기 위해서다. 정액 계획은 항목 행을 요구하지 않는다.
 - 차감: `additional`은 아직 반영되지 않은 차감액을 한 번 빼고, `already_reflected`는 이미 반영된 차감액을 다시 빼지 않는다. 차감 관계·항목 금액 기준이 불명확하면 보류한다.
@@ -349,3 +349,14 @@ J1/J3/J4/J6/J7은 선택 실행 정책에 따라 자동 요청한다. J2/J10은 
 
 
 확정 일반 조건의 원문 근거 게이트: 워커는 completed/classified 일반 조건을 계산에 넣기 전에 비어 있지 않은 document_evidence_refs가 현재 문서·추출 실행과 일치하고 evidence_id가 실제 extraction.evidence에 존재하는지 확인한다. 구조화 장학금도 동일하다. 누락/다른 문서·실행/없는 근거는 DECISION_RESPONSE_MISMATCH 오류로 남기고 확정 금액 계산을 막는다. 미실행·검토 상태에는 확정 근거를 강제하지 않는다.
+
+## 인정형 계산과 조건 간 연결 (#127)
+
+자동차등록증(VEHICLE) 연결을 위해 Rule Engine에 지급액 없는 계산과 조건 간 연결을 추가했다. 지원 종류로 분기하지 않고 정책 필드로만 동작한다. 필드 정의는 [작성 안내](policy-authoring.md#인정형-정책과-조건-간-연결-127), 차량 판정 흐름은 [review-worker](../review-worker.md#자동차등록증vehicle-검수-127)를 따른다.
+
+- `CalculationPlan.kind: confirmation`: 금액 조건·분류·한도·산출 입력이 없다. 모든 필수 조건이 통과하면 `status: confirmed`(`result_code: NORMAL`, `amount`·`eligible_amount` null), 위반이면 `policy_violation`, 나머지는 `undetermined`다. 인정형에만 `outcome`이 붙는다: 재제출 요청 위반(`RuleResult.action: resubmit`)이 하나라도 있으면 `resubmit`, 다른 위반이면 `not_recognized`, 확인 필요·미실행이면 `hr_review`, 통과면 `recognized`. 인정형에는 stage 2 조건을 둘 수 없다.
+- 판단 해석(`app/rule_engine/decision_outcome.py`)은 계산기와 워커가 같이 쓴다. 미완료 판단은 결과를 만들지 않고, 보류는 `hold`, 확정값은 재제출 사유 코드 → 통과값 → 위반값 → 확인 필요 순으로 본다. `ConditionDecision.reason_codes`는 어댑터가 공급자 사유의 `CODE:` 접두에서 읽는다.
+- 선행 조건(`requires`)은 정책에서 앞에 나온 같은 단계 이하 조건만 가리킨다. 워커는 정책 순서대로 요청하며 미충족이면 요청하지 않고(`PREREQUISITE_NOT_MET`) 미확인이면 보류한다(`PREREQUISITE_UNRESOLVED`). 계산기는 같은 규칙으로 `not_applicable_condition_ids`를 만든다. 적용 대상이 아닌 조건의 판단이 전달되면 계산 입력 오류다.
+- 규칙 우선(`ai_fallback_only`): 코드 검사가 모두 통과하면 요청하지 않고(`RESOLVED_BY_RULE`) 통과한다. 코드가 확정하지 못하면 AI 판단이 코드의 확인 필요를 대신하고(코드 위반은 유지), AI가 실행되지 않으면 코드 결과(확인 필요)로 남는다.
+- 구조화 판단 허용(`decision_adapter.STRUCTURED_VALUES`): 장학금(J6) 외에 `ownership_type`(`sole_individual`·`joint`), `owner_match`·`co_owner_match`(`true`). 그 밖의 값은 모델 경로나 보류로만 받는다.
+- 회귀: 확장 필드는 기본값이면 직렬화하지 않는다. 학자금 실행 정책 6종의 컴파일 해시는 확장 전(`13d6c03`)과 같다(`tests/test_vehicle_policy.py::test_tuition_compiled_policies_are_unchanged`).

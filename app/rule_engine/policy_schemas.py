@@ -103,6 +103,8 @@ class PolicyCondition(PolicyModel):
     checks: Annotated[tuple[CheckBlock, ...], BeforeValidator(_sequence)] = ()
     decision: DecisionRule | None = None
     benefit_ids: Annotated[tuple[Identifier, ...], BeforeValidator(_sequence)] = ()
+    # 이 조건의 위반은 불인정이 아니라 재제출 요청이다(#127, 예: 문서 종류·판독 불가·발급일 경과).
+    fail_action: Literal["resubmit"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="before")
     @classmethod
@@ -118,6 +120,10 @@ class PolicyCondition(PolicyModel):
             raise ValueError("조건 안의 조항 참조가 중복되었습니다.")
         if self.method == "jev" and self.checks:
             raise ValueError("jev 전용 조건에는 코드 검사 블록을 넣을 수 없습니다.")
+        if self.decision is not None and self.decision.ai_fallback_only and (
+            self.method != "code+jev" or not self.checks
+        ):
+            raise ValueError("규칙 우선 AI 보조는 코드 검사가 있는 혼합 조건에만 지정합니다.")
         if self.configuration_status == "confirmed":
             if self.method != "jev" and not self.checks:
                 raise ValueError("확정된 코드 조건에는 검사 블록이 필요합니다.")
@@ -165,6 +171,11 @@ class PolicyDefinition(PolicyModel):
         plans = [(None, self.calculation)] if self.calculation is not None else [(case.id, case.plan) for case in self.calculation_cases]
         for case_id, plan in plans:
             by_id = {condition.id: condition for condition in self.conditions}
+            if plan.kind == "confirmation":
+                # 인정형은 금액 조건이 없다. 계산 산출값을 읽는 stage 2 조건도 둘 수 없다.
+                if any(condition.stage == 2 for condition in self.conditions):
+                    raise ValueError("인정형 정책에는 계산 후(stage 2) 조건을 둘 수 없습니다.")
+                continue
             amount = by_id.get(plan.amount_condition_id)
             if amount is None or amount.stage != 2 or amount.method != "code" or (case_id and amount.benefit_ids and case_id not in amount.benefit_ids):
                 raise ValueError("금액 조건은 stage 2 코드 조건이어야 합니다.")
@@ -174,6 +185,22 @@ class PolicyDefinition(PolicyModel):
                     raise ValueError("항목 분류는 stage 1 AI 조건이어야 합니다.")
         if any(condition.method == "code" and condition.decision is not None for condition in self.conditions):
             raise ValueError("코드 전용 조건에는 AI 판단 해석을 지정하지 않습니다.")
+        # 선행 조건·결과 전달은 앞에 나온 문서 단위 조건만 가리킨다(실행 순서 = 정책 순서).
+        earlier: dict[str, PolicyCondition] = {}
+        for condition in self.conditions:
+            rule = condition.decision
+            if rule is not None:
+                for row in rule.requires:
+                    before = earlier.get(row.condition_id)
+                    if before is None or before.stage > condition.stage:
+                        raise ValueError("선행 조건은 같은 단계 이하의 앞선 조건이어야 합니다.")
+                    if row.values and (before.decision is None or before.decision.scope != "all_documents"):
+                        raise ValueError("값 선행 조건은 앞선 문서 단위 AI 조건이어야 합니다.")
+                for source in rule.inputs_from.values():
+                    before = earlier.get(source)
+                    if before is None or before.decision is None or before.decision.scope != "all_documents" or rule.scope != "all_documents":
+                        raise ValueError("결과 전달은 앞선 문서 단위 AI 조건에서만 받을 수 있습니다.")
+            earlier[condition.id] = condition
         clause_ids = [clause.chunk_id for clause in self.clauses]
         condition_ids = [condition.id for condition in self.conditions]
         if len(clause_ids) != len(set(clause_ids)):
@@ -196,10 +223,7 @@ class PolicyDefinition(PolicyModel):
 
     def _validate_case_inputs(self, plans):
         """컴파일러를 거치지 않은 활성 v3도 동일한 실행 가능 범위로 제한한다."""
-        derived = {
-            key for _, plan in plans
-            for key in (plan.eligible_fact, plan.candidate_fact)
-        }
+        derived = {key for _, plan in plans for key in plan.produced_facts}
         case_map = {case.id: case for case in self.calculation_cases}
         for case_id, plan in plans:
             case = case_map.get(case_id)
@@ -227,5 +251,5 @@ class PolicyDefinition(PolicyModel):
                     calculated = read & derived
                     if calculated and condition.stage != 2:
                         raise ValueError("계산 전 검사는 산출값을 읽을 수 없습니다.")
-                    if not calculated <= {plan.eligible_fact, plan.candidate_fact}:
+                    if not calculated <= set(plan.produced_facts):
                         raise ValueError("계산 후 검사는 적용 지급 표의 산출값만 읽어야 합니다.")

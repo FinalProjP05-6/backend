@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 import math
+import re
 
 from pydantic import ValidationError
 
@@ -13,6 +14,28 @@ from .score_validation import rounded_score_consistent
 
 class DecisionInputError(RuleEngineError, ValueError):
     """판단 결과 계약·대상 불일치. 공급자 원문을 오류에 넣지 않는다."""
+
+
+# 모델 없이 구조화 필드로 확정할 수 있는 조건과 값(decision-common-result-v2-draft).
+# 장학금(J6)과 자동차등록증(#127, decision-ai #90·#91·#98): C3 단독·공동명의, C2·C4 정확 일치.
+# 리스·렌트·법인(C3)과 불일치(C2·C4 false)는 모델 경로나 보류로만 나온다.
+STRUCTURED_VALUES = {
+    "scholarship_class": {"tuition_discount", "direct_scholarship", "no_scholarship",
+                          "scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"},
+    "ownership_type": {"sole_individual", "joint"},
+    "owner_match": {True},
+    "co_owner_match": {True},
+}
+# 사유 문장 앞의 고정 코드(예: "C3_COMMERCIAL_ANNOTATION: …"). 문장 내용은 정책에 쓰지 않는다.
+_REASON_CODE = re.compile(r"^([A-Z][A-Z0-9_]{2,63}):")
+
+
+def _reason_codes(result) -> list[str]:
+    reasons = result.get("reasons")
+    if not isinstance(reasons, list):
+        return []
+    codes = (_REASON_CODE.match(r) for r in reasons if isinstance(r, str))
+    return list(dict.fromkeys(m.group(1) for m in codes if m))
 
 
 def _verify(result, *, request_id, condition_id, policy, target, rule_results):
@@ -47,10 +70,6 @@ def _verify(result, *, request_id, condition_id, policy, target, rule_results):
         raise DecisionInputError("v1 결과에는 구조화 필드 판단이나 Score를 쓸 수 없습니다.")
 
 
-# 차량 C3 구조화 판단값(decision-ai #85·#90): 단독·공동명의만 모델 없이 확정하고, 나머지는 Jev 또는 보류다.
-OWNERSHIP_STRUCTURED_VALUES = frozenset({"sole_individual", "joint"})
-
-
 def _verify_v2(result, condition_id):
     """v2의 모델 미호출·Score를 다른 업무 판단으로 오인하지 않는다."""
     method = result.get("decision_method", "model")
@@ -60,22 +79,15 @@ def _verify_v2(result, condition_id):
     if result.get("execution_status") == "skipped" and model is not None:
         raise DecisionInputError("미실행 판단에는 모델 결과를 쓸 수 없습니다.")
     if method == "structured_fields":
-        if condition_id == "ownership_type":
-            # 차량 C3(decision-ai #90): Document AI 소유자 구조로 단독·공동명의를 모델 없이 확정한다.
-            if (model is not None or result.get("execution_status") != "completed"
-                    or result.get("condition_status") != "classified"
-                    or not result.get("document_evidence_refs")
-                    or result["judgment"].get("value") not in OWNERSHIP_STRUCTURED_VALUES):
-                raise DecisionInputError("구조화 필드 판단 계약이 맞지 않습니다.")
-            return
-        if (condition_id != "scholarship_class" or model is not None
+        value = result["judgment"].get("value")
+        allowed = STRUCTURED_VALUES.get(condition_id, set())
+        if (model is not None
                 or result.get("execution_status") != "completed"
                 or result.get("condition_status") != "classified"
                 or (not result.get("document_evidence_refs")
-                    and result["judgment"].get("value") != "scholarship_field_missing")
-                or result["judgment"].get("value") not in {
-                    "tuition_discount", "direct_scholarship", "no_scholarship",
-                    "scholarship_row_absent", "scholarship_amount_reconciled", "scholarship_field_missing"}):
+                    and not (condition_id == "scholarship_class" and value == "scholarship_field_missing"))
+                # True와 1, False와 0을 같은 값으로 보지 않는다.
+                or not any(type(value) is type(v) and value == v for v in allowed)):
             raise DecisionInputError("구조화 필드 판단 계약이 맞지 않습니다.")
     elif result.get("execution_status") == "completed":
         if not isinstance(model, Mapping):
@@ -170,6 +182,7 @@ def adapt_condition_decision(
             condition_status=result.get("condition_status"),
             value=result["judgment"].get("value"),
             evidence_refs=result.get("document_evidence_refs", []),
+            reason_codes=_reason_codes(result),
         )
     except ValidationError:
         raise DecisionInputError(

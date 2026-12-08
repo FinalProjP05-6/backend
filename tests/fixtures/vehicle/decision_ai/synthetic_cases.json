@@ -1,0 +1,4481 @@
+{
+ "_source": "document-ai main 7564ce0의 build_result/review_extraction에 가상 OCR 줄을 넣어 생성(latin·ledger는 #86·#87, license는 #88에서 추가). 실제 문서·개인정보 없음.",
+ "cases": {
+  "sole": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-sole",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "vehicle_registration_certificate",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "extracted",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상소유자",
+      "normalized_value": "가상소유자",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "가상소유자",
+        "normalized_name": "가상소유자",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "자동차등록증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate-label",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "자동차등록번호",
+      "bbox": [
+       30,
+       80,
+       120,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "12가 3456",
+      "bbox": [
+       235,
+       80,
+       325,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin-label",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "차대번호",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "KMHAB81CPDU123456",
+      "bbox": [
+       235,
+       130,
+       388,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-label",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "소유자 성명(명칭)",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "가상소유자",
+      "bbox": [
+       235,
+       180,
+       325,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "first",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "최초등록일: 2022년 3월 4일",
+      "bbox": [
+       30,
+       240,
+       192,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "registered",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "등록일: 2024/05/06",
+      "bbox": [
+       30,
+       290,
+       165,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issued",
+      "document_id": "VEH-sole",
+      "page": 1,
+      "text": "발급일: 2026.11.20",
+      "bbox": [
+       30,
+       340,
+       165,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "extracted",
+     "method": "vehicle_title_and_structure",
+     "evidence_refs": [
+      "title",
+      "plate-label",
+      "vin-label",
+      "owner-label",
+      "owner",
+      "first"
+     ],
+     "page_numbers": [
+      1
+     ],
+     "reason_code": "VEHICLE_DOCUMENT_IDENTIFIED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [
+     {
+      "page": 1,
+      "mapping_rotation_degrees": 0,
+      "ocr_repeated": false,
+      "scope": "mapping_geometry_only",
+      "redaction_detection": "not_provided",
+      "redaction_region_count": 0
+     }
+    ],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-sole",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상소유자",
+      "normalized_value": "가상소유자",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "가상소유자",
+        "normalized_name": "가상소유자",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "가상소유자",
+       "normalized_value": "가상소유자",
+       "status": "extracted",
+       "reason": "",
+       "observed_owners": [
+        {
+         "raw_name": "가상소유자",
+         "normalized_name": "가상소유자",
+         "share_raw": null,
+         "share_percent": null
+        }
+       ],
+       "annotation_texts": [],
+       "name_completeness": "observed",
+       "reason_codes": [],
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "12가 3456",
+       "normalized_value": "12가3456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "KMHAB81CPDU123456",
+       "normalized_value": "KMHAB81CPDU123456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2022년 3월 4일",
+       "normalized_value": "2022-03-04",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2024/05/06",
+       "normalized_value": "2024-05-06",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2026.11.20",
+       "normalized_value": "2026-11-20",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": false,
+     "field_ids": [],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [],
+     "document_type_unrecognized": false,
+     "detected_characters": 98,
+     "request_limit": 1,
+     "reason": "중요 필드를 확보해 이미지 재판독을 생략합니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": false,
+     "calls": 0,
+     "status": "skipped",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": []
+    },
+    "followup": {
+     "action": "ready_for_policy_check",
+     "reason_code": "REQUIRED_FIELDS_AVAILABLE",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "joint": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-joint",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "vehicle_registration_certificate",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "needs_review",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상하나(60%) 가상둘(40%)",
+      "normalized_value": "가상하나; 가상둘",
+      "status": "needs_review",
+      "reason": "JOINT_OWNERSHIP",
+      "observed_owners": [
+       {
+        "raw_name": "가상하나",
+        "normalized_name": "가상하나",
+        "share_raw": "60%",
+        "share_percent": 60,
+        "evidence_refs": [
+         "owner"
+        ]
+       },
+       {
+        "raw_name": "가상둘",
+        "normalized_name": "가상둘",
+        "share_raw": "40%",
+        "share_percent": 40,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [
+       "JOINT_OWNERSHIP"
+      ],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "자동차등록증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate-label",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "자동차등록번호",
+      "bbox": [
+       30,
+       80,
+       120,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "12가 3456",
+      "bbox": [
+       235,
+       80,
+       325,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin-label",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "차대번호",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "KMHAB81CPDU123456",
+      "bbox": [
+       235,
+       130,
+       388,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-label",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "소유자 성명(명칭)",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "가상하나(60%) 가상둘(40%)",
+      "bbox": [
+       235,
+       180,
+       397,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "first",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "최초등록일: 2022년 3월 4일",
+      "bbox": [
+       30,
+       240,
+       192,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "registered",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "등록일: 2024/05/06",
+      "bbox": [
+       30,
+       290,
+       165,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issued",
+      "document_id": "VEH-joint",
+      "page": 1,
+      "text": "발급일: 2026.11.20",
+      "bbox": [
+       30,
+       340,
+       165,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [
+     {
+      "code": "field_needs_review",
+      "field": "owner_name",
+      "reason": "JOINT_OWNERSHIP"
+     }
+    ],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "extracted",
+     "method": "vehicle_title_and_structure",
+     "evidence_refs": [
+      "title",
+      "plate-label",
+      "vin-label",
+      "owner-label",
+      "first"
+     ],
+     "page_numbers": [
+      1
+     ],
+     "reason_code": "VEHICLE_DOCUMENT_IDENTIFIED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [
+     {
+      "page": 1,
+      "mapping_rotation_degrees": 0,
+      "ocr_repeated": false,
+      "scope": "mapping_geometry_only",
+      "redaction_detection": "not_provided",
+      "redaction_region_count": 0
+     }
+    ],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-joint",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상하나(60%) 가상둘(40%)",
+      "normalized_value": "가상하나; 가상둘",
+      "status": "needs_review",
+      "reason": "JOINT_OWNERSHIP",
+      "observed_owners": [
+       {
+        "raw_name": "가상하나",
+        "normalized_name": "가상하나",
+        "share_raw": "60%",
+        "share_percent": 60,
+        "evidence_refs": [
+         "owner"
+        ]
+       },
+       {
+        "raw_name": "가상둘",
+        "normalized_name": "가상둘",
+        "share_raw": "40%",
+        "share_percent": 40,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [
+       "JOINT_OWNERSHIP"
+      ],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "가상하나(60%) 가상둘(40%)",
+       "normalized_value": "가상하나; 가상둘",
+       "status": "extracted",
+       "reason": "",
+       "observed_owners": [
+        {
+         "raw_name": "가상하나",
+         "normalized_name": "가상하나",
+         "share_raw": "60%",
+         "share_percent": 60
+        },
+        {
+         "raw_name": "가상둘",
+         "normalized_name": "가상둘",
+         "share_raw": "40%",
+         "share_percent": 40
+        }
+       ],
+       "annotation_texts": [],
+       "name_completeness": "observed",
+       "reason_codes": [
+        "JOINT_OWNERSHIP"
+       ],
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "12가 3456",
+       "normalized_value": "12가3456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "KMHAB81CPDU123456",
+       "normalized_value": "KMHAB81CPDU123456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2022년 3월 4일",
+       "normalized_value": "2022-03-04",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2024/05/06",
+       "normalized_value": "2024-05-06",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2026.11.20",
+       "normalized_value": "2026-11-20",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": true,
+     "field_ids": [
+      "owner_name"
+     ],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [
+      {
+       "field": "owner_name",
+       "code": "mapped_value_requires_review",
+       "label_detected": true,
+       "absence_confirmed": false
+      }
+     ],
+     "document_type_unrecognized": false,
+     "detected_characters": 110,
+     "request_limit": 1,
+     "reason": "중요 필드가 미확보·충돌·확인 대상입니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": true,
+     "calls": 0,
+     "status": "not_enabled",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": [
+      "owner_name"
+     ]
+    },
+    "followup": {
+     "action": "hr_review",
+     "reason_code": "READING_REVIEW_REQUIRED",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "corporate": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-corporate",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "vehicle_registration_certificate",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "needs_review",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상캐피탈 주식회사",
+      "normalized_value": "가상캐피탈 주식회사",
+      "status": "needs_review",
+      "reason": "CORPORATE_OWNER",
+      "observed_owners": [
+       {
+        "raw_name": "가상캐피탈 주식회사",
+        "normalized_name": "가상캐피탈 주식회사",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [
+       "CORPORATE_OWNER"
+      ],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "자동차등록증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate-label",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "자동차등록번호",
+      "bbox": [
+       30,
+       80,
+       120,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "12가 3456",
+      "bbox": [
+       235,
+       80,
+       325,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin-label",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "차대번호",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "KMHAB81CPDU123456",
+      "bbox": [
+       235,
+       130,
+       388,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-label",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "소유자 성명(명칭)",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "가상캐피탈 주식회사",
+      "bbox": [
+       235,
+       180,
+       325,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "first",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "최초등록일: 2022년 3월 4일",
+      "bbox": [
+       30,
+       240,
+       192,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "registered",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "등록일: 2024/05/06",
+      "bbox": [
+       30,
+       290,
+       165,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issued",
+      "document_id": "VEH-corporate",
+      "page": 1,
+      "text": "발급일: 2026.11.20",
+      "bbox": [
+       30,
+       340,
+       165,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [
+     {
+      "code": "field_needs_review",
+      "field": "owner_name",
+      "reason": "CORPORATE_OWNER"
+     }
+    ],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "extracted",
+     "method": "vehicle_title_and_structure",
+     "evidence_refs": [
+      "title",
+      "plate-label",
+      "vin-label",
+      "owner-label",
+      "first"
+     ],
+     "page_numbers": [
+      1
+     ],
+     "reason_code": "VEHICLE_DOCUMENT_IDENTIFIED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [
+     {
+      "page": 1,
+      "mapping_rotation_degrees": 0,
+      "ocr_repeated": false,
+      "scope": "mapping_geometry_only",
+      "redaction_detection": "not_provided",
+      "redaction_region_count": 0
+     }
+    ],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-corporate",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상캐피탈 주식회사",
+      "normalized_value": "가상캐피탈 주식회사",
+      "status": "needs_review",
+      "reason": "CORPORATE_OWNER",
+      "observed_owners": [
+       {
+        "raw_name": "가상캐피탈 주식회사",
+        "normalized_name": "가상캐피탈 주식회사",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [
+       "CORPORATE_OWNER"
+      ],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "가상캐피탈 주식회사",
+       "normalized_value": "가상캐피탈 주식회사",
+       "status": "extracted",
+       "reason": "",
+       "observed_owners": [
+        {
+         "raw_name": "가상캐피탈 주식회사",
+         "normalized_name": "가상캐피탈 주식회사",
+         "share_raw": null,
+         "share_percent": null
+        }
+       ],
+       "annotation_texts": [],
+       "name_completeness": "observed",
+       "reason_codes": [
+        "CORPORATE_OWNER"
+       ],
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "12가 3456",
+       "normalized_value": "12가3456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "KMHAB81CPDU123456",
+       "normalized_value": "KMHAB81CPDU123456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2022년 3월 4일",
+       "normalized_value": "2022-03-04",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2024/05/06",
+       "normalized_value": "2024-05-06",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2026.11.20",
+       "normalized_value": "2026-11-20",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": true,
+     "field_ids": [
+      "owner_name"
+     ],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [
+      {
+       "field": "owner_name",
+       "code": "mapped_value_requires_review",
+       "label_detected": true,
+       "absence_confirmed": false
+      }
+     ],
+     "document_type_unrecognized": false,
+     "detected_characters": 102,
+     "request_limit": 1,
+     "reason": "중요 필드가 미확보·충돌·확인 대상입니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": true,
+     "calls": 0,
+     "status": "not_enabled",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": [
+      "owner_name"
+     ]
+    },
+    "followup": {
+     "action": "hr_review",
+     "reason_code": "READING_REVIEW_REQUIRED",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "annotated": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-annotated",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "vehicle_registration_certificate",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "extracted",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상소유자(상품용)",
+      "normalized_value": "가상소유자",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "가상소유자",
+        "normalized_name": "가상소유자",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [
+       "(상품용)"
+      ],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "자동차등록증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate-label",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "자동차등록번호",
+      "bbox": [
+       30,
+       80,
+       120,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "12가 3456",
+      "bbox": [
+       235,
+       80,
+       325,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin-label",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "차대번호",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "KMHAB81CPDU123456",
+      "bbox": [
+       235,
+       130,
+       388,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-label",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "소유자 성명(명칭)",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "가상소유자(상품용)",
+      "bbox": [
+       235,
+       180,
+       325,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "first",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "최초등록일: 2022년 3월 4일",
+      "bbox": [
+       30,
+       240,
+       192,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "registered",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "등록일: 2024/05/06",
+      "bbox": [
+       30,
+       290,
+       165,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issued",
+      "document_id": "VEH-annotated",
+      "page": 1,
+      "text": "발급일: 2026.11.20",
+      "bbox": [
+       30,
+       340,
+       165,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "extracted",
+     "method": "vehicle_title_and_structure",
+     "evidence_refs": [
+      "title",
+      "plate-label",
+      "vin-label",
+      "owner-label",
+      "owner",
+      "first"
+     ],
+     "page_numbers": [
+      1
+     ],
+     "reason_code": "VEHICLE_DOCUMENT_IDENTIFIED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [
+     {
+      "page": 1,
+      "mapping_rotation_degrees": 0,
+      "ocr_repeated": false,
+      "scope": "mapping_geometry_only",
+      "redaction_detection": "not_provided",
+      "redaction_region_count": 0
+     }
+    ],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-annotated",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": "가상소유자(상품용)",
+      "normalized_value": "가상소유자",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "가상소유자",
+        "normalized_name": "가상소유자",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [
+       "(상품용)"
+      ],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "가상소유자(상품용)",
+       "normalized_value": "가상소유자",
+       "status": "extracted",
+       "reason": "",
+       "observed_owners": [
+        {
+         "raw_name": "가상소유자",
+         "normalized_name": "가상소유자",
+         "share_raw": null,
+         "share_percent": null
+        }
+       ],
+       "annotation_texts": [
+        "(상품용)"
+       ],
+       "name_completeness": "observed",
+       "reason_codes": [],
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "12가 3456",
+       "normalized_value": "12가3456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "KMHAB81CPDU123456",
+       "normalized_value": "KMHAB81CPDU123456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2022년 3월 4일",
+       "normalized_value": "2022-03-04",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2024/05/06",
+       "normalized_value": "2024-05-06",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2026.11.20",
+       "normalized_value": "2026-11-20",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": false,
+     "field_ids": [],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [],
+     "document_type_unrecognized": false,
+     "detected_characters": 103,
+     "request_limit": 1,
+     "reason": "중요 필드를 확보해 이미지 재판독을 생략합니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": false,
+     "calls": 0,
+     "status": "skipped",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": []
+    },
+    "followup": {
+     "action": "ready_for_policy_check",
+     "reason_code": "REQUIRED_FIELDS_AVAILABLE",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "latin": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-latin",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "vehicle_registration_certificate",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "extracted",
+    "fields": {
+     "owner_name": {
+      "raw_value": "GAEUN SANG",
+      "normalized_value": "GAEUN SANG",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "GAEUN SANG",
+        "normalized_name": "GAEUN SANG",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "자동차등록증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate-label",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "자동차등록번호",
+      "bbox": [
+       30,
+       80,
+       120,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "12가 3456",
+      "bbox": [
+       235,
+       80,
+       325,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin-label",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "차대번호",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "KMHAB81CPDU123456",
+      "bbox": [
+       235,
+       130,
+       388,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-label",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "소유자 성명(명칭)",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "GAEUN SANG",
+      "bbox": [
+       235,
+       180,
+       325,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "first",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "최초등록일: 2022년 3월 4일",
+      "bbox": [
+       30,
+       240,
+       192,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "registered",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "등록일: 2024/05/06",
+      "bbox": [
+       30,
+       290,
+       165,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issued",
+      "document_id": "VEH-latin",
+      "page": 1,
+      "text": "발급일: 2026.11.20",
+      "bbox": [
+       30,
+       340,
+       165,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "extracted",
+     "method": "vehicle_title_and_structure",
+     "evidence_refs": [
+      "title",
+      "plate-label",
+      "vin-label",
+      "owner-label",
+      "first"
+     ],
+     "page_numbers": [
+      1
+     ],
+     "reason_code": "VEHICLE_DOCUMENT_IDENTIFIED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [
+     {
+      "page": 1,
+      "mapping_rotation_degrees": 0,
+      "ocr_repeated": false,
+      "scope": "mapping_geometry_only",
+      "redaction_detection": "not_provided",
+      "redaction_region_count": 0
+     }
+    ],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-latin",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": "GAEUN SANG",
+      "normalized_value": "GAEUN SANG",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "observed_owners": [
+       {
+        "raw_name": "GAEUN SANG",
+        "normalized_name": "GAEUN SANG",
+        "share_raw": null,
+        "share_percent": null,
+        "evidence_refs": [
+         "owner"
+        ]
+       }
+      ],
+      "annotation_texts": [],
+      "name_completeness": "observed",
+      "reason_codes": [],
+      "method": "same_row_right_owner_cell",
+      "evidence_refs": [
+       "owner-label",
+       "owner"
+      ],
+      "value_evidence_refs": [
+       "owner"
+      ],
+      "label_evidence_refs": [
+       "owner-label"
+      ],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "GAEUN SANG",
+       "normalized_value": "GAEUN SANG",
+       "status": "extracted",
+       "reason": "",
+       "observed_owners": [
+        {
+         "raw_name": "GAEUN SANG",
+         "normalized_name": "GAEUN SANG",
+         "share_raw": null,
+         "share_percent": null
+        }
+       ],
+       "annotation_texts": [],
+       "name_completeness": "observed",
+       "reason_codes": [],
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_registration_number": {
+      "raw_value": "12가 3456",
+      "normalized_value": "12가3456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "plate-label",
+       "plate"
+      ],
+      "value_evidence_refs": [
+       "plate"
+      ],
+      "label_evidence_refs": [
+       "plate-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "12가 3456",
+       "normalized_value": "12가3456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "vehicle_identification_number": {
+      "raw_value": "KMHAB81CPDU123456",
+      "normalized_value": "KMHAB81CPDU123456",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "same_row_right",
+      "evidence_refs": [
+       "vin-label",
+       "vin"
+      ],
+      "value_evidence_refs": [
+       "vin"
+      ],
+      "label_evidence_refs": [
+       "vin-label"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "text",
+      "unit": null,
+      "normalization": {
+       "raw_value": "KMHAB81CPDU123456",
+       "normalized_value": "KMHAB81CPDU123456",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "first_registration_date": {
+      "raw_value": "2022년 3월 4일",
+      "normalized_value": "2022-03-04",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "first"
+      ],
+      "value_evidence_refs": [
+       "first"
+      ],
+      "label_evidence_refs": [
+       "first"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2022년 3월 4일",
+       "normalized_value": "2022-03-04",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "registration_date": {
+      "raw_value": "2024/05/06",
+      "normalized_value": "2024-05-06",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "registered"
+      ],
+      "value_evidence_refs": [
+       "registered"
+      ],
+      "label_evidence_refs": [
+       "registered"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2024/05/06",
+       "normalized_value": "2024-05-06",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     },
+     "issue_date": {
+      "raw_value": "2026.11.20",
+      "normalized_value": "2026-11-20",
+      "status": "extracted",
+      "reason": "명시 라벨과 같은 행/열의 원문 값을 연결했습니다. 진위·지원 자격은 미확인입니다.",
+      "method": "inline_label",
+      "evidence_refs": [
+       "issued"
+      ],
+      "value_evidence_refs": [
+       "issued"
+      ],
+      "label_evidence_refs": [
+       "issued"
+      ],
+      "reason_codes": [],
+      "mapping_confidence": null,
+      "value_type": "date",
+      "unit": null,
+      "normalization": {
+       "raw_value": "2026.11.20",
+       "normalized_value": "2026-11-20",
+       "status": "extracted",
+       "reason": "",
+       "version": "normalize-20261130-v5-halfyear-draft"
+      }
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": false,
+     "field_ids": [],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [],
+     "document_type_unrecognized": false,
+     "detected_characters": 102,
+     "request_limit": 1,
+     "reason": "중요 필드를 확보해 이미지 재판독을 생략합니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": false,
+     "calls": 0,
+     "status": "skipped",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": []
+    },
+    "followup": {
+     "action": "ready_for_policy_check",
+     "reason_code": "REQUIRED_FIELDS_AVAILABLE",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": []
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "ledger": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-ledger",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "unknown",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "needs_review",
+    "fields": {
+     "owner_name": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "first_registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "issue_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "자동차등록원부(갑)",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "plate",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "자동차등록번호 12가 3456",
+      "bbox": [
+       30,
+       80,
+       174,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "vin",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "차대번호 KMHAB81CPDU123456",
+      "bbox": [
+       30,
+       130,
+       228,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "owner-final",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "최종소유자 가상현재",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "history-1",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "순위번호 1 신규등록 2022-03-04 소유자 가상이전",
+      "bbox": [
+       30,
+       240,
+       309,
+       265
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "history-2",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "순위번호 2 이전등록 2024-05-06 소유자 가상현재",
+      "bbox": [
+       30,
+       290,
+       309,
+       315
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "attest",
+      "document_id": "VEH-ledger",
+      "page": 1,
+      "text": "위 원부의 내용과 틀림없음을 증명합니다.",
+      "bbox": [
+       30,
+       340,
+       228,
+       365
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [
+     {
+      "code": "DOCUMENT_TYPE_UNCONFIRMED",
+      "reason": "자동차등록증 유형·문서 범위를 확인해야 합니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "owner_name",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "vehicle_registration_number",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "vehicle_identification_number",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "first_registration_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "registration_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "issue_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     }
+    ],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "unknown",
+     "method": "vehicle_structure_insufficient",
+     "evidence_refs": [
+      "plate",
+      "vin",
+      "owner-final",
+      "history-1",
+      "history-2"
+     ],
+     "page_numbers": [],
+     "reason_code": "DOCUMENT_TYPE_UNCONFIRMED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-ledger",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "first_registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "issue_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": true,
+     "field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [
+      {
+       "field": "owner_name",
+       "code": "label_detected_value_unmapped",
+       "label_detected": true,
+       "absence_confirmed": false
+      },
+      {
+       "field": "vehicle_registration_number",
+       "code": "label_detected_value_unmapped",
+       "label_detected": true,
+       "absence_confirmed": false
+      }
+     ],
+     "document_type_unrecognized": true,
+     "detected_characters": 124,
+     "request_limit": 1,
+     "reason": "중요 필드가 미확보·충돌·확인 대상입니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": true,
+     "calls": 0,
+     "status": "not_enabled",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "followup": {
+     "action": "hr_review",
+     "reason_code": "READING_REVIEW_REQUIRED",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  },
+  "license": {
+   "extraction": {
+    "schema_version": "document-vehicle-registration-v3-draft",
+    "document_id": "VEH-license",
+    "extraction_run_id": "LOCAL-RUN",
+    "scenario_id": "vehicle_registration",
+    "document_type": "unknown",
+    "document_schema_version": "vehicle-registration-20261203-v3-draft",
+    "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
+    "parser_version": "vehicle-registration-20261203-v3-draft",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extraction_status": "completed",
+    "quality_status": "needs_review",
+    "fields": {
+     "owner_name": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "first_registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "issue_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     }
+    },
+    "tables": [],
+    "evidence": [
+     {
+      "id": "title",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "자동차운전면허증",
+      "bbox": [
+       40,
+       20,
+       130,
+       45
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "license-no",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "면허번호 11-00-000000-00",
+      "bbox": [
+       30,
+       80,
+       210,
+       105
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "name",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "성명 가상직원",
+      "bbox": [
+       30,
+       130,
+       120,
+       155
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "class",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "1종보통",
+      "bbox": [
+       30,
+       180,
+       120,
+       205
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "renewal",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "적성검사기간 2030.12.31",
+      "bbox": [
+       30,
+       230,
+       183,
+       255
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     },
+     {
+      "id": "issuer",
+      "document_id": "VEH-license",
+      "page": 1,
+      "text": "가상지방경찰청장",
+      "bbox": [
+       30,
+       280,
+       120,
+       305
+      ],
+      "coordinate_space": "rendered_image_px",
+      "image_width": 1000,
+      "image_height": 1200,
+      "recognition_score": 0.99,
+      "method": "paddleocr"
+     }
+    ],
+    "issues": [
+     {
+      "code": "DOCUMENT_TYPE_UNCONFIRMED",
+      "reason": "자동차등록증 유형·문서 범위를 확인해야 합니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "owner_name",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "vehicle_registration_number",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "vehicle_identification_number",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "first_registration_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "registration_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     },
+     {
+      "code": "field_not_found",
+      "field": "issue_date",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+     }
+    ],
+    "identity_observations": [],
+    "pages": [
+     {
+      "page": 1,
+      "width": 1000,
+      "height": 1200,
+      "method": "paddleocr"
+     }
+    ],
+    "classification": {
+     "status": "unknown",
+     "method": "vehicle_structure_insufficient",
+     "evidence_refs": [],
+     "page_numbers": [],
+     "reason_code": "DOCUMENT_TYPE_UNCONFIRMED",
+     "mapping_confidence": null
+    },
+    "mapping_diagnostics": [],
+    "seconds": 0,
+    "authenticity_status": "not_checked"
+   },
+   "review": {
+    "schema_version": "document-vehicle-review-v2-draft",
+    "version": "review-20261130-multi-period-v5-draft",
+    "normalizer_version": "normalize-20261130-v5-halfyear-draft",
+    "document_id": "VEH-license",
+    "extraction_run_id": "LOCAL-RUN",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "fields": {
+     "owner_name": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_registration_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "vehicle_identification_number": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "text",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "first_registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "registration_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     },
+     "issue_date": {
+      "raw_value": null,
+      "normalized_value": null,
+      "value_type": "date",
+      "unit": null,
+      "status": "not_found",
+      "method": "not_extracted",
+      "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+      "reason_codes": [
+       "SOURCE_VALUE_UNAVAILABLE"
+      ],
+      "evidence_refs": [],
+      "value_evidence_refs": [],
+      "label_evidence_refs": [],
+      "mapping_confidence": null
+     }
+    },
+    "derived_fields": {},
+    "diagnostics": {
+     "version": "review-20261130-multi-period-v5-draft",
+     "needed": true,
+     "field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ],
+     "definitions": {
+      "owner_name": {
+       "label": "소유자 성명 또는 명칭",
+       "type": "text",
+       "format": "vehicle_owner_name",
+       "aliases": [
+        "소유자성명(명칭)",
+        "소유자성명",
+        "소유자명칭",
+        "소유자명",
+        "소유자"
+       ],
+       "section": "owner",
+       "excluded_context": [
+        "사용자",
+        "운전자",
+        "신청인",
+        "이전소유자",
+        "공동소유자"
+       ]
+      },
+      "vehicle_registration_number": {
+       "label": "자동차등록번호",
+       "type": "text",
+       "aliases": [
+        "자동차등록번호",
+        "차량등록번호",
+        "차량번호"
+       ],
+       "format": "plate_number"
+      },
+      "vehicle_identification_number": {
+       "label": "차대번호",
+       "type": "text",
+       "aliases": [
+        "차대번호",
+        "차대번호(VIN)",
+        "VIN"
+       ],
+       "format": "vin"
+      },
+      "first_registration_date": {
+       "label": "최초등록일",
+       "type": "date",
+       "aliases": [
+        "최초등록일자",
+        "최초등록일",
+        "최초등록년월일",
+        "최초등록연월일"
+       ]
+      },
+      "registration_date": {
+       "label": "등록일",
+       "type": "date",
+       "aliases": [
+        "등록일자",
+        "등록일",
+        "등록연월일"
+       ]
+      },
+      "issue_date": {
+       "label": "발급일",
+       "type": "date",
+       "aliases": [
+        "발급일자",
+        "발급일",
+        "발행일자",
+        "발행일",
+        "교부일자",
+        "교부일"
+       ]
+      }
+     },
+     "diagnostics": [
+      {
+       "field": "owner_name",
+       "code": "label_not_detected",
+       "label_detected": false,
+       "absence_confirmed": false
+      },
+      {
+       "field": "vehicle_registration_number",
+       "code": "label_not_detected",
+       "label_detected": false,
+       "absence_confirmed": false
+      }
+     ],
+     "document_type_unrecognized": true,
+     "detected_characters": 61,
+     "request_limit": 1,
+     "reason": "중요 필드가 미확보·충돌·확인 대상입니다.",
+     "required_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "recovery": {
+     "requested": true,
+     "calls": 0,
+     "status": "not_enabled",
+     "seconds": 0,
+     "automatic_retry": false,
+     "field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "followup": {
+     "action": "hr_review",
+     "reason_code": "READING_REVIEW_REQUIRED",
+     "basis": "field_status",
+     "can_resubmit": false,
+     "applicant_message": null,
+     "missing_field_ids": [
+      "owner_name",
+      "vehicle_registration_number"
+     ]
+    },
+    "source_extraction_unchanged": true,
+    "authenticity_status": "not_checked",
+    "hr_decision": null,
+    "notice": "형식 정리·원문 텍스트 대조는 정답·문서 진위·지원 자격·HR 승인을 뜻하지 않습니다."
+   }
+  }
+ }
+}

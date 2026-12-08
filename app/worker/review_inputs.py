@@ -30,6 +30,7 @@ No value is guessed. A missing input is never filled with a default.
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
@@ -51,6 +52,8 @@ SUPPORTED_DOCUMENT_TYPES = frozenset({"education_tax_certificate", "tuition_paym
 UNSUPPORTED_LAYOUT_ISSUE = "unsupported_document_layout"
 DOCUMENT_PREFIX = "document."
 DOCUMENT_TYPE_FACT = "extraction.document_type"
+# age_days.document.<field>: 문서 날짜 필드에서 신청일(claims.created_at, KST)까지 지난 일수(#127, 발급일 기한).
+AGE_PREFIX = "age_days.document."
 # The document type only once document-ai settled the classification (classification.status
 # extracted). Mixed or multiple pages (MIXED_DOCUMENT_PAGES, MULTIPLE_VEHICLE_DOCUMENTS) stay
 # needs_review, so a policy that checks this fact does not pass the kind (#128 review).
@@ -99,7 +102,7 @@ def policy_input_keys(policy: PolicyDefinition) -> tuple[str, ...]:
     TODO(rule-engine): replace with the Rule Engine's own external-input lookup once P3 provides one
     (referenced_fact_keys() covers check fields only)."""
     plans = [c.plan for c in policy.calculation_cases] + ([policy.calculation] if policy.calculation else [])
-    produced = {key for plan in plans for key in (plan.eligible_fact, plan.candidate_fact)}
+    produced = {key for plan in plans for key in plan.produced_facts}
     selectors = [c.selector_field for c in policy.calculation_cases]
     selectors += [row.selector_field for c in policy.calculation_cases for row in c.approval_limit_cases]
     return tuple(k for k in dict.fromkeys([*referenced_fact_keys(policy), *selectors]) if k not in produced)
@@ -270,8 +273,29 @@ def _items_complete(extraction: dict[str, Any], fixture: Fixture | None, items: 
     return "unknown", {"source": "none"}
 
 
+def _age_days(field: dict[str, Any] | None, document: DocumentRef, submitted_on: date | None) -> dict[str, Any]:
+    """문서 날짜에서 신청일까지의 일수. 날짜가 확정(extracted)이 아니면 그 상태를 그대로 둔다(추정 없음)."""
+    value = _document_value(field, document, "문서 결과에 날짜 필드가 없습니다.")
+    if value["state"] != "available":
+        return value
+    if submitted_on is None:
+        return _unavailable("신청일을 확인할 수 없습니다.")
+    try:
+        issued = date.fromisoformat(value["value"]) if isinstance(value["value"], str) else None
+    except ValueError:
+        issued = None
+    if issued is None:
+        return {**_unavailable("문서 날짜를 날짜 형식으로 확인할 수 없습니다."), "evidence_refs": value["evidence_refs"]}
+    days = (submitted_on - issued).days
+    if days < 0:
+        return {**_unavailable("문서 날짜가 신청일보다 늦어 확인이 필요합니다."), "evidence_refs": value["evidence_refs"]}
+    return {"state": "available", "value": days, "reason": "문서 날짜부터 신청일까지 지난 일수입니다.",
+            "method": _BE, "evidence_refs": value["evidence_refs"]}
+
+
 def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_keys: tuple[str, ...],
-                 fixture: Fixture | None, application: dict[str, Any] | None = None) -> ReviewInputs:
+                 fixture: Fixture | None, application: dict[str, Any] | None = None,
+                 submitted_on: date | None = None) -> ReviewInputs:
     # The ids inside the saved JSON. A reused extraction keeps the ids of the run that produced it,
     # and Decision AI checks targets and evidence against exactly these.
     document = DocumentRef(document_id=extraction["document_id"], extraction_run_id=extraction["extraction_run_id"])
@@ -301,6 +325,11 @@ def build_inputs(extraction: dict[str, Any], review: dict[str, Any], *, input_ke
                                           if application and name in application else "신청서에 이 값이 없습니다.")
                 sources[key] = {"source": "application" if application and name in application else "none",
                                 "field": f"claims.application.{name}"}
+        elif key.startswith(AGE_PREFIX):
+            field_id = key.removeprefix(AGE_PREFIX)
+            facts[key] = _age_days(fields.get(field_id), document, submitted_on)
+            sources[key] = {"source": "derived", "field": f"review.fields.{field_id}",
+                            "submitted_on": submitted_on.isoformat() if submitted_on else None}
         elif key == DOCUMENT_TYPE_FACT:
             facts[key] = _document_type(extraction, document)
             sources[key] = {"source": "document", "field": "extraction.document_type"}

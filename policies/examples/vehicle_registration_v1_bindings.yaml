@@ -1,0 +1,197 @@
+# 자동차등록증(VEHICLE) 실행 연결 — backend #127
+# 조항은 모두 프로젝트 설계(TEAM_ASSUMPTION)이며 사규 원문이 아닙니다. 조건 순서가 실행 순서입니다.
+# C1이 등록증으로 확인돼야 C3·C2·C6을 실행하고, C3이 공동명의일 때만 C4, C1이 등록원부일 때만 C5를 실행합니다.
+# C7(보완 적합성)은 이전·새 제출본 관계가 필요해 이 단일 문서 검수에는 연결하지 않습니다.
+schema_version: rule-execution-bindings-v3-draft
+program_code: VEHICLE
+policy_version: VH-DESIGN-20261207-v1-draft
+authoring_sha256: 7705e4f34779a1464f9ec4ce2c9548492be6cbe40102d4427463375af21e858a
+reviewed: true
+clauses:
+- chunk_id: VH-D01-OWNER
+  clause_label: VH-D01 본인 명의 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D02-IDENTITY
+  clause_label: VH-D02 직원 동일인 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D03-JOINT
+  clause_label: VH-D03 배우자 공동명의 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D04-LEASE
+  clause_label: VH-D04 리스 명의 불인정 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D05-RENTAL
+  clause_label: VH-D05 렌트 명의 불인정 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D06-CURRENT
+  clause_label: VH-D06 현재 소유 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D07-COMMERCIAL
+  clause_label: VH-D07 상품용 표기 재제출 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-D08-CORPORATE
+  clause_label: VH-D08 일반 법인 명의 불인정 (프로젝트 설계 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-BE-DOCUMENT-KIND
+  clause_label: 자동차등록증 문서 종류 확인 (BE 설계 · 사규 아님)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-BE-ISSUE-DATE
+  clause_label: 발급일 90일 기한 (팀 가정 · 사규 미확인)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: VH-BE-READABILITY
+  clause_label: 차량번호·소유자·발급일 판독 가능성 (BE 설계 · 사규 아님)
+  policy_version: VH-DESIGN-20261207-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+conditions:
+# C1: Document AI 문서 종류가 등록증이면 규칙으로 통과(AI 미호출). 아니면 Decision AI C1.
+- id: document_kind
+  stage: 0
+  method: code+jev
+  clauses:
+  - VH-BE-DOCUMENT-KIND
+  benefit_ids: []
+  checks:
+  - kind: allowed_values
+    field: document_type
+    values_ref: conditions.document_kind.support
+    on_miss: review
+  decision:
+    scope: all_documents
+    pass_values:
+    - vehicle_registration_certificate
+    fail_values:
+    - vehicle_registration_ledger
+    - lease_or_rental_contract
+    - insurance_policy
+    hold: resubmit
+    ai_fallback_only: true
+  fail_action: resubmit
+- id: issue_date_recent
+  stage: 0
+  method: code
+  clauses:
+  - VH-BE-ISSUE-DATE
+  benefit_ids: []
+  checks:
+  - kind: limit
+    field: issue_age_days
+    maximum_ref: conditions.issue_date_recent.day_limit.maximum_days
+  fail_action: resubmit
+# C3: 상품용 표기 사유 코드는 형태와 관계없이 재제출 요청.
+- id: ownership_type
+  stage: 0
+  method: jev
+  clauses:
+  - VH-D01-OWNER
+  - VH-D04-LEASE
+  - VH-D05-RENTAL
+  - VH-D07-COMMERCIAL
+  - VH-D08-CORPORATE
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - sole_individual
+    - joint
+    fail_values:
+    - financial_company
+    - rental
+    - corporate
+    requires:
+    - condition_id: document_kind
+    resubmit_reason_codes:
+    - C3_COMMERCIAL_ANNOTATION
+# C2: false(한 글자 차이 등)는 위반으로 닫지 않고 HR 확인(VH-D02).
+- id: owner_match
+  stage: 0
+  method: jev
+  clauses:
+  - VH-D01-OWNER
+  - VH-D02-IDENTITY
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - true
+    requires:
+    - condition_id: document_kind
+# C4: C3 공동명의일 때만. C3 결과를 ownership_result로 전달.
+- id: co_owner_match
+  stage: 0
+  method: jev
+  clauses:
+  - VH-D02-IDENTITY
+  - VH-D03-JOINT
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - true
+    fail_values:
+    - false
+    requires:
+    - condition_id: ownership_type
+      values:
+      - joint
+    inputs_from:
+      ownership_result: ownership_type
+# C5: 등록원부일 때만(등록증에서는 실행하지 않음). C1 결과를 document_kind_result로 전달.
+- id: current_owner
+  stage: 0
+  method: jev
+  clauses:
+  - VH-D06-CURRENT
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - current_owner
+    requires:
+    - condition_id: document_kind
+      values:
+      - vehicle_registration_ledger
+    inputs_from:
+      document_kind_result: document_kind
+# C6: false면 재제출, 중간 점수(보류)는 HR 확인.
+- id: readability
+  stage: 0
+  method: jev
+  clauses:
+  - VH-BE-READABILITY
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - true
+    fail_values:
+    - false
+    requires:
+    - condition_id: document_kind
+  fail_action: resubmit
+provision_bindings:
+  vehicle_type_usage:
+  - document_kind
+calculations:
+- benefit_id: vehicle_registration
+  kind: confirmation

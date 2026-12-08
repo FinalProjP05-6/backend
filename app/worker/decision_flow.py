@@ -8,8 +8,11 @@ import time
 
 from pydantic import ValidationError
 
+from app.rule_engine.checks import evaluate_block
 from app.rule_engine.decision_adapter import DecisionInputError, adapt_condition_decision, adapt_item_classification
+from app.rule_engine.decision_outcome import Outcome, applicability, decision_status
 from app.rule_engine.errors import PolicyValidationError
+from app.rule_engine.execution_schemas import ConditionDecision
 from app.rule_engine.runtime import select_plan
 
 
@@ -115,7 +118,13 @@ def verify_condition_evidence(value, bundle):
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
-                      result_id, attempt_count, max_attempts, contexts=None):
+                      result_id, attempt_count, max_attempts, contexts=None, enrich=None):
+    """정책 순서대로 미실행 AI 조건을 요청한다.
+
+    #127: 선행 조건(decision.requires)이 미충족이면 요청하지 않고(적용 대상 아님), 확인 전이면 보류한다.
+    규칙 우선 조건(ai_fallback_only)은 코드 검사가 모두 통과하면 요청하지 않는다. inputs_from은 같은
+    문서의 앞선 조건 원본 결과를 문맥에 넣는다. enrich(condition_id, context, prior=...)는 워커가 준
+    추가 문맥(예: HR 표현)이다."""
     if (initial.policy != policy.ref or checked.policy != initial.policy
             or checked.request_id != initial.request_id or checked.submission_id != initial.submission_id):
         raise PolicyValidationError("검사·정책·판단 인계의 문맥이 다릅니다.")
@@ -197,23 +206,72 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
     if plan is None:
         out.execution.append({"reason": "CALCULATION_PLAN_UNRESOLVED", "pending_condition_ids": list(checked.pending_condition_ids)})
         return out
+    checked_status = {row.condition_id: row.status for row in checked.results}
+    outcomes: dict[str, Outcome] = {}
+    # (condition_id, target) -> 공급자 원본 응답. BE 미실행 기록(origin)은 선행 결과로 넘기지 않는다.
+    provider_results: dict[tuple[str, str], dict] = {}
     for condition in conditions:
+        rule = condition.decision
+        pass_values = rule.pass_values if rule else ()
+        if condition.id in checked_status:
+            outcomes[condition.id] = Outcome(checked_status[condition.id], pass_values=pass_values)
         if condition.id not in pending or condition.id == plan.classification_condition_id:
             continue
-        if condition.stage == 2 or condition.method == "code" or condition.decision is None:
+        if condition.stage == 2 or condition.method == "code" or rule is None:
             out.execution.append({"condition_id": condition.id, "reason": "POST_CALCULATION_OR_NO_AI_PLAN"})
             continue
+        state = applicability(rule, outcomes)
+        if state != "applicable":
+            out.execution.append({"condition_id": condition.id, "reason": "PREREQUISITE_NOT_MET"
+                                  if state == "not_applicable" else "PREREQUISITE_UNRESOLVED"})
+            outcomes[condition.id] = Outcome(None, pass_values=pass_values)
+            continue
+        code = [evaluate_block(block, initial.facts).status for block in condition.checks]
+        if rule.ai_fallback_only and code and all(status == "pass" for status in code):
+            out.execution.append({"condition_id": condition.id, "reason": "RESOLVED_BY_RULE"})
+            outcomes[condition.id] = Outcome("pass", pass_values=pass_values)
+            continue
         targets = ([{"kind": "document", **d.model_dump()} for d in initial.documents]
-                   if condition.decision.scope == "all_documents" else
+                   if rule.scope == "all_documents" else
                    [{"kind": "row", "document_id": i["document_id"], "extraction_run_id": i["extraction_run_id"],
                      "item_id": i["item_id"]} for i in inputs.items])
         if not targets:
             out.execution.append({"condition_id": condition.id, "reason": "NO_TARGETS"})
+        values = []
         for target in targets:
             context = (contexts.resolve(condition.id, target, initial.policy, bundle, initial.submission_id,
                                         method=condition.method) if contexts else {})
-            if condition.id == "scholarship_class" and condition.decision.scholarship_mode is not None:
+            if condition.id == "scholarship_class" and rule.scholarship_mode is not None:
                 context = {**context, "use_structured_fields": True,
-                           "amount_only": condition.decision.scholarship_mode == "amount_only"}
-            out.conditions.append(invoke(condition.id, target, context).model_dump(mode="json"))
+                           "amount_only": rule.scholarship_mode == "amount_only"}
+            key = json.dumps(target, sort_keys=True)
+            prior = {name: copy.deepcopy(provider_results[(source, key)])
+                     for name, source in rule.inputs_from.items() if (source, key) in provider_results}
+            if enrich is not None:
+                context = enrich(condition.id, context, prior=prior)
+            elif prior:
+                context = {**context, **prior}
+            before = len(out.responses)
+            value = invoke(condition.id, target, context)
+            response = out.responses[before] if len(out.responses) > before else None
+            if isinstance(response, dict) and "origin" not in response and value.execution_status == "completed":
+                provider_results[(condition.id, key)] = response
+            out.conditions.append(value.model_dump(mode="json"))
+            values.append(value)
+        outcomes[condition.id] = _outcome(rule, values, code)
     return out
+
+
+def _outcome(rule, values: list[ConditionDecision], code: list[str]) -> Outcome:
+    """요청 직후의 조건 결과. 계산기(calculate)의 결합 규칙과 같은 순서로 판단한다."""
+    interpreted = [decision_status(rule, value)[0] for value in values]
+    if "fail" in code or "fail" in interpreted:
+        status = "fail"
+    elif not values or any(status is None for status in interpreted):
+        status = None
+    elif "review" in interpreted:
+        status = "review"
+    else:
+        status = "pass"
+    classified = tuple(v.value for v in values if v.condition_status == "classified" and v.value is not None)
+    return Outcome(status, values=classified, pass_values=rule.pass_values)

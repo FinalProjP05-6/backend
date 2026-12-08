@@ -1,0 +1,7 @@
+{
+  "schema_version": "review-hr-profiles-v1-draft",
+  "profiles": {
+    "1001": {"name": "김사원", "birth_yymmdd": "900101", "spouse_registered": true, "spouse_name": "이배우", "spouse_birth_yymmdd": "910202"},
+    "1002": {"name": "박직원", "birth_yymmdd": "880303", "spouse_registered": false}
+  }
+}
