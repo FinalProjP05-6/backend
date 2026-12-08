@@ -175,6 +175,35 @@ class ReviewResult(Base):
     # Worker-side processing time, Rule Engine (inputs + check + calculate) and Decision AI apart.
     rule_ms: Mapped[int] = mapped_column(Integer)
     decision_ms: Mapped[int] = mapped_column(Integer)
+    # The HR correction laid over the reading for this result (#138). Null: the reading as extracted.
+    correction_id: Mapped[int | None] = mapped_column(ForeignKey("reading_corrections.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReadingCorrection(Base):
+    """One HR edit of a reading (#138). The extraction result is never updated: `fields` (every corrected
+    field of that result after this edit, {field: value}) is laid over it by the review-worker. `changes`
+    is what this edit changed ([{field, before, after}]). Append-only: a later edit is a new row whose
+    `fields` already holds the earlier ones. The review job queued with it
+    (review_job_id) has `input_sha256` as its input hash."""
+
+    __tablename__ = "reading_corrections"
+    __table_args__ = (
+        Index("uq_reading_corrections_review_job", "review_job_id", unique=True),
+        Index("ix_reading_corrections_extraction", "extraction_result_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"))
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
+    extraction_result_id: Mapped[int] = mapped_column(ForeignKey("extraction_results.id"))
+    fields: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    changes: Mapped[list[Any]] = mapped_column(JSONB)
+    input_sha256: Mapped[str] = mapped_column(String(64))
+    # The review job queued with this edit, in the same transaction (jobs = outbox).
+    review_job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
+    # Free label until there is a login, like claim_decisions.decided_by. Not authenticated.
+    created_by: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -35,6 +35,7 @@
 | `GET /claims` | 본인 신청만("내 신청 내역") | 전체 |
 | `GET /claims/{id}/documents/{doc}/file` | 본인 신청만 | 허용 |
 | `POST /claims/{id}/decisions` | 403 | 허용. 본문 `decided_by`가 없으면 `X-Demo-User` |
+| `POST /claims/{id}/documents/{doc}/corrections`, `GET .../review-history` (#138) | 403 | 허용. 본문 `corrected_by`가 없으면 `X-Demo-User` |
 | `GET·POST /policies/...` (#120) | 403 | 허용 (`policy_admin`도 허용, 신청 API는 403) |
 | `GET /health` | 헤더 불필요 | 헤더 불필요 |
 
@@ -138,6 +139,38 @@ POST /claims/12/decisions
 - 승인 때 비교하는 규정 검사 금액은 유효 문서(`superseded`가 아닌 문서)가 1개이고 그 문서가 `calculated`일 때만 그 금액이다. 유효 문서가 2개 이상이면 합산하지 않고 미확정으로 본다(같은 납부 건의 증명서·영수증이 각각 계산돼 중복 합산되므로). 그래서 문서가 여럿인 신청의 승인에는 `reason`이 필요하다.
 - `basis`는 결정 당시의 규정 검사 결과를 문서별로 고정한 것이다. 나중에 재검수가 돌아도 이 결정이 무엇을 보고 내려졌는지 바뀌지 않는다.
 - `decided_by`는 화면이 보내는 이름표일 뿐 확인된 값이 아니다. 본문에 없으면 시연용 역할 헤더의 `X-Demo-User`를 쓴다(#60).
+
+## HR 판독 수정과 재검사 (`/claims/{id}/documents/{doc}/corrections`, #138) — FE 공유 필요
+
+HR이 판독 표에서 값을 고치거나(수정) 확인 필요 값을 맞다고 확인하면(✓ 맞음), 그 값으로 **규정 검사와 Jev 판단을 다시 돌린다**. 판독 결과(`reading`)는 고치지 않는다. 수정은 새 행으로 쌓이고, review-worker가 판독 값 위에 얹어 검사한다.
+
+```json
+POST /claims/12/documents/31/corrections
+{ "fields": { "paid_amount": 3000000, "payment_date": "2026-08-25" }, "corrected_by": "HR 담당자" }
+→ 201 { "id": 4, "fields": { "paid_amount": 3000000, "payment_date": "2026-08-25" },
+        "changes": [{ "field": "paid_amount", "before": 3000000, "after": 3000000, "action": "confirmed" },
+                    { "field": "payment_date", "before": "2026-08-24", "after": "2026-08-25", "action": "corrected" }],
+        "created_by": "HR 담당자", "created_at": "...", "review_job_id": 57 }
+```
+
+- `fields`: `reading.fields`의 칸 이름과 값. 값은 칸의 `value_type`에 맞춘다: `money`·`year`는 정수(원 단위, 쉼표 없이), `semester`는 1~4 정수, `date`는 `YYYY-MM-DD`, 그 밖(text, name, school_name)은 200자 이하 문자열. **`null`은 그 칸의 수정을 취소**하고 판독 값으로 되돌린다.
+- 수정은 누적된다. 응답과 `GET /claims/{id}`의 `documents[].correction.fields`는 지금까지 고친 칸 전체, `changes`는 이번에 바뀐 것만(`corrected` 수정 / `confirmed` 판독 값 그대로 확인 / `reverted` 취소)이다.
+- 저장과 같은 트랜잭션에서 규정 검사 작업이 다시 등록된다. 그동안 `documents[].policy_check.status`는 `pending` → `running` → `completed`이고, 보통 몇 초 안에 끝난다. 화면은 1~2초 간격으로 `GET /claims/{id}`를 다시 불러 `policy_check.job_id == review_job_id`가 되고 `completed`면 새 결과를 보여 주면 된다.
+- 재검사가 끝나기 전에는 승인이 409 `REVIEW_IN_PROGRESS`다(고친 값으로 계산되기 전 결과로 승인되지 않게).
+- 같은 값으로 다시 고치면 작업 없이 409 `CORRECTION_NO_CHANGE`. 고친 칸을 모두 취소하면 원래 판독 결과로 계산했던 결과를 다시 쓴다(`policy_check.reused: true`, Jev를 다시 부르지 않음).
+- 결정 `basis.documents[].correction_id`에 승인 당시 반영된 수정이 남는다.
+- 표(상세 행) 셀과 문서 종류는 고칠 수 없다. 규정 검사가 없는 지원 종류(의료비)는 409 `POLICY_CHECK_NOT_AVAILABLE`.
+- 오류 코드: `CORRECTION_EMPTY`, `CORRECTION_TOO_MANY`, `CORRECTION_FIELD_UNKNOWN`, `CORRECTION_VALUE_INVALID`(422), `CORRECTION_NO_CHANGE`, `READING_NOT_READY`, `DOCUMENT_SUPERSEDED`, `POLICY_CHECK_NOT_AVAILABLE`, `CLAIM_CLOSED`(409), `DOCUMENT_NOT_FOUND`(404).
+
+**검수 이력** `GET /claims/12/documents/31/review-history` (HR): 원래 판독으로 한 검사, 그다음 수정마다 그 수정으로 한 검사를 오래된 순서로 준다. 지난 결과도 지우지 않는다.
+
+```json
+{ "document_id": 31, "reading_result_id": 20,
+  "runs": [ { "correction": null, "job_id": 40, "status": "completed", "calculation_status": "undetermined", "amount": null,
+              "conditions": [{ "condition_id": "amount_match", "status": "review" }, ...], ... },
+            { "correction": { "id": 4, "changes": [...], ... }, "job_id": 57, "status": "completed",
+              "calculation_status": "calculated", "amount": 3000000, ... } ] }
+```
 
 ## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
 
