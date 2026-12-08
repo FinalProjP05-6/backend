@@ -729,9 +729,12 @@ def create_decision(
         if any(d.screen_status == "processing" for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
-        # HR corrected a value and the check with it has not finished (#138): the result shown is not
-        # the one for the corrected values yet.
-        if any(d.correction is not None and d.policy_check.status in ("pending", "running")
+        # HR corrected a value (or took every correction back) and the check with it has not finished
+        # (#138): the result shown is not the one for the values now in force.
+        corrected = set(session.scalars(select(ReadingCorrection.document_id).where(
+            ReadingCorrection.extraction_result_id.in_(
+                [d.reading.result_id for d in view.documents if isinstance(d.reading, Reading)] or [0]))))
+        if any(d.id in corrected and d.policy_check.status in ("pending", "running")
                for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "수정한 값으로 규정 검사를 다시 하는 중입니다.")

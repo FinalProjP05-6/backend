@@ -159,6 +159,9 @@ POST /claims/12/documents/31/corrections
 - 재검사가 끝나기 전에는 승인이 409 `REVIEW_IN_PROGRESS`다(고친 값으로 계산되기 전 결과로 승인되지 않게).
 - 같은 값으로 다시 고치면 작업 없이 409 `CORRECTION_NO_CHANGE`. 고친 칸을 모두 취소하면 원래 판독 결과로 계산했던 결과를 다시 쓴다(`policy_check.reused: true`, Jev를 다시 부르지 않음).
 - 결정 `basis.documents[].correction_id`에 승인 당시 반영된 수정이 남는다.
+- **Jev 판단 범위 (현재)**: 재검사는 규칙(Rule Engine)만 HR 값으로 다시 계산한다. Decision AI는 검토값이 최초 추출값과 같을 때만 그 필드를 판단 문맥에 쓰기 때문에, 고친 칸에 기대는 Jev 조건(학자금 `term_regular`·`payment_status`, 영수증 항목 분류 등)은 **보류**(`policy_check.pending_condition_ids`)로 남고 결과는 HR 확인(`undetermined`)이 된다.
+  - 화면에서는 `policy_check.inputs[*].value.method == "hr_correction"`인 입력을 "HR 수정"으로, 보류 조건을 "보류(AI 확인 못 함)"로 구분해 보여 준다.
+  - Decision AI가 HR 정정값을 OCR 값과 섞지 않고 별도 출처로 받는 계약은 후속 과제다(decision-ai 이슈).
 - 표(상세 행) 셀과 문서 종류는 고칠 수 없다. 규정 검사가 없는 지원 종류(의료비)는 409 `POLICY_CHECK_NOT_AVAILABLE`.
 - 오류 코드: `CORRECTION_EMPTY`, `CORRECTION_TOO_MANY`, `CORRECTION_FIELD_UNKNOWN`, `CORRECTION_VALUE_INVALID`(422), `CORRECTION_NO_CHANGE`, `READING_NOT_READY`, `DOCUMENT_SUPERSEDED`, `POLICY_CHECK_NOT_AVAILABLE`, `CLAIM_CLOSED`(409), `DOCUMENT_NOT_FOUND`(404).
 

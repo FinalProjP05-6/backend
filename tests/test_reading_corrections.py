@@ -119,6 +119,17 @@ def test_taking_every_correction_back_reuses_the_reading_result(client, reviewed
         assert s.get(ReviewResult, pc["result_id"]).reused_from_id == original
 
 
+def test_approval_waits_for_the_check_after_every_correction_is_taken_back(client, reviewed, setup):  # noqa: F811
+    doc_id = _doc(client, reviewed)["id"]
+    _correct(client, reviewed, doc_id, paid_amount=2_500_000)
+    _review(setup)
+    _correct(client, reviewed, doc_id, paid_amount=None)  # queued, not run
+    doc = _doc(client, reviewed)
+    assert doc["correction"] is None and doc["policy_check"]["status"] == "pending"
+    blocked = client.post(f"/claims/{reviewed}/decisions", json={"decision": "approved", "approved_amount": 3_000_000})
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+
 def test_review_history_keeps_every_run(client, reviewed, setup):  # noqa: F811
     doc_id = _doc(client, reviewed)["id"]
     c1 = _correct(client, reviewed, doc_id, paid_amount=2_500_000).json()
