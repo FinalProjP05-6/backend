@@ -20,8 +20,8 @@
    "status": "extracted"
   },
   "document_id": "0",
-  "document_schema_sha256": "d30300a993d2f0f8c29fd74a236c8be8a522746872801701a0f339e9bed3c2f6",
-  "document_schema_version": "vehicle-registration-20261203-v3-draft",
+  "document_schema_sha256": "444366b93e9b4d45c4185430ab86e8b3296cc12797ff293c3d089789fccfd193",
+  "document_schema_version": "vehicle-registration-20261207-v5-draft",
   "document_type": "vehicle_registration_certificate",
   "evidence": [
    {
@@ -334,6 +334,23 @@
   "extraction_run_id": "run",
   "extraction_status": "completed",
   "fields": {
+   "co_owner_birth_date": {
+    "evidence_refs": [],
+    "label_evidence_refs": [],
+    "mapping_confidence": null,
+    "method": "not_extracted",
+    "normalized_value": null,
+    "raw_value": null,
+    "raw_value_scope": "birth_date_front_6_digits_only",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+    "reason_codes": [
+     "SOURCE_VALUE_UNAVAILABLE"
+    ],
+    "status": "not_found",
+    "unit": null,
+    "value_evidence_refs": [],
+    "value_type": "birth_date_yymmdd"
+   },
    "first_registration_date": {
     "evidence_refs": [
      "p1-l8",
@@ -375,6 +392,23 @@
      "p1-l17"
     ],
     "value_type": "date"
+   },
+   "owner_birth_date": {
+    "evidence_refs": [],
+    "label_evidence_refs": [],
+    "mapping_confidence": null,
+    "method": "not_extracted",
+    "normalized_value": null,
+    "raw_value": null,
+    "raw_value_scope": "birth_date_front_6_digits_only",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+    "reason_codes": [
+     "SOURCE_VALUE_UNAVAILABLE"
+    ],
+    "status": "not_found",
+    "unit": null,
+    "value_evidence_refs": [],
+    "value_type": "birth_date_yymmdd"
    },
    "owner_name": {
     "annotation_texts": [],
@@ -486,6 +520,16 @@
     "reason": "라벨과 값을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
    },
    {
+    "code": "field_not_found",
+    "field": "owner_birth_date",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+   },
+   {
+    "code": "field_not_found",
+    "field": "co_owner_birth_date",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다."
+   },
+   {
     "code": "pdf_visual_comparison_not_performed",
     "reason": "PDF 저장 텍스트와 이미지·진위 대조는 미실행입니다."
    }
@@ -495,7 +539,7 @@
     "mapping_rotation_degrees": 0,
     "ocr_repeated": false,
     "page": 1,
-    "redaction_detection": "dependency_unavailable",
+    "redaction_detection": "performed",
     "redaction_region_count": 0,
     "scope": "mapping_geometry_only"
    }
@@ -508,11 +552,11 @@
     "width": 1190
    }
   ],
-  "parser_version": "vehicle-registration-20261203-v3-draft",
+  "parser_version": "vehicle-registration-20261207-v5-draft",
   "quality_status": "needs_review",
   "scenario_id": "vehicle_registration",
   "schema_version": "document-vehicle-registration-v3-draft",
-  "seconds": 0.0,
+  "seconds": 0.113,
   "source_sha256": "6f0e6f6da00776b91fbb0f9ebe25be2548c209b72cfcc75e35fff704a87331e3",
   "tables": []
  },
@@ -521,6 +565,12 @@
   "derived_fields": {},
   "diagnostics": {
    "definitions": {
+    "co_owner_birth_date": {
+     "aliases": [],
+     "format": "birth_yymmdd",
+     "label": "공동소유자 생년월일(앞 6자리)",
+     "type": "text"
+    },
     "first_registration_date": {
      "aliases": [
       "최초등록일자",
@@ -542,6 +592,12 @@
      ],
      "label": "발급일",
      "type": "date"
+    },
+    "owner_birth_date": {
+     "aliases": [],
+     "format": "birth_yymmdd",
+     "label": "소유자 생년월일(앞 6자리)",
+     "type": "text"
     },
     "owner_name": {
      "aliases": [
@@ -618,6 +674,23 @@
   "document_id": "0",
   "extraction_run_id": "run",
   "fields": {
+   "co_owner_birth_date": {
+    "evidence_refs": [],
+    "label_evidence_refs": [],
+    "mapping_confidence": null,
+    "method": "not_extracted",
+    "normalized_value": null,
+    "raw_value": null,
+    "raw_value_scope": "birth_date_front_6_digits_only",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+    "reason_codes": [
+     "SOURCE_VALUE_UNAVAILABLE"
+    ],
+    "status": "not_found",
+    "unit": null,
+    "value_evidence_refs": [],
+    "value_type": "birth_date_yymmdd"
+   },
    "first_registration_date": {
     "evidence_refs": [
      "p1-l8",
@@ -673,6 +746,23 @@
      "p1-l17"
     ],
     "value_type": "date"
+   },
+   "owner_birth_date": {
+    "evidence_refs": [],
+    "label_evidence_refs": [],
+    "mapping_confidence": null,
+    "method": "not_extracted",
+    "normalized_value": null,
+    "raw_value": null,
+    "raw_value_scope": "birth_date_front_6_digits_only",
+    "reason": "소유자 생년월일 칸을 연결하지 못했습니다. 미기재 여부는 미확정입니다.",
+    "reason_codes": [
+     "SOURCE_VALUE_UNAVAILABLE"
+    ],
+    "status": "not_found",
+    "unit": null,
+    "value_evidence_refs": [],
+    "value_type": "birth_date_yymmdd"
    },
    "owner_name": {
     "annotation_texts": [],
@@ -830,9 +920,9 @@
   "version": "review-20261130-multi-period-v5-draft"
  },
  "timing": {
-  "extraction_seconds": 0.0,
-  "image_callback_seconds": 0.0,
-  "review_seconds": 0.0,
-  "total_seconds": 0.0
+  "extraction_seconds": 0.113,
+  "image_callback_seconds": 0,
+  "review_seconds": 0.006,
+  "total_seconds": 0.12
  }
 }
