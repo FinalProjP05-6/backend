@@ -27,7 +27,7 @@ from pypdf import PdfWriter  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import engine  # noqa: E402
-from app.hr_seed import seed  # noqa: E402
+from tests.hr_seed import seed  # noqa: E402
 from app.main import app  # noqa: E402
 
 

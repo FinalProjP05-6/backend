@@ -111,8 +111,12 @@ class BenefitRecord(BaseModel):
 
 class BenefitHistoryView(BaseModel):
     employee_no: str
-    # Tuition terms paid per family member id (사규 제16조), legacy and service rows together.
+    # Regular tuition terms paid per family member id (사규 제16조), legacy and service rows together.
+    # Summer and winter sessions are not counted.
     tuition_terms: dict[int, int]
+    # Regular tuition terms approved without a named child (the student did not match a registered child
+    # and HR did not name one at the decision). Shown so the count above is not silently short.
+    unassigned_tuition_terms: int
     items: list[BenefitRecord]
 
 
@@ -123,8 +127,13 @@ def get_benefit_history(employee_no: str, session: Session = Depends(get_session
     rows = session.scalars(select(BenefitHistory).where(BenefitHistory.employee_id == employee.id)
                            .order_by(BenefitHistory.id)).all()
     terms: dict[int, int] = {}
+    unassigned = 0
     for r in rows:
-        if r.kind == "tuition" and r.family_member_id is not None:
+        if r.kind != "tuition" or r.semester not in hr_registry.REGULAR_SEMESTERS:
+            continue
+        if r.family_member_id is None:
+            unassigned += 1
+        else:
             terms[r.family_member_id] = terms.get(r.family_member_id, 0) + 1
-    return BenefitHistoryView(employee_no=employee.employee_no, tuition_terms=terms,
+    return BenefitHistoryView(employee_no=employee.employee_no, tuition_terms=terms, unassigned_tuition_terms=unassigned,
                               items=[BenefitRecord.model_validate(r, from_attributes=True) for r in rows])

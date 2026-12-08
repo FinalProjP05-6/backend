@@ -98,6 +98,27 @@ def _beneficiary(claim: Claim, employee: Employee, family: list[FamilyMember], t
     return _check("beneficiary_registered", PASSED, "인사 정보에 등록된 자녀입니다.")
 
 
+class RegistryError(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def assign_beneficiary(session: Session, claim: Claim, family_member_id: int) -> None:
+    """HR names the registered child a tuition claim is for (at the decision). Only a child of the
+    claim's registered employee."""
+    member = session.get(FamilyMember, family_member_id)
+    if claim.program_code != "TUITION" or claim.employee_id is None:
+        raise RegistryError("BENEFICIARY_NOT_APPLICABLE", "인사 정보에 연결된 학자금 신청에만 대상 자녀를 지정할 수 있습니다.")
+    if member is None or member.employee_id != claim.employee_id or member.relation != "child":
+        raise RegistryError("BENEFICIARY_INVALID", "신청자의 등록 자녀가 아닙니다.")
+    claim.beneficiary_id = member.id
+
+
+# Regular terms only: summer and winter sessions are not counted (사규 제16조).
+REGULAR_SEMESTERS = frozenset({"1", "2"})
+
+
 def record_tuition_payment(session: Session, claim: Claim, approved_amount: int | None) -> None:
     """One benefit_history row for an approved tuition claim of a registered employee (사규 제16조 학기 수의
     출처), in the decision's transaction. Nothing for other programs or an unregistered applicant."""

@@ -220,6 +220,9 @@ class DecisionCreate(BaseModel):
     # Who decided, as the HR screen labels it (#54). Not checked: with demo roles on and this left out,
     # X-Demo-User is used (#60).
     decided_by: str | None = Field(None, max_length=64)
+    # Tuition (#140): the registered child the payment is for, when the claim's student did not match one
+    # at application (needs_review). The term count (사규 제16조) counts the payment against this child.
+    beneficiary_id: int | None = None
 
 
 class PolicyCheckSummary(BaseModel):
@@ -789,6 +792,11 @@ def create_decision(
     row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
                         reason=reason, decided_by=decided_by, basis=_basis(view))
     session.add(row)
+    if body.beneficiary_id is not None:
+        try:
+            hr_registry.assign_beneficiary(session, claim, body.beneficiary_id)
+        except hr_registry.RegistryError as e:
+            raise _decision_error(422, e.code, str(e)) from None
     if body.decision == "approved":
         # 지급 이력 (#140): the term count of later claims counts this one. Same transaction and claim lock.
         hr_registry.record_tuition_payment(session, claim, body.approved_amount)

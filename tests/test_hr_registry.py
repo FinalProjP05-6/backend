@@ -1,4 +1,4 @@
-"""인사 정보 (#140): the synthetic registry (migration 0017 / app/hr_seed.py), stage ① at POST /claims,
+"""인사 정보 (#140): the synthetic registry (migration 0017), stage ① at POST /claims,
 the tuition payment history on approval, and the read APIs. Synthetic people only."""
 import pytest
 from sqlalchemy import select
@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.api.demo_actor import ROLE_HEADER, USER_HEADER
 from app.config import settings
 from app.db import SessionLocal, engine
-from app.hr_seed import seed
+from tests.hr_seed import seed
 from app.models import BenefitHistory, Claim, ClaimVerification, Employee, FamilyMember
 from app.jobs.postgres import PostgresJobQueue
 from app.worker import extract
@@ -113,10 +113,7 @@ def test_no_login_no_verification(client, monkeypatch):
 
 def test_tuition_approval_adds_a_payment_row(client, setup):  # noqa: F811
     claim_id = _claim(client, EMP)
-    r = client.post(f"/claims/{claim_id}/documents", headers=EMP, files={"file": ("a.pdf", make_pdf(), "application/pdf")})
-    assert r.status_code == 202
-    assert extract.run_once(PostgresJobQueue(), TableExtractor())
-    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+    _read_and_review(client, claim_id, EMP, setup)
     ok = client.post(f"/claims/{claim_id}/decisions", headers=HR, json={"decision": "approved", "approved_amount": 3_000_000})
     assert ok.status_code == 201
     history = client.get("/employees/1001/benefit-history", headers=HR).json()
@@ -125,6 +122,46 @@ def test_tuition_approval_adds_a_payment_row(client, setup):  # noqa: F811
     with SessionLocal() as s:
         child = s.scalars(select(FamilyMember).where(FamilyMember.name == "김하늘")).one().id
     assert history["tuition_terms"][str(child)] == 3  # two legacy terms + this one
+
+
+def _read_and_review(client, claim_id, headers, setup):  # noqa: F811
+    r = client.post(f"/claims/{claim_id}/documents", headers=headers, files={"file": ("a.pdf", make_pdf(), "application/pdf")})
+    assert r.status_code == 202
+    assert extract.run_once(PostgresJobQueue(), TableExtractor())
+    assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
+
+
+def _child_id(name):
+    with SessionLocal() as s:
+        return s.scalars(select(FamilyMember).where(FamilyMember.name == name)).one().id
+
+
+def test_hr_names_the_child_when_the_student_did_not_match(client, setup):  # noqa: F811
+    claim_id = _claim(client, EMP, TUITION | {"student_name": "김하늘(金)"})  # 표기 차이: needs_review
+    assert not _verification(client, claim_id)["beneficiary_registered"]
+    _read_and_review(client, claim_id, EMP, setup)
+    wrong = client.post(f"/claims/{claim_id}/decisions", headers=HR, json={
+        "decision": "approved", "approved_amount": 3_000_000, "reason": "표기 차이 확인", "beneficiary_id": _child_id("박지우")})
+    assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "BENEFICIARY_INVALID"
+    ok = client.post(f"/claims/{claim_id}/decisions", headers=HR, json={
+        "decision": "approved", "approved_amount": 3_000_000, "reason": "표기 차이 확인", "beneficiary_id": _child_id("김하늘")})
+    assert ok.status_code == 201
+    history = client.get("/employees/1001/benefit-history", headers=HR).json()
+    assert history["tuition_terms"][str(_child_id("김하늘"))] == 3 and history["unassigned_tuition_terms"] == 0
+
+
+def test_unnamed_and_seasonal_payments_are_not_counted_as_terms(client, setup):  # noqa: F811
+    unnamed = _claim(client, EMP, TUITION | {"student_name": "김하늘(金)"})
+    _read_and_review(client, unnamed, EMP, setup)
+    assert client.post(f"/claims/{unnamed}/decisions", headers=HR, json={
+        "decision": "approved", "approved_amount": 3_000_000, "reason": "확인"}).status_code == 201
+    with SessionLocal() as s, s.begin():  # an exceptional summer-session approval
+        s.add(BenefitHistory(employee_id=s.get(Claim, unnamed).employee_id, family_member_id=_child_id("김하늘"),
+                             program_code="TUITION", kind="tuition", academic_year=2026, semester="summer",
+                             amount=500_000, source="service"))
+    history = client.get("/employees/1001/benefit-history", headers=HR).json()
+    assert history["tuition_terms"][str(_child_id("김하늘"))] == 2  # the two legacy regular terms
+    assert history["unassigned_tuition_terms"] == 1
 
 
 def test_rejection_adds_no_payment_row(client):
