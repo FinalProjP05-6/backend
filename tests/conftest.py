@@ -27,13 +27,16 @@ from pypdf import PdfWriter  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import engine  # noqa: E402
+from app.hr_seed import seed  # noqa: E402
 from app.main import app  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def clean_db():
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE policy_versions, claim_decisions, reading_corrections, review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE policy_versions, claim_verifications, benefit_history, claim_decisions, reading_corrections, review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+        # The synthetic HR registry (#140) stays; its legacy payments go with the claims truncate (FK).
+        seed(conn)
 
 
 @pytest.fixture(autouse=True)

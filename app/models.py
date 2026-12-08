@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import (BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
+from sqlalchemy import (BigInteger, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
                         text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -34,6 +34,11 @@ class Claim(Timestamps, Base):
     # 이름이 아닌 ID지만 응답(ClaimSummary, ClaimView)에는 넣지 않는다. Null: #60 이전 신청, 또는
     # DEMO_ROLE_CHECK=false에서 만든 신청(applicant 조회에 나오지 않는다).
     applicant_id: Mapped[str | None] = mapped_column(String(64))
+    # The registered employee the applicant is (#140), found by login at POST /claims. Null when not found,
+    # without demo roles, or before #140.
+    employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"))
+    # The registered family member the tuition is for, when the entered student matched exactly one (#140).
+    beneficiary_id: Mapped[int | None] = mapped_column(ForeignKey("family_members.id"))
 
 
 class Document(Base):
@@ -256,4 +261,78 @@ class PolicyVersion(Base):
     note: Mapped[str | None] = mapped_column(Text)
     # Free label until there is a login, like claim_decisions.decided_by. Not authenticated.
     created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Employee(Base):
+    """A copy of the HR master (myHR), #140. Demo seed until that link exists (source=demo_seed); the API
+    never writes it. No resident registration number: name + birth date identify a person."""
+
+    __tablename__ = "employees"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    employee_no: Mapped[str] = mapped_column(String(32), unique=True)
+    login_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    grade: Mapped[str] = mapped_column(String(16))  # executive / regular / contract
+    status: Mapped[str] = mapped_column(String(16))  # active / leave / retired
+    spouse_employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"))
+    hired_on: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(32))
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FamilyMember(Base):
+    """A registered family member of an employee (myHR 가족사항), #140."""
+
+    __tablename__ = "family_members"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    relation: Mapped[str] = mapped_column(String(16))  # spouse / child / parent
+    name: Mapped[str] = mapped_column(Text)
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BenefitHistory(Base):
+    """A benefit paid (#140): legacy rows from before the service, and one row per tuition approval in the
+    service, added in the decision's transaction. Source of the term count (사규 제16조) and the one-time
+    admission fee (제18조)."""
+
+    __tablename__ = "benefit_history"
+    __table_args__ = (Index("ix_benefit_history_employee", "employee_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    family_member_id: Mapped[int | None] = mapped_column(ForeignKey("family_members.id"))
+    program_code: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(32))  # tuition / admission_fee
+    academic_year: Mapped[int | None] = mapped_column(Integer)
+    semester: Mapped[str | None] = mapped_column(String(8))
+    amount: Mapped[int | None] = mapped_column(BigInteger)
+    paid_on: Mapped[date | None] = mapped_column(Date)
+    claim_id: Mapped[int | None] = mapped_column(ForeignKey("claims.id"), unique=True)
+    source: Mapped[str] = mapped_column(String(32))  # legacy / service
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimVerification(Base):
+    """One check of a claim against the HR registry (#140). Append-only. `checks` holds codes and
+    statuses only, no names or birth dates; registry_sha256 is the hash of the registry rows it saw."""
+
+    __tablename__ = "claim_verifications"
+    __table_args__ = (Index("ix_claim_verifications_claim", "claim_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"))
+    stage: Mapped[str] = mapped_column(String(16))  # application / document
+    status: Mapped[str] = mapped_column(String(16))  # passed / needs_review
+    checks: Mapped[list[Any]] = mapped_column(JSONB)
+    registry_sha256: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

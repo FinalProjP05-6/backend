@@ -37,6 +37,9 @@
 | `POST /claims/{id}/decisions` | 403 | 허용. 본문 `decided_by`가 없으면 `X-Demo-User` |
 | `POST /claims/{id}/documents/{doc}/corrections`, `GET .../review-history` (#138) | 403 | 허용. 본문 `corrected_by`가 없으면 `X-Demo-User` |
 | `GET·POST /policies/...` (#120) | 403 | 허용 (`policy_admin`도 허용, 신청 API는 403) |
+| `GET /me` (#140) | 본인(`X-Demo-User`로 찾음) | 403 |
+| `GET /employees/{no}`, `GET /employees/{no}/benefit-history` (#140) | 403 | 허용 |
+| `GET /claims/{id}/verification` (#140) | 본인 신청만 | 허용 |
 | `GET /health` | 헤더 불필요 | 헤더 불필요 |
 
 - 헤더가 없거나 값이 틀리면 401 `DEMO_ROLE_REQUIRED`, 역할은 맞지만 그 역할로 할 수 없는 요청이면 403 `DEMO_ROLE_FORBIDDEN`. 본문은 다른 오류와 같은 `{"detail": {"code", "message"}}`다.
@@ -179,6 +182,20 @@ POST /claims/12/documents/31/corrections
             { "correction": { "id": 4, "changes": [...], ... }, "job_id": 57, "status": "completed",
               "calculation_status": "calculated", "amount": 3000000, ... } ] }
 ```
+
+## 인사 정보와 신청 단계 확인 (#140)
+
+직원·가족·지급 이력은 인사 마스터(myHR)의 사본이다. 지금은 **가상 시드**(`source: demo_seed`, FE 시연 사용자 1001·1002·9001과 같은 사람·자녀)로 채워 두고, 넣거나 고치는 API는 없다. 주민번호는 저장하지 않는다(이름 + 생년월일로 대조).
+
+- `POST /claims` 때 **① 신청 단계 확인**을 한다. 막지는 않고 결과만 남긴다(최종 판단은 HR).
+  - `employee_registered`: `X-Demo-User`가 인사 정보에 있는지
+  - `employee_eligible`: 재직 중인지(학자금은 재직 임원·정사원)
+  - `beneficiary_registered`(학자금): 자녀 신청이면 입력한 학생 이름이 등록 자녀 중 한 명과 같은지(띄어쓰기만 무시), 본인 신청이면 직원 이름과 같은지
+- `GET /claims/{id}/verification` → `{ "status": "passed" | "needs_review" | "not_available", "employee_registered", "beneficiary_registered", "verifications": [{ "stage": "application", "status", "checks": [{ "check", "status", "reason" }] }] }`. 기록에는 이름·생년월일이 없고 코드·상태·사유만 있다. 역할 헤더 없이 만든 신청은 `not_available`.
+- 학자금 승인 때 지급 이력(`benefit_history`)에 한 줄이 같은 트랜잭션에서 추가된다. 다음 신청의 학기 수(사규 제16조)가 여기서 나온다.
+- `GET /me`(신청자): 내 정보와 가족 목록. 신청 화면에서 대상을 고르는 용도라 생년월일은 연도만 준다.
+- `GET /employees/1001`, `GET /employees/1001/benefit-history`(HR): 전체 인사·가족 정보, 지급 이력과 자녀별 학자금 학기 수(`tuition_terms`).
+- 아직 안 한 것(동결 후): ② 증빙의 이름·생년월일을 등록 대상과 대조, 규정 검사 입력(`hr.employee_status`, `history.*`)을 고정 입력에서 인사 정보로 교체, 신청 화면의 대상 선택을 가족 목록으로 바꾸기.
 
 ## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
 
