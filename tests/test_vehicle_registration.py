@@ -1,6 +1,6 @@
 """자동차등록증 (VEHICLE): upload -> vehicle_registration scenario -> save -> HR detail and list.
 
-The fixtures are document-ai 2d423b7 output (the pinned version, parser v5, read in auto) for two synthetic certificates (tests/fixtures/vehicle,
+The fixtures are document-ai 2d423b7 output (pinned when generated, #133; parser v5, read in auto) for two synthetic certificates (tests/fixtures/vehicle,
 made from a generated PDF with made-up values): a sole owner (ready_for_policy_check) and 공동명의
 "홍길동 외 1명" (owner_name needs_review, JOINT_OWNERSHIP). The fake extractor only binds them to the
 job (document id, run id, input hash) the way document-ai would; every field is kept as produced.

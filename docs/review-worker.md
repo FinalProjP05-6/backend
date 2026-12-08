@@ -469,7 +469,7 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 
 - 워커: `REVIEW_EXTRA_POLICY_PATHS=["/srv/review-policies/examples/vehicle_registration_v1.json"]`(이미지 빌드에서 컴파일), `REVIEW_HR_PROFILES_PATH`(선택). 차량 정책 없이 VEHICLE 검수가 켜져 있으면 차량 작업은 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다. compose는 둘 다 기본값으로 넣었고, deploy 저장소 매니페스트에도 같은 값이 필요하다.
 - api: `POLICY_EXTRA_SOURCES`의 VEHICLE 편집 시작점. 게시에는 새 버전명이 필요하지만 차량 정책 버전은 decision-ai 프로필명이라, bindings의 `version_pinned: true`로 서비스 게시를 막는다(검증·게시 응답 오류 `POLICY_VERSION_PINNED`, #135). 워커도 이름이 다른 게시본은 쓰지 않는다(같은 코드 경고). 차량 기준은 decision-ai 프로필 버전과 함께 개발 배포로 바꾼다.
-- AI 고정 버전: decision-ai `ea65358`(main, #94·#96·#98·#100·#92 병합), document-ai `2d423b7`(main, #198 법정 서식 발급일 포함, #133). 발급일이 `extracted`로 확정되면 90일 규칙이 규칙으로 판정된다.
+- AI 고정 버전: decision-ai `ea65358`(main, #94·#96·#98·#100·#92 병합), document-ai `762d9e5`(main, #198 법정 서식 발급일·#206·#207 원문 항목 보완 포함, #133·#134). 발급일이 `extracted`로 확정되면 90일 규칙이 규칙으로 판정된다.
 
 ### 검증 (2026-12-08, 로컬)
 
