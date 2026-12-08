@@ -45,7 +45,8 @@ def _box(e,w,h):
 
 class UploadContexts:
     version=VERSION
-    def bind_source(self,storage_key):return BoundUploadContexts(storage_key)
+    # 승인을 이 묶음에서 바로 만든다. HR 정정 전 해시(approval_sha256)는 쓰지 않는다.
+    def bind_source(self,storage_key,approval_sha256=None):return BoundUploadContexts(storage_key)
 
 
 class BoundUploadContexts:

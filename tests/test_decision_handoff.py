@@ -51,10 +51,8 @@ def test_generic_decisions_are_saved_and_returned(client, upload, policy, data, 
     assert result["inputs"]["decision_context_source"]["version"] == contexts.version
 
 
-def test_jev_conditions_on_a_corrected_field_are_held(client, upload, policy, data, tmp_path):
-    """#138 범위: 수정 후 재검사는 규칙만 HR 값으로 다시 계산한다. Decision AI는 검토값이 최초 추출값과 같을 때만
-    그 필드를 판단 문맥에 쓰므로(decision_ai.context / document), 고친 필드에 기대는 Jev 조건은 보류로 남고
-    결과는 HR 확인이 된다. Decision AI가 HR 정정값을 별도 출처로 받게 되면 이 테스트를 바꾼다."""
+def _corrected_check(client, upload, policy, data, tmp_path, fields):
+    """가상 영수증을 검토한 뒤 HR이 `fields`를 고치고 재검사한 (전, 후) policy_check."""
     class Synthetic:
         version = "synthetic-condition-handoff"
         def extract(self, path, *, document_id, extraction_run_id, scenario_id="tuition"):
@@ -79,11 +77,34 @@ def test_jev_conditions_on_a_corrected_field_are_held(client, upload, policy, da
     before = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
     assert before["calculation_status"] == "calculated" and before["pending_condition_ids"] == []
 
-    r = client.post(f"/claims/{up['claim_id']}/documents/{up['document_id']}/corrections",
-                    json={"fields": {"paid_amount": 2_900_000}})
+    r = client.post(f"/claims/{up['claim_id']}/documents/{up['document_id']}/corrections", json={"fields": fields})
     assert r.status_code == 201
     assert run_once(PostgresJobQueue(), setup, decision_client(sdk))
-    after = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
+    document = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]
+    assert document["correction"]["fields"] == fields
+    return before, document["policy_check"]
+
+
+def _status(check, condition_id):
+    return next(r["status"] for r in check["condition_results"] if r["condition_id"] == condition_id)
+
+
+def test_jev_conditions_are_judged_again_on_the_corrected_reading(client, upload, policy, data, tmp_path):
+    """#101: 정정은 검토 값만 바꾸고 원문 근거는 그대로라, 정정 전 판독에 준 외부 전송 승인·문맥으로 Jev 조건을
+    다시 판단한다. 정정 묶음의 해시로 찾으면 승인이 없어 문서 종류·학기·납입 등이 모두 보류됐다."""
+    before, after = _corrected_check(client, upload, policy, data, tmp_path, {"payment_date": "2026-08-24"})
+    assert before["calculation_status"] == "calculated" and before["pending_condition_ids"] == []
+    assert after["pending_condition_ids"] == []
+    assert _status(after, "term_regular") == _status(after, "payment_status") == "pass"
+    assert after["calculation_status"] == "calculated" and after["amount"] == before["amount"]
+
+
+def test_corrected_amount_that_breaks_the_item_sum_stays_with_hr(client, upload, policy, data, tmp_path):
+    """실납입액만 고치면 Jev 조건은 다시 판단되지만, 원문 항목 합계(3,000,000)와 맞지 않아 금액 대조가
+    확인 필요로 남는다. 항목 행 정정은 #138 범위 밖이다."""
+    _, after = _corrected_check(client, upload, policy, data, tmp_path, {"paid_amount": 2_900_000})
     assert after["inputs"]["money"]["paid_amount"]["value"]["method"] == "hr_correction"
+    assert after["pending_condition_ids"] == []
+    assert _status(after, "term_regular") == _status(after, "payment_status") == "pass"
+    assert _status(after, "amount_match") == "review"
     assert after["calculation_status"] == "undetermined" and after["amount"] is None
-    assert {"term_regular", "payment_status"} <= set(after["pending_condition_ids"])

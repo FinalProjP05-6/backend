@@ -256,6 +256,9 @@ class _Loaded:
     submitted_on: date | None = None
     # The HR correction laid over `review` (#138), None for the reading as extracted.
     correction_id: int | None = None
+    # With a correction, the corrected reading's own bundle hash: outbound approvals and reviewed contexts
+    # were made for it, and a correction changes review values only, never the evidence they approve (#101).
+    approval_sha256: str | None = None
 
 
 def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
@@ -306,7 +309,7 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         )
         # Recomputed, not only the stored column: proves the JSON is still what was queued.
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
-        review_json, correction_id = (row.review if row is not None else None), None
+        review_json, correction_id, approval_sha256 = (row.review if row is not None else None), None, None
         if row is None:
             # A job queued with an HR correction (#138): the reading it corrects, with the values laid over.
             correction = session.scalars(select(ReadingCorrection).where(
@@ -316,6 +319,7 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
                     or corrections.input_sha256(row.bundle_sha256, correction.fields) != job.input_sha256):
                 raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
             review_json, correction_id = corrections.apply(row.review, correction.fields), correction.id
+            approval_sha256 = row.bundle_sha256
         claim = session.execute(
             select(Claim.application, Claim.applicant_id, Document.created_at).join(Document, Document.claim_id == Claim.id)
             .where(Document.id == job.document_id)).one_or_none()
@@ -331,7 +335,7 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, review_json, row.timing,
                        application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result,
-                       applicant_id, submitted_on, correction_id)
+                       applicant_id, submitted_on, correction_id, approval_sha256)
 
 
 @dataclass
@@ -408,7 +412,8 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         school_responses.append(school_response)
 
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
-    contexts=setup.contexts.bind_source(getattr(data,"storage_key",None)) if setup.contexts else None
+    contexts=setup.contexts.bind_source(getattr(data,"storage_key",None),
+                                        getattr(data,"approval_sha256",None)) if setup.contexts else None
     enrich = None
     if vehicle_context.is_vehicle(bundle):
         # HR 표현·생년월일 대조(확인 여부만)·앞선 조건 결과(#127). 기록에는 이름·생년월일 값을 남기지 않는다.
