@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # No default on purpose: a policy is never picked automatically, and the worker refuses to
     # start without one (docs/rule-engine/execution.md).
     review_policy_path: Path | None = None
+    # More programs' compiled policies (#122), one per program, e.g. ["/srv/review-policies/vehicle.json"].
+    # A job runs the policy of its claim's program; a program with none loaded is not reviewed
+    # (POLICY_PROGRAM_NOT_CONFIGURED). The fixture and decision contexts apply to REVIEW_POLICY_PATH only.
+    review_extra_policy_paths: list[Path] = []
     # Synthetic fixed values for inputs BE has no source for yet (HR, history, requested amount...).
     # Unset: those inputs go to the Rule Engine as unavailable and the amount stays undetermined.
     # Every value taken from it is marked source=fixture in the saved result.
@@ -74,6 +78,9 @@ class Settings(BaseSettings):
     # (Dockerfile), so the starting point is what the worker runs. Unset: editing is refused (404).
     policy_authoring_path: Path | None = None
     policy_bindings_path: Path | None = None
+    # Edit starting points of other programs (#122), {"VEHICLE": ["authoring.yaml", "bindings.yaml"]}: the same
+    # pairs the review-worker compiles into REVIEW_EXTRA_POLICY_PATHS.
+    policy_extra_sources: dict[str, tuple[Path, Path]] = {}
     # Largest authoring YAML the service accepts (bytes).
     policy_max_bytes: int = 256 * 1024
     # Publishing and re-activating policies (#120). Off by default: the X-Demo-Role headers are not an

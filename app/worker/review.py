@@ -11,7 +11,7 @@ import logging
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -133,6 +133,30 @@ def _wiring(policy: LoadedPolicy) -> list[tuple[Any, ...]]:
     """How each condition is judged (stage, code/Jev, decision rule): fixed by the image, not by HR."""
     return sorted((c.id, c.stage, c.method, c.decision.model_dump(mode="json") if c.decision else None)
                   for c in policy.definition.conditions)
+
+
+def load_setups(policy_path: Path | None, fixture_path: Path | None, context_path: Path | None = None,
+                extra_policy_paths: Sequence[Path] = ()) -> dict[str, ReviewSetup]:
+    """One setup per program (#122): REVIEW_POLICY_PATH with its fixture and contexts, then each extra
+    policy alone. Two policies of one program are refused: a job must never have a choice."""
+    first = load_setup(policy_path, fixture_path, context_path)
+    setups = {first.policy.ref.program_code: first}
+    for path in extra_policy_paths:
+        setup = load_setup(path, None)
+        program = setup.policy.ref.program_code
+        if program in setups:
+            raise ReviewConfigError(error_codes.POLICY_NOT_CONFIGURED, f"two policies for program {program}")
+        setups[program] = setup
+    return setups
+
+
+def _job_program(session_factory: Callable[[], Session], job: ClaimedJob) -> str:
+    """The program of the claim the job's document belongs to. A claim without one (before #50) is
+    tuition, like everywhere else (app/application.py)."""
+    with session_factory() as session:
+        program = session.scalar(select(Claim.program_code).join(Document, Document.claim_id == Claim.id)
+                                 .where(Document.id == job.document_id))
+    return program or "TUITION"
 
 
 def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session]) -> ReviewSetup:
@@ -401,19 +425,37 @@ def _record(job: ClaimedJob, data: _Loaded, client: DecisionClient, setup: Revie
     )
 
 
-def run_once(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
+def run_once(queue: JobQueue, setup: ReviewSetup | Mapping[str, ReviewSetup], client: DecisionClient,
              session_factory: Callable[[], Session] = SessionLocal) -> bool:
-    """Claim and process one review job. Returns False when there was nothing to do."""
+    """Claim and process one review job with the policy of its claim's program (#122). Returns False
+    when there was nothing to do."""
+    setups = {setup.policy.ref.program_code: setup} if isinstance(setup, ReviewSetup) else setup
     t0 = time.perf_counter()
     job = queue.claim(kind=kinds.REVIEW, lease_seconds=settings.review_lease_seconds)
     claim_ms = (time.perf_counter() - t0) * 1000
     if job is None:
         return False
     try:
-        _process(queue, with_active_policy(setup, session_factory), client, session_factory, job, claim_ms)
+        program = _job_program(session_factory, job)
+        chosen = setups.get(program)
+        if chosen is None:
+            _refuse_program(queue, job, program, claim_ms)
+        else:
+            _process(queue, with_active_policy(chosen, session_factory), client, session_factory, job, claim_ms)
     except Exception as e:
         raise JobCrashed(job.id) from e
     return True
+
+
+def _refuse_program(queue: JobQueue, job: ClaimedJob, program: str, claim_ms: float) -> None:
+    """No policy of this program is loaded: fail the job (not retried) instead of reviewing it with
+    another program's policy. Nothing is saved."""
+    code = error_codes.POLICY_PROGRAM_NOT_CONFIGURED
+    result = queue.fail(job.id, job.lease_token, error=code, code=code, retryable=False)
+    job_log.emit({"event": "review_job", "job_id": job.id, "document_id": job.document_id,
+                  "run_id": str(job.run_id), "attempt": job.attempt_count, "max_attempts": job.max_attempts,
+                  "outcome": result or "lease_lost", "error_code": code, "program_code": program,
+                  "claim_ms": round(claim_ms, 1)}, warning=True)
 
 
 def _process(queue: JobQueue, setup: ReviewSetup, client: DecisionClient,
@@ -494,17 +536,19 @@ def main() -> None:
     # Policy, fixture and Decision client are checked before the first claim: a deployment problem
     # stops the worker and review jobs wait, instead of every job failing.
     try:
-        setup = load_setup(settings.review_policy_path, settings.review_fixture_path, settings.review_decision_context_path)
+        setups = load_setups(settings.review_policy_path, settings.review_fixture_path,
+                             settings.review_decision_context_path, settings.review_extra_policy_paths)
         client = make_decision_client(settings.decision_client)
     except (ReviewConfigError, DecisionClientError) as e:
         log.error("review-worker not started code=%s reason=%s", e.code, e)
         sys.exit(2)
-    ref = setup.policy.ref
-    log.info("review-worker ready policy=%s/%s sha256=%s fixture=%s decision_client=%s",
-             ref.program_code, ref.policy_version, ref.policy_sha256,
-             setup.fixture.fixture_id if setup.fixture else None, client.version)
+    for setup in setups.values():
+        ref = setup.policy.ref
+        log.info("review-worker ready policy=%s/%s sha256=%s fixture=%s decision_client=%s",
+                 ref.program_code, ref.policy_version, ref.policy_sha256,
+                 setup.fixture.fixture_id if setup.fixture else None, client.version)
     try:
-        run_forever("review-worker", lambda: run_once(get_job_queue(), setup, client))
+        run_forever("review-worker", lambda: run_once(get_job_queue(), setups, client))
     finally:
         client.close()
 

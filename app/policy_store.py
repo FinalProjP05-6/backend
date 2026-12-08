@@ -101,10 +101,20 @@ def _compile_image(authoring_path: Path, bindings_path: Path, _mtimes: tuple[int
     return authoring, bindings, parse_policy_yaml(authoring), _sha(compiled_policy_bytes(loaded))
 
 
-def _image_policy(program_code: str) -> Current:
+def _source_paths(program_code: str) -> tuple[Path, Path] | None:
+    """The image's authoring + bindings pair of a program: POLICY_EXTRA_SOURCES by program (#122), else the
+    POLICY_AUTHORING_PATH pair when it is that program's (checked after reading it)."""
+    if program_code in settings.policy_extra_sources:
+        return settings.policy_extra_sources[program_code]
     a, b = settings.policy_authoring_path, settings.policy_bindings_path
-    if a is None or b is None:
+    return None if a is None or b is None else (a, b)
+
+
+def _image_policy(program_code: str) -> Current:
+    paths = _source_paths(program_code)
+    if paths is None:
         raise PolicyEditError(404, "POLICY_NOT_CONFIGURED", "이 지원 종류의 편집 기준 정책이 설정되지 않았습니다.")
+    a, b = paths
     try:
         authoring, bindings, author, image_sha = _compile_image(a, b, (a.stat().st_mtime_ns, b.stat().st_mtime_ns))
     except (OSError, RuleEngineError):
