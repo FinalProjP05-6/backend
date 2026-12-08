@@ -676,6 +676,12 @@ def create_decision(
         if not payout and any(d.policy_check.status in ("pending", "running") for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        # Without an amount there is no policy amount to differ from, so an approval without a policy
+        # check result (failed, e.g. POLICY_PROGRAM_NOT_CONFIGURED, or never run) needs a reason (#128 review).
+        if not payout and reason is None and any(
+                d.policy_check.status in ("failed", "not_available") for d in _effective(view.documents)):
+            raise _decision_error(422, "DECISION_REASON_REQUIRED",
+                                  "규정 검사 결과 없이 승인할 때는 사유가 필요합니다.")
         # Nothing is paid without an amount (pays_out False): no request or policy amount to compare.
         requested = (claim.application or {}).get("requested_amount")
         if payout and requested is not None and body.approved_amount > requested:

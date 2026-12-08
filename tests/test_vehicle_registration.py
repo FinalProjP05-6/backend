@@ -232,7 +232,47 @@ def test_vehicle_read_before_its_policy_is_not_left_waiting(client, upload):
         s.commit()
     [doc] = _detail(client, up["claim_id"])["documents"]
     assert (doc["screen_status"], doc["policy_check"]["status"]) == ("hr_review", "not_available")
-    assert client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved"}).status_code == 201
+    # Approving without a policy check result needs a reason (#128 review).
+    url = f"/claims/{up['claim_id']}/decisions"
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    assert client.post(url, json={"decision": "approved", "reason": "정책 도입 전 판독, 원본 확인"}).status_code == 201
+
+
+def test_vehicle_approval_after_a_failed_check_needs_a_reason(client, upload, vehicle_setup):
+    """The vehicle policy is not loaded (deploy without REVIEW_EXTRA_POLICY_PATHS): the review job fails
+    with POLICY_PROGRAM_NOT_CONFIGURED. A bare approval would close the claim with nothing checked and
+    no amount to compare, so HR has to say why (#128 review)."""
+    up = upload(make_pdf(marker="check-failed"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_ok")) is True
+    assert review.run_once(PostgresJobQueue(), {"OTHER": vehicle_setup}, MockDecisionClient()) is True
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert doc["policy_check"]["status"] == "failed"
+    assert doc["policy_check"]["error"]["code"] == "POLICY_PROGRAM_NOT_CONFIGURED"
+    url = f"/claims/{up['claim_id']}/decisions"
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "DECISION_REASON_REQUIRED"
+    assert client.post(url, json={"decision": "approved", "reason": "규정 검사 실패, 원본 직접 확인"}).status_code == 201
+
+
+@pytest.mark.parametrize("code", ["MIXED_DOCUMENT_PAGES", "MULTIPLE_VEHICLE_DOCUMENTS"])
+def test_vehicle_kind_is_not_passed_when_document_ai_did_not_settle_the_classification(client, upload,
+                                                                                       vehicle_setup, code):
+    """A certificate with other pages mixed in (or several certificates) is still typed
+    vehicle_registration_certificate, but document-ai leaves the classification needs_review. C1 follows
+    the classification, not the type alone (#128 review)."""
+    def mixed(result):
+        result["extraction"]["classification"].update(status="needs_review", reason_code=code)
+    up = upload(make_pdf(marker=f"mixed-{code}"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor(change=mixed)) is True
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
+    with SessionLocal() as s:
+        result = s.scalars(select(ReviewResult).where(ReviewResult.document_id == up["document_id"])).one()
+    by_id = {c["condition_id"]: c for c in result.calculation_result["condition_results"]}
+    assert by_id["document_kind"]["status"] == "review"
+    fact = result.inputs["facts"]["extraction.classified_document_type"]["value"]
+    assert fact["state"] == "needs_review" and code in fact["reason"]
+    assert result.calculation_result["status"] == "undetermined"
 
 
 def test_paid_programs_still_need_an_amount(client, upload):
@@ -302,6 +342,9 @@ def test_vehicle_review_runs_rules_and_ownership_without_an_amount(client, uploa
         "undetermined", None, None, "none")
     by_id = {c["condition_id"]: c["status"] for c in calc["condition_results"]}
     assert by_id["document_kind"] == "pass"
+    # C1 passes on the settled classification, with document-ai's classification evidence.
+    kind = result.inputs["facts"]["extraction.classified_document_type"]["value"]
+    assert kind["state"] == "available" and kind["evidence_refs"]
     assert by_id["owner_identity"] == "review"
     owner = result.inputs["facts"]["employee.vehicle_owner_identity"]
     assert (owner["source"], owner["value"]["state"]) == ("none", "unavailable")

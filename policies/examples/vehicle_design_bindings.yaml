@@ -2,7 +2,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: VEHICLE
 policy_version: VH-DESIGN-20261207-v1-draft
-authoring_sha256: 6f3e95ba4a2b42d67b3750131c1f5c4a058cc93f7f2501127ecd080d112962c1
+authoring_sha256: 6f5e756b03207d1ac75198097d316c2315f91e73dfe23cda12141c305a833ec8
 reviewed: true
 clauses:
 - chunk_id: VH-D01-OWNER
@@ -34,7 +34,7 @@ conditions:
   benefit_ids: []
   checks:
   - kind: allowed_values
-    field: document_type
+    field: classified_document_type
     values_ref: conditions.document_kind.support
     on_miss: review
     miss_reason: 자동차등록증으로 인식하지 못해 확인이 필요합니다.
