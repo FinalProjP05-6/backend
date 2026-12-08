@@ -259,7 +259,7 @@ AI 어댑터는 `decision-common-result-v1-draft`와 `decision-common-result-v2-
 - 차감: `additional`은 아직 반영되지 않은 차감액을 한 번 빼고, `already_reflected`는 이미 반영된 차감액을 다시 빼지 않는다. 차감 관계·항목 금액 기준이 불명확하면 보류한다.
 - 신청액: `exact`는 규정 산정액과 정확히 일치해야 하고, `cap_to_eligible`는 신청액과 산정액 중 작은 값을 후보로 둔다. `within_eligible`은 사규 제14조대로 신청액이 산정액보다 크면 금액을 확정하지 않고 확인 필요(금액 정정 보완)로, 같거나 작으면 신청액을 후보로 둔다. 학자금 v3(`TUITION-AUTOMATIC-v3-draft`)가 `within_eligible`을 쓰고, 배포된 v2는 `exact` 그대로다.
 - 한도: `none` 또는 확정 금액 한도를 명시한다. 초과 시 감액/위반도 명시하며 관행으로 추측하지 않는다.
-- 결과: 정상은 `calculated`, 확인 필요/미실행은 `undetermined`, 확정 위반은 `policy_violation`. 정상 외 `amount`는 null이다. `eligible_amount`는 산술상 산정액이며 자격 통과나 지급 승인을 뜻하지 않는다. 모든 경로는 `hr_review`다.
+- 결과: 정상은 `calculated`(지급 계산) 또는 `confirmed`(지급액 없는 인정형, `amount`·`eligible_amount` null, #127), 확인 필요/미실행은 `undetermined`, 확정 위반은 `policy_violation`. 정상 외 `amount`는 null이다. `eligible_amount`는 산술상 산정액이며 자격 통과나 지급 승인을 뜻하지 않는다. 모든 경로는 `hr_review`다.
 
 0은 확정된 값이고 null·키 누락·판독 불가·확인 필요·충돌은 별도 상태다. `not_found`를 0/미기재로 바꾸지 않는 기존 `to_rule_value()`를 사용한다. `compare`는 같은 단위의 비음수 정수에 lt/lte/gt/gte를 적용한다. 대상별 기준은 `when`으로 구분하며 빈 문자열·공백 적용 대상은 확정 불일치로 처리하지 않고 review로 보존한다. 확정된 다른 대상의 검사는 건너뛰되 입력값을 정규화하지 않는다. 미지원 과정 값도 review로 남긴다.
 

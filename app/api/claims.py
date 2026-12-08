@@ -35,6 +35,7 @@ from app.models import (
     ReviewResult,
 )
 from app.worker.scenarios import pays_out, policy_review
+from app.worker.vehicle_context import CALLER_ONLY_FIELDS
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -451,7 +452,19 @@ def get_claim(
     session: Session = Depends(get_session),
     actor: DemoActor | None = Depends(allow("employee", "hr")),
 ) -> ClaimView:
-    return _claim_view(session, visible_claim(session, claim_id, actor))
+    view = _claim_view(session, visible_claim(session, claim_id, actor))
+    return _for_applicant(view) if actor is not None and actor.role == "employee" else view
+
+
+def _for_applicant(view: ClaimView) -> ClaimView:
+    """The applicant's own view without fields kept for the HR comparison only (#135): the owner's and
+    co-owner's birth date (YYMMDD) read from a vehicle certificate. HR still sees them."""
+    for document in view.documents:
+        reading = document.reading
+        if isinstance(reading, Reading) and any(name in reading.fields for name in CALLER_ONLY_FIELDS):
+            document.reading = reading.model_copy(update={"fields": {
+                name: field for name, field in reading.fields.items() if name not in CALLER_ONLY_FIELDS}})
+    return view
 
 
 @router.get("/{claim_id}/documents/{document_id}/items")

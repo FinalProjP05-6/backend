@@ -154,6 +154,13 @@ def _error(code: str, message: str) -> dict[str, str]:
 def review(session: Session, program_code: str, authoring_yaml: str) -> Reviewed:
     """Compile a candidate authoring with the current bindings. Nothing is saved."""
     base = current(session, program_code)
+    if base.bindings.get("version_pinned") is True:
+        # 게시에는 새 버전명이 필요한데, 이 정책의 버전명은 판단 기준(decision-ai 프로필)과 묶여 있다.
+        # 게시해도 review-worker가 쓰지 않으므로(POLICY_VERSION_PINNED) 여기서 미리 막는다(#135).
+        return Reviewed(base, None, {}, [_error(
+            "POLICY_VERSION_PINNED",
+            "이 지원 종류의 규정 버전은 AI 판단 기준과 묶여 있어 서비스에서 게시할 수 없습니다. 개발 배포로 변경해 주세요.")],
+            None, None, None)
     content = authoring_yaml.encode("utf-8")
     if len(content) > settings.policy_max_bytes:
         raise PolicyEditError(413, "POLICY_TOO_LARGE", f"규정 YAML은 {settings.policy_max_bytes}바이트 이하여야 합니다.")

@@ -104,6 +104,11 @@ def test_vehicle_claim_is_reviewed_saved_and_shown(client, upload, tmp_path, mon
     assert "800101" not in json.dumps(sent, ensure_ascii=False, default=str)
     assert saved.inputs["identity"]["applicant_corroborated"] is True
     assert "800101" not in json.dumps(saved.inputs, ensure_ascii=False)
+    # HR 이름은 Decision AI 요청에는 갔지만 검수 기록에는 남지 않는다(#135). 제공 여부만 남는다.
+    stored = json.dumps(saved.decision_requests, ensure_ascii=False)
+    assert "홍길동" not in stored and "applicant_reference" not in stored.replace("applicant_reference_provided", "")
+    c2 = next(r for r in saved.decision_requests if r["condition_id"] == "owner_match")
+    assert c2["context"]["applicant_reference_provided"] is True
 
     detail = client.get(f"/claims/{up['claim_id']}").json()
     [doc] = detail["documents"]
@@ -111,8 +116,8 @@ def test_vehicle_claim_is_reviewed_saved_and_shown(client, upload, tmp_path, mon
     assert (check["status"], check["calculation_status"], check["outcome"]) == ("completed", "confirmed", "recognized")
     assert check["not_applicable_condition_ids"] == ["co_owner_match", "current_owner"]
     assert {r["condition_id"]: r["status"] for r in check["condition_results"]} == {
-        "document_kind": "pass", "issue_date_recent": "pass", "ownership_type": "pass", "owner_match": "pass",
-        "readability": "pass"}
+        "document_kind": "pass", "single_document": "pass", "issue_date_recent": "pass", "ownership_type": "pass",
+        "owner_match": "pass", "readability": "pass"}
     assert check["amount"] is None and detail["policy_amount"] is None
     assert doc["screen_status"] == "hr_review" and detail["screen_status"] == "hr_review"
     row = next(c for c in client.get("/claims").json()["items"] if c["id"] == up["claim_id"])
@@ -131,7 +136,7 @@ def test_vehicle_review_without_ai_access_goes_to_hr(client, upload, tmp_path):
     check = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
     assert (check["calculation_status"], check["outcome"]) == ("undetermined", "hr_review")
     assert {r["condition_id"]: r["status"] for r in check["condition_results"]} == {
-        "document_kind": "pass", "issue_date_recent": "pass"}
+        "document_kind": "pass", "single_document": "pass", "issue_date_recent": "pass"}
     # C3 결과가 없으면 C4 적용 여부도 모른다(보류). C1이 등록증으로 확인돼 C5는 적용 대상이 아니다.
     assert set(check["pending_condition_ids"]) == {"ownership_type", "owner_match", "co_owner_match", "readability"}
     assert check["not_applicable_condition_ids"] == ["current_owner"]
@@ -157,26 +162,79 @@ def test_tuition_and_vehicle_jobs_share_one_worker_without_mixing(client, upload
     assert all("action" not in r for r in tuition.calculation_result["condition_results"])
 
 
-def test_vehicle_policy_edit_starts_from_its_files_and_a_renamed_version_is_not_run(client, tmp_path, monkeypatch,
-                                                                                     caplog):
-    """#120 규정 편집: VEHICLE 시작점은 차량 작성표. 게시본은 새 버전명이 필요한데, 차량 버전은 decision-ai
-    프로필명이라 바꾸면 차량 질문을 고를 수 없다. 워커는 그 게시본을 쓰지 않고 이미지 정책을 쓴다."""
-    import logging
+def test_vehicle_policy_edit_shows_its_files_but_refuses_publishing(client, monkeypatch):
+    """#120 규정 편집: VEHICLE 시작점은 차량 작성표. 차량 규정 버전은 decision-ai 프로필명이라 새 버전명이
+    필요한 게시를 막는다(bindings version_pinned, #135). 검증 응답도 같은 오류를 보여 준다."""
     from app.config import settings
-    from app.db import SessionLocal
     from tests.vehicle_review_support import EXAMPLES
-    pytest.importorskip("decision_ai")
     authoring = EXAMPLES / "vehicle_registration_v1_authoring.yaml"
     monkeypatch.setattr(settings, "policy_extra_sources",
                         {"VEHICLE": (authoring, EXAMPLES / "vehicle_registration_v1_bindings.yaml")})
     monkeypatch.setattr(settings, "policy_edit_enabled", True)
-    current = client.get("/policies/VEHICLE").json()
-    assert current["policy_version"] == "VH-DESIGN-20261207-v1-draft"
+    assert client.get("/policies/VEHICLE").json()["policy_version"] == "VH-DESIGN-20261207-v1-draft"
     edited = authoring.read_text(encoding="utf-8").replace(
         "policy_version: VH-DESIGN-20261207-v1-draft", "policy_version: VH-HR-EDIT-1").replace(
         "maximum_days: 90", "maximum_days: 60")
-    assert client.post("/policies/VEHICLE", json={"authoring_yaml": edited}).status_code == 201
+    checked = client.post("/policies/VEHICLE/validate", json={"authoring_yaml": edited}).json()
+    assert checked["valid"] is False and [e["code"] for e in checked["errors"]] == ["POLICY_VERSION_PINNED"]
+    r = client.post("/policies/VEHICLE", json={"authoring_yaml": edited})
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "POLICY_REFUSED"
+    assert [e["code"] for e in r.json()["detail"]["errors"]] == ["POLICY_VERSION_PINNED"]
+
+
+def test_published_vehicle_version_is_still_not_run_by_the_worker(tmp_path, caplog):
+    """워커 쪽 방어(#129): 다른 경로로 게시본이 생겨도 이름이 다른 차량 정책은 쓰지 않는다."""
+    import logging
+    from app import policy_store
+    pytest.importorskip("decision_ai")
     setup = review_worker.load_setup(write_policy(tmp_path), None)
-    with caplog.at_level(logging.WARNING, logger="review-worker"):
-        assert review_worker.with_active_policy(setup, SessionLocal) is setup
-    assert "POLICY_VERSION_PINNED" in caplog.text
+    renamed = setup.policy.ref.model_copy(update={"policy_version": "VH-HR-EDIT-1"})
+
+    class Active:
+        policy_sha256, image_policy_sha256 = "f" * 64, setup.policy.ref.policy_sha256
+    content = compiled_policy_bytes_renamed(setup, "VH-HR-EDIT-1")
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(policy_store, "active_ref", lambda session, program: Active)
+        m.setattr(policy_store, "runtime_policy", lambda session, program, sha: content)
+        with caplog.at_level(logging.WARNING, logger="review-worker"):
+            assert review_worker.with_active_policy(setup, SessionLocal) is setup
+    assert "POLICY_VERSION_PINNED" in caplog.text and renamed.policy_version == "VH-HR-EDIT-1"
+
+
+def compiled_policy_bytes_renamed(setup, version):
+    raw = setup.policy.definition.model_dump(mode="json")
+    raw["policy_version"] = version
+    for clause in raw["clauses"]:
+        clause["policy_version"] = version
+    return json.dumps(raw, ensure_ascii=False).encode()
+
+
+def test_issue_date_is_counted_from_the_documents_upload_not_the_claim(client, upload, tmp_path):
+    """#135: 보완 요청 뒤 다시 올린 등록증은 다시 올린 날 기준. 신청은 200일 전에 만들었어도 오늘 올린
+    5일 전 발급본은 기한 안이다(신청일 기준이면 발급일이 신청일보다 늦어 HR 확인이었다)."""
+    up, _ = _extracted(client, upload, "reupload", applicant=None)
+    with SessionLocal() as s, s.begin():
+        s.get(Claim, up["claim_id"]).created_at = datetime.now(ZoneInfo("Asia/Seoul")) - timedelta(days=200)
+    setup = review_worker.load_setup(write_policy(tmp_path), None)
+    assert review_worker.run_once(PostgresJobQueue(), {"VEHICLE": setup}, MockDecisionClient()) is True
+    with SessionLocal() as s:
+        saved = s.scalars(select(ReviewResult).where(ReviewResult.document_id == up["document_id"])).one()
+    fact = saved.inputs["facts"]["age_days.document.issue_date"]
+    assert fact["submitted_on"] == _today().isoformat() and fact["value"]["value"] == 5
+    assert next(r for r in saved.calculation_result["condition_results"]
+                if r["condition_id"] == "issue_date_recent")["status"] == "pass"
+
+
+def test_applicant_does_not_see_owner_birth_dates_but_hr_does(client, upload, monkeypatch):
+    """#135: 생년월일 앞 6자리는 HR 대조 전용. 신청자 본인 조회에서는 빼고 HR 조회에는 남긴다."""
+    from app.api.demo_actor import ROLE_HEADER, USER_HEADER
+    from app.config import settings
+    up, _ = _extracted(client, upload, "birth-view", applicant="emp-001")
+    monkeypatch.setattr(settings, "demo_role_check", True)
+    url = f"/claims/{up['claim_id']}"
+    mine = client.get(url, headers={ROLE_HEADER: "employee", USER_HEADER: "emp-001"}).json()
+    hr = client.get(url, headers={ROLE_HEADER: "hr", USER_HEADER: "hr-001"}).json()
+    assert "owner_birth_date" not in mine["documents"][0]["reading"]["fields"]
+    assert "800101" not in json.dumps(mine, ensure_ascii=False)
+    assert hr["documents"][0]["reading"]["fields"]["owner_birth_date"]["normalized_value"] == "800101"

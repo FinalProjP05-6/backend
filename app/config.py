@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,8 +71,14 @@ class Settings(BaseSettings):
     # Local machine preparation only; never grants permission for external model calls.
     review_automatic_context: bool = False
     # Synthetic HR profiles by applicant_id (name, birth YYMMDD, spouse) for vehicle owner checks (#127),
-    # until the HR database exists (app/worker/hr_profiles.py). Unset: no HR reference, owner checks go to HR.
+    # until the HR database exists (app/worker/hr_profiles.py). Unset or empty: no HR reference, owner checks
+    # go to HR (#135: an empty value turns it off instead of reading Path(".")).
     review_hr_profiles_path: Path | None = None
+
+    @field_validator("review_hr_profiles_path", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
     # mock: fixed responses (tests, CI, local). jev: decision_ai.decide + JevClient.from_env(); needs
     # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
     decision_client: Literal["mock", "jev"] = "mock"

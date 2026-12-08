@@ -326,6 +326,7 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
                 raise CalculationInputError("적용 대상이 아닌 조건의 판단이 전달되었습니다.")
             not_applicable.append(condition.id)
             pending.discard(condition.id)
+            outcomes[condition.id] = Outcome(None, not_applicable=True)
             continue
         if state == "unresolved":
             remember(condition)

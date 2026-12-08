@@ -106,6 +106,9 @@ class ExecutionBindings(AuthoringModel):
     provision_bindings: dict[str, list[Identifier]] = Field(default_factory=dict)
     calculations: list[CalculationBinding] = Field(min_length=1)
     approval_limit: ApprovalBinding | None = None
+    # 규정 버전명이 바깥 기준(예: decision-ai 차량 프로필명)과 묶여 서비스에서 새 버전으로 게시할 수 없다(#135).
+    # 실행 정책에는 넣지 않는 편집 설정이다.
+    version_pinned: bool = False
 
 
 def _reference(data, path):
@@ -298,10 +301,12 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
     def applicable_consumers(path, consumers):
         """원본 가드와 지급 표 선택이 확정적으로 모순되는 대상은 제외한다."""
         guards = reference_guards(path)
+        # 선택 기준이 없는 단일 인정형 지급 표(#127)는 어떤 가드와도 모순되지 않는다(#135).
         return {
             benefit_id
             for benefit_id in consumers
-            if not any(
+            if benefit_map[benefit_id].selector is None
+            or not any(
                 guard["field"]
                 == selector_fact(benefit_map[benefit_id].selector.input_id)
                 and (
@@ -473,6 +478,8 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 # 선택 불명은 review로 유지하되, 알려진 다른 표까지 막지 않는다.
                 for benefit_id in sorted(condition_scopes[row.id]):
                     selector = benefit_map[benefit_id].selector
+                    if selector is None:  # 단일 인정형: 고를 지급 표가 없다(#135)
+                        continue
                     field = selector_fact(selector.input_id)
                     if field == guard["field"] and not any(
                         g["field"] == field

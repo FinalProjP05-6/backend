@@ -24,15 +24,30 @@ IMAGE_CONDITIONS = frozenset({"readability"})
 OWNER_CONDITIONS = frozenset({"ownership_type", "owner_match", "co_owner_match", "current_owner"})
 # C6 대상 칸(decision-ai #92 계약: 세 칸 모두 위치가 있어야 채점).
 READABILITY_FIELDS = ("vehicle_registration_number", "owner_name", "issue_date")
-# 대상 칸 안에 들어와도 가리는 식별 값(차대번호·생년월일). 소유자 이름은 판독 대상이라 가리지 않는다.
-IDENTIFYING_FIELDS = ("vehicle_identification_number", "owner_birth_date", "co_owner_birth_date")
-PRIVATE_LINE = re.compile(r"주민|생년|법인등록번호|\d{6}\s*[-–]\s*[\d*]")
+# BE가 HR 정보와 대조하는 값(생년월일 앞 6자리). 대조 후에는 Decision AI로 넘기는 문서 묶음에서 값을 비운다(#135).
+# 근거 참조는 남긴다: decision-ai가 그 줄을 문서 종류(C1) 발췌에서 빼는 데 쓴다.
+CALLER_ONLY_FIELDS = ("owner_birth_date", "co_owner_birth_date")
 TITLE = re.compile(r"자동차등록(?:증|원부)|등록증|원부|계약서|증권|면허증")
 PADDING = 8
 
 
 def is_vehicle(bundle: dict) -> bool:
     return bundle["extraction"].get("scenario_id") == SCENARIO_ID
+
+
+def provider_bundle(bundle: dict) -> dict:
+    """Decision AI에 넘길 문서 묶음. 차량 문서면 대조 전용 값(생년월일)을 비운 복사본, 아니면 그대로."""
+    if not is_vehicle(bundle):
+        return bundle
+    import copy
+    out = copy.deepcopy(bundle)
+    for layer in ("extraction", "review"):
+        for name in CALLER_ONLY_FIELDS:
+            field = (out.get(layer) or {}).get("fields", {}).get(name)
+            if isinstance(field, dict):
+                field.update(raw_value=None, normalized_value=None)
+                field.pop("candidates", None)
+    return out
 
 
 def _identity(extraction):
@@ -63,6 +78,10 @@ def text_context(condition_id: str, bundle: dict, approval) -> dict[str, Any]:
     else:
         wanted = set(_value_refs(_field(extraction, "owner_name")))
         refs = [ref for ref in allowed if ref in wanted]
+        if condition_id == "current_owner" and not refs:
+            # 등록원부는 Document AI가 owner_name을 채우지 않는다(원부 추출 미지원). 최종소유자·이력 줄이 있는
+            # 승인 범위를 그대로 쓴다. 승인은 사람이 전송을 검토한 줄이다(#135).
+            refs = allowed
     context = {
         "evidence_refs": [{**_identity(extraction), "evidence_id": ref} for ref in refs[:48]],
         "readability": approval.readability,
@@ -97,18 +116,23 @@ def readability_region(bundle: dict, size: tuple[int, int]) -> dict | None:
     width, height = size
     region = [max(0, min(b[0] for b in boxes) - PADDING), max(0, min(b[1] for b in boxes) - PADDING),
               min(width, max(b[2] for b in boxes) + PADDING), min(height, max(b[3] for b in boxes) + PADDING)]
-    private = {ref for name in IDENTIFYING_FIELDS for ref in _value_refs(_field(extraction, name))}
-    private |= {ref for ref, entry in owned.items() if entry.get("privacy_redacted")
-                or PRIVATE_LINE.search(re.sub(r"\s+", "", entry.get("text", "")))}
+    # 세 대상 칸의 값과 라벨만 보인다. 영역 안의 다른 줄(주소·차대번호·생년월일 등)은 모두 가린다(#135).
+    keep = set(targets) | {ref for name in READABILITY_FIELDS
+                           for ref in _field(extraction, name).get("label_evidence_refs") or []}
+
+    def overlaps(a, b):
+        return max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
+
     redactions = []
-    for ref in sorted(private - set(targets)):
+    for ref in sorted(set(owned) - keep):
         entry = owned[ref]
         if entry.get("page") != page:
             continue
         box = _box(entry, size, page)
         if box is None:
-            return None  # 가려야 할 줄의 위치를 모르면 이미지를 만들지 않는다.
-        if max(box[0], region[0]) < min(box[2], region[2]) and max(box[1], region[1]) < min(box[3], region[3]):
+            return None  # 가릴지 판단할 줄의 위치를 모르면 이미지를 만들지 않는다.
+        # 대상 칸과 겹치는 줄은 같은 칸의 다른 판독일 수 있어 가리지 않는다(대상 값을 덮지 않게).
+        if overlaps(box, region) and not any(overlaps(box, target) for target in boxes):
             redactions.append(box)
     return {"evidence_ids": list(dict.fromkeys(targets)), "page": page, "render_size": [width, height],
             "region": region, "redactions": redactions}

@@ -31,9 +31,14 @@ class Decisions:
     seconds: float = 0.0
 
 
+# HR 기준 표현(직원·배우자 이름). Decision AI 요청에는 필요하지만 검수 기록에는 남기지 않는다(#135).
+PERSONAL_CONTEXT_KEYS = ("applicant_reference", "spouse_reference")
+
+
 def stored_request(request, result_id):
-    """Persist references and material hashes, never image bytes."""
-    context={k:v for k,v in request["context"].items() if k!="image_base64"}
+    """Persist references and material hashes, never image bytes or HR names (only whether one was given)."""
+    context={k:v for k,v in request["context"].items() if k!="image_base64" and k not in PERSONAL_CONTEXT_KEYS}
+    context |= {f"{k}_provided": True for k in PERSONAL_CONTEXT_KEYS if request["context"].get(k)}
     if "item_result" in context:
         from app.worker.bundle import canonical_sha256
         context = {k:v for k,v in context.items() if k != "item_result"} | {
@@ -118,13 +123,15 @@ def verify_condition_evidence(value, bundle):
 
 
 def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_id,
-                      result_id, attempt_count, max_attempts, contexts=None, enrich=None):
+                      result_id, attempt_count, max_attempts, contexts=None, enrich=None, request_bundle=None):
     """정책 순서대로 미실행 AI 조건을 요청한다.
 
     #127: 선행 조건(decision.requires)이 미충족이면 요청하지 않고(적용 대상 아님), 확인 전이면 보류한다.
     규칙 우선 조건(ai_fallback_only)은 코드 검사가 모두 통과하면 요청하지 않는다. inputs_from은 같은
     문서의 앞선 조건 원본 결과를 문맥에 넣는다. enrich(condition_id, context, prior=...)는 워커가 준
-    추가 문맥(예: HR 표현)이다."""
+    추가 문맥(예: HR 표현)이다. request_bundle은 Decision AI에 보낼 문서 묶음(대조 전용 값을 비운 것, #135)이고,
+    근거 확인·문맥 준비는 원본 bundle로 한다."""
+    sent_bundle = bundle if request_bundle is None else request_bundle
     if (initial.policy != policy.ref or checked.policy != initial.policy
             or checked.request_id != initial.request_id or checked.submission_id != initial.submission_id):
         raise PolicyValidationError("검사·정책·판단 인계의 문맥이 다릅니다.")
@@ -152,7 +159,7 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
     def invoke(condition_id, target, context, *, classification=False):
         request = {"schema_version": "decision-common-request-v1-draft" if classification else "decision-common-request-v2-draft",
                    "request_id": identifier(condition_id, target),
-                   "condition_id": condition_id, "target": target, "documents": [bundle],
+                   "condition_id": condition_id, "target": target, "documents": [sent_bundle],
                    "policy_version": initial.policy.policy_version, "rule_results": rules, "context": context}
         before = time.perf_counter()
         if any(r.status == "fail" for r in checked.results):
@@ -224,7 +231,8 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
         if state != "applicable":
             out.execution.append({"condition_id": condition.id, "reason": "PREREQUISITE_NOT_MET"
                                   if state == "not_applicable" else "PREREQUISITE_UNRESOLVED"})
-            outcomes[condition.id] = Outcome(None, pass_values=pass_values)
+            outcomes[condition.id] = Outcome(None, pass_values=pass_values,
+                                             not_applicable=state == "not_applicable")
             continue
         code = [evaluate_block(block, initial.facts).status for block in condition.checks]
         if rule.ai_fallback_only and code and all(status == "pass" for status in code):

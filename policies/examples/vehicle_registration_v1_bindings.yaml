@@ -5,8 +5,10 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: VEHICLE
 policy_version: VH-DESIGN-20261207-v1-draft
-authoring_sha256: 7705e4f34779a1464f9ec4ce2c9548492be6cbe40102d4427463375af21e858a
+authoring_sha256: 517f751f37de620bd6b1a58407b0b3451f60e54f7ceeb5d521e92f0be8387b15
 reviewed: true
+# 규정 버전명이 decision-ai 차량 프로필명과 같아야 해서 서비스 규정 편집에서 새 버전으로 게시하지 않는다(#135).
+version_pinned: true
 clauses:
 - chunk_id: VH-D01-OWNER
   clause_label: VH-D01 본인 명의 (프로젝트 설계 · 사규 미확인)
@@ -87,6 +89,19 @@ conditions:
     hold: resubmit
     ai_fallback_only: true
   fail_action: resubmit
+# 여러 문서가 섞였거나 등록증이 여러 장이면 C1 Jev 결과와 관계없이 HR 확인(#135).
+- id: single_document
+  stage: 0
+  method: code
+  clauses:
+  - VH-BE-DOCUMENT-KIND
+  benefit_ids: []
+  checks:
+  - kind: allowed_values
+    field: classification_reason
+    values_ref: conditions.single_document.support
+    on_miss: review
+    miss_reason: 다른 페이지가 섞였거나 등록증이 여러 장이라 HR 확인이 필요합니다.
 - id: issue_date_recent
   stage: 0
   method: code
