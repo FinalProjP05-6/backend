@@ -6,6 +6,7 @@ from .checks import collect_evidence, evaluate_block, referenced_fields
 from .engine import check
 from .errors import PolicyNotExecutableError, PolicyValidationError, RuleEngineError
 from .execution_schemas import CalculationRequestV2
+from .decision_outcome import Outcome, applicability, decision_status
 from .runtime import select_plan
 from .schemas import CalculationResult, ClauseRef, RuleResult, Value
 
@@ -178,7 +179,7 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
                 "최초 검사와 계산의 동일 입력 키 값이 다릅니다."
             )
         facts[key] = value
-    if any(key in facts for key in (plan.eligible_fact, plan.candidate_fact)):
+    if any(key in facts for key in plan.produced_facts):
         raise CalculationInputError("엔진 산출 입력 키를 호출자가 덮어쓸 수 없습니다.")
     scholarship = known.get("scholarship_class")
     scholarship_decisions = [d for d in request.decisions if d.condition_id == "scholarship_class"]
@@ -197,8 +198,13 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
                 and d.value in scholarship.decision.pass_values
                 and (d.evidence_refs or d.value == "scholarship_field_missing") for d in scholarship_decisions)
     )
-    money_status, eligible, candidate, money_reason = _money(
-        request, plan, verified_scholarship_basis=verified_scholarship_basis)
+    if plan.kind == "confirmation":
+        # 인정형(#127)은 지급액이 없다. 금액 전제를 검사하지 않고 조건 결과만 결합한다.
+        money_status, eligible, candidate, money_reason = (
+            "pass", None, None, "지급액이 없는 인정형 정책입니다. 금액을 계산하지 않습니다.")
+    else:
+        money_status, eligible, candidate, money_reason = _money(
+            request, plan, verified_scholarship_basis=verified_scholarship_basis)
     money_evidence = list(
         collect_evidence(
             tuple(
@@ -226,6 +232,8 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         (plan.eligible_fact, eligible),
         (plan.candidate_fact, candidate),
     ):
+        if key is None:  # 인정형에는 산출 입력이 없다.
+            continue
         facts[key] = Value(
             state="available" if amount is not None else "unavailable",
             value=amount,
@@ -237,22 +245,25 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
     results = {row.condition_id: row for row in actual_check.results}
     pending = set(actual_check.pending_condition_ids)
 
-    def result_for(condition, statuses, reasons, evidence=()):
+    def result_for(condition, statuses, reasons, evidence=(), resubmit=False):
+        status = _status(statuses)
         return RuleResult(
             condition_id=condition.id,
-            status=_status(statuses),
+            status=status,
             reason=" ".join(dict.fromkeys(reasons)),
             clauses=[
                 ClauseRef(**clause_map[key].model_dump(mode="json"))
                 for key in condition.clauses
             ],
             evidence_refs=list(evidence),
+            action="resubmit" if status == "fail" and (resubmit or condition.fail_action == "resubmit") else None,
         )
 
     def ai_outcome(condition):
+        """(상태, 사유, 근거, 재제출 여부, 확정값). 상태 None은 대상 전체의 완료 판단이 없음."""
         rule = condition.decision
         if rule is None:
-            return None, [], []
+            return None, [], [], False, ()
         expected = (
             {
                 (d.document_id, d.extraction_run_id, None)
@@ -268,25 +279,20 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         if any(d.target_kind != expected_kind for d in decisions):
             raise CalculationInputError("정책과 AI 판단의 대상 범위가 다릅니다.")
         completed = [d for d in decisions if d.execution_status == "completed"]
-        statuses = []
-        for decision in completed:
-            value = decision.value
-            if decision.condition_status != "classified" or value is None:
-                statuses.append("review")
-            elif any(type(value) is type(v) and value == v for v in rule.pass_values):
-                statuses.append("pass")
-            elif any(type(value) is type(v) and value == v for v in rule.fail_values):
-                statuses.append("fail")
-            else:
-                statuses.append("review")
+        interpreted = [decision_status(rule, decision) for decision in completed]
+        statuses = [status for status, _ in interpreted]
+        resubmit = any(action == "resubmit" for _, action in interpreted)
+        values = tuple(d.value for d in completed if d.condition_status == "classified" and d.value is not None)
         complete_targets = {
             (d.document_id, d.extraction_run_id, d.item_id) for d in completed
         }
         refs = [ref for d in decisions for ref in d.evidence_refs]
         if "fail" in statuses:
-            return "fail", ["필수 AI 판단에서 위반이 확인되었습니다."], refs
+            reason = ("AI 판단 결과 새 문서 제출이 필요합니다." if resubmit
+                      else "필수 AI 판단에서 위반이 확인되었습니다.")
+            return "fail", [reason], refs, resubmit, values
         if not expected or complete_targets != expected:
-            return None, [], refs
+            return None, [], refs, False, values
         if condition.id == "scholarship_class":
             values = {d.value for d in completed}
             reasons = [
@@ -297,11 +303,32 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
                 ) if value in values
             ]
             if reasons:
-                return _status(statuses), reasons, refs
-        return _status(statuses), ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."], refs
+                return _status(statuses), reasons, refs, False, values
+        return _status(statuses), ["정책이 지정한 전체 대상의 AI 판단을 결합했습니다."], refs, False, values
+
+    outcomes: dict[str, Outcome] = {}
+    not_applicable: list[str] = []
+
+    def remember(condition, values=()):
+        result = results.get(condition.id)
+        outcomes[condition.id] = Outcome(
+            status=result.status if result is not None else None, values=tuple(values),
+            pass_values=condition.decision.pass_values if condition.decision else ())
 
     for condition in conditions:
         if condition.id in results:
+            remember(condition)
+            continue
+        state = applicability(condition.decision, outcomes)
+        if state == "not_applicable":
+            # 앞선 조건 결과로 적용 대상이 아니다(예: 공동명의가 아니면 배우자 조건 없음).
+            if any(d.condition_id == condition.id for d in request.decisions if d.execution_status == "completed"):
+                raise CalculationInputError("적용 대상이 아닌 조건의 판단이 전달되었습니다.")
+            not_applicable.append(condition.id)
+            pending.discard(condition.id)
+            continue
+        if state == "unresolved":
+            remember(condition)
             continue
         if condition.id == plan.classification_condition_id:
             if not request.items:
@@ -335,35 +362,57 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
             statuses.extend(row.status for row in blocks)
             reasons.extend(row.reason for row in blocks)
         ai_missing = False
-        if condition.method != "code":
-            ai_status, ai_reasons, ai_refs = ai_outcome(condition)
+        resubmit = False
+        values = ()
+        fallback = condition.decision is not None and condition.decision.ai_fallback_only
+        if fallback and statuses and all(status == "pass" for status in statuses):
+            # 규칙 우선(#127): 코드 검사가 모두 통과하면 AI 판단 없이 통과한다.
+            if any(d.condition_id == condition.id and d.execution_status == "completed" for d in request.decisions):
+                raise CalculationInputError("규칙으로 확정된 조건의 AI 판단이 전달되었습니다.")
+        elif condition.method != "code":
+            ai_status, ai_reasons, ai_refs, resubmit, values = ai_outcome(condition)
             ai_missing = ai_status is None
+            if fallback and ai_status is not None:
+                # 코드가 확정하지 못한 부분(확인 필요)을 AI 판단이 대신한다. 코드 위반은 유지한다.
+                statuses = [status for status in statuses if status == "fail"]
+                reasons = [r for r, b in zip(reasons, blocks) if b.status == "fail"]
             if ai_status is not None:
                 statuses.append(ai_status)
             reasons.extend(ai_reasons)
             refs.extend(ai_refs)
+            if fallback and ai_missing:
+                # AI가 실행되지 않았으면 코드 결과(확인 필요)로 남긴다. 미실행으로 비워 두지 않는다.
+                ai_missing = False
+                reasons.append("규칙으로 확정하지 못했고 AI 판단도 실행되지 않았습니다.")
         if condition.id == plan.amount_condition_id:
             statuses.append(money_status)
             reasons.append(money_reason)
         if ai_missing and "fail" not in statuses:
+            remember(condition, values)
             continue
         if statuses:
             unique_refs = {
                 (r.document_id, r.extraction_run_id, r.evidence_id): r for r in refs
             }
             results[condition.id] = result_for(
-                condition, statuses, reasons, unique_refs.values()
+                condition, statuses, reasons, unique_refs.values(), resubmit
             )
             pending.discard(condition.id)
+        remember(condition, values)
     ordered_results = [results[c.id] for c in conditions if c.id in results]
-    pending = [c.id for c in conditions if c.id not in results]
+    pending = [c.id for c in conditions if c.id not in results and c.id not in not_applicable]
     statuses = {row.status for row in ordered_results}
+    outcome = None
     if "fail" in statuses or money_status == "fail":
         status, code = "policy_violation", "POLICY_VIOLATION"
     elif pending or "review" in statuses or money_status != "pass":
         status, code = "undetermined", "REVIEW_REQUIRED"
     else:
-        status, code = "calculated", "NORMAL"
+        status, code = ("confirmed" if plan.kind == "confirmation" else "calculated"), "NORMAL"
+    if plan.kind == "confirmation":
+        # 재제출 요청 위반이 하나라도 있으면 재제출이 먼저다: 문서를 믿을 수 없으면 다른 판단도 다시 본다.
+        outcome = {"policy_violation": "resubmit" if any(r.action == "resubmit" for r in ordered_results)
+                   else "not_recognized", "undetermined": "hr_review", "confirmed": "recognized"}[status]
     reasons = [money_reason]
     if pending:
         reasons.append("필수 미실행 조건이 남아 있습니다.")
@@ -383,4 +432,6 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         condition_results=ordered_results,
         required_condition_ids=[c.id for c in conditions],
         pending_condition_ids=pending,
+        outcome=outcome,
+        not_applicable_condition_ids=not_applicable,
     )

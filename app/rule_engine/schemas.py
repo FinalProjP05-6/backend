@@ -84,6 +84,14 @@ class RuleResult(DraftModel):
     reason: Identifier
     clauses: list[ClauseRef] = Field(default_factory=list)
     evidence_refs: list[EvidenceRef] = Field(default_factory=list)
+    # 위반의 후속 조치(#127). resubmit: 불인정이 아니라 새 문서 제출 요청. 없으면 직렬화하지 않는다.
+    action: Literal["resubmit"] | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        if self.action is not None and self.status != "fail":
+            raise ValueError("후속 조치는 위반 결과에만 지정합니다.")
+        return self
 
     def to_decision_rule(self) -> dict[str, str]:
         """추가 메타데이터를 허용하지 않는 기존 Decision AI의 세 필드만 반환한다."""
@@ -192,7 +200,8 @@ class CalculationResult(DraftModel):
     request_id: Identifier
     submission_id: Identifier
     policy: PolicyRef
-    status: Literal["calculated", "undetermined", "policy_violation"]
+    # confirmed(#127): 지급액이 없는 인정형 정책에서 모든 필수 조건이 통과했다. 금액은 없다.
+    status: Literal["calculated", "confirmed", "undetermined", "policy_violation"]
     # 지급 후보 금액이다. HR 최종 결정과 지급 트랜잭션은 Backend가 담당한다.
     amount: Won | None
     eligible_amount: Won | None
@@ -203,13 +212,29 @@ class CalculationResult(DraftModel):
     pending_condition_ids: list[Identifier]
     result_code: Literal["NORMAL", "REVIEW_REQUIRED", "POLICY_VIOLATION"]
     route: Literal["hr_review"] = "hr_review"
+    # 인정형 정책의 판정 권고(#127): 인정·불인정·재제출 요청·HR 확인. 최종 결정은 HR이다.
+    # 지급 계산 정책에는 없으며 직렬화하지 않는다.
+    outcome: Literal["recognized", "not_recognized", "resubmit", "hr_review"] | None = Field(
+        default=None, exclude_if=lambda value: value is None)
+    # 앞선 조건 결과로 적용 대상이 아니게 된 조건(#127). 결과·미실행 어디에도 넣지 않는다.
+    not_applicable_condition_ids: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda rows: not rows)
 
     @model_validator(mode="after")
     def validate_amount(self):
         expected_code = {
-            "calculated": "NORMAL", "undetermined": "REVIEW_REQUIRED",
+            "calculated": "NORMAL", "confirmed": "NORMAL", "undetermined": "REVIEW_REQUIRED",
             "policy_violation": "POLICY_VIOLATION",
         }[self.status]
+        if self.status == "confirmed" and (
+            self.amount is not None or self.eligible_amount is not None or self.outcome != "recognized"
+            or self.pending_condition_ids or any(r.status != "pass" for r in self.condition_results)
+        ):
+            raise ValueError("confirmed has no amount and requires every condition to pass")
+        expected_outcome = {"confirmed": {"recognized"}, "undetermined": {"hr_review"},
+                            "policy_violation": {"not_recognized", "resubmit"}, "calculated": set()}
+        if self.outcome is not None and self.outcome not in expected_outcome[self.status]:
+            raise ValueError("outcome must agree with calculation status")
         if self.result_code != expected_code:
             raise ValueError("result code must agree with calculation status")
         if self.status == "calculated":
@@ -232,7 +257,10 @@ class CalculationResult(DraftModel):
             raise ValueError("an executed condition cannot also be pending")
         if not pending <= required:
             raise ValueError("pending conditions must belong to required conditions")
-        if not required <= set(ids) | pending:
+        skipped = set(self.not_applicable_condition_ids)
+        if len(skipped) != len(self.not_applicable_condition_ids) or skipped & (set(ids) | pending) or not skipped <= required:
+            raise ValueError("not applicable conditions must be required, unique and neither executed nor pending")
+        if not required <= set(ids) | pending | skipped:
             raise ValueError("missing required results must be explicitly pending")
         if self.status == "calculated" and pending:
             raise ValueError("pending conditions cannot yield a calculated amount")

@@ -58,7 +58,8 @@ class Settings(BaseSettings):
     review_policy_path: Path | None = None
     # More programs' compiled policies (#122), one per program, e.g. ["/srv/review-policies/vehicle.json"].
     # A job runs the policy of its claim's program; a program with none loaded is not reviewed
-    # (POLICY_PROGRAM_NOT_CONFIGURED). The fixture and decision contexts apply to REVIEW_POLICY_PATH only.
+    # (POLICY_PROGRAM_NOT_CONFIGURED). The fixture applies to REVIEW_POLICY_PATH only; decision contexts
+    # (reviewed or automatic) apply to every policy, bound to each policy's own PolicyRef (#127).
     review_extra_policy_paths: list[Path] = []
     # Synthetic fixed values for inputs BE has no source for yet (HR, history, requested amount...).
     # Unset: those inputs go to the Rule Engine as unavailable and the amount stays undetermined.
@@ -68,6 +69,9 @@ class Settings(BaseSettings):
     review_decision_context_path: Path | None = None
     # Local machine preparation only; never grants permission for external model calls.
     review_automatic_context: bool = False
+    # Synthetic HR profiles by applicant_id (name, birth YYMMDD, spouse) for vehicle owner checks (#127),
+    # until the HR database exists (app/worker/hr_profiles.py). Unset: no HR reference, owner checks go to HR.
+    review_hr_profiles_path: Path | None = None
     # mock: fixed responses (tests, CI, local). jev: decision_ai.decide + JevClient.from_env(); needs
     # decision-ai installed and TYPESAFE_API_KEY, which only the review-worker env file may carry.
     decision_client: Literal["mock", "jev"] = "mock"

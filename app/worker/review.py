@@ -13,7 +13,10 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
+from functools import partial
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from pydantic import ValidationError
@@ -49,6 +52,12 @@ from app.worker.decision_flow import DecisionRetry, execute_decisions
 from app.worker.observations import execute_observations
 from app.storage import StorageUnavailable, StorageError
 from app.worker.decision_context import DecisionContexts, DecisionContextError
+from app.worker.hr_profiles import FixtureHrProfiles, HrProfileError, HrProfileSource
+from app.worker import vehicle_context
+from app.worker.review_inputs import AGE_PREFIX
+
+# 신청일(발급일 기한 등, #127)은 회사 기준 날짜로 센다.
+_KST = ZoneInfo("Asia/Seoul")
 
 log = logging.getLogger("review-worker")
 
@@ -83,6 +92,17 @@ class ReviewSetup:
     # Set when the policy is a version published in the service (#120): added to the result's
     # policy_ref so a result shows it ran an HR edit, not the developer-reviewed image policy.
     published: dict[str, str] | None = None
+    # HR reference by applicant (#127, vehicle owner checks). None: no HR source configured.
+    hr_profiles: HrProfileSource | None = None
+
+
+def load_hr_profiles(path: Path | None) -> HrProfileSource | None:
+    if path is None:
+        return None
+    try:
+        return FixtureHrProfiles(path)
+    except HrProfileError as e:
+        raise ReviewConfigError(error_codes.REVIEW_FIXTURE_INVALID, str(e)) from None
 
 
 def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path: Path | None = None) -> ReviewSetup:
@@ -121,7 +141,10 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
             for c in loaded.definition.conditions):
         from app.worker.upload_context import UploadContexts
         contexts=UploadContexts()
-    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("readability",) if contexts else ())
+    # The technical readability observation runs only when the policy does not judge readability itself
+    # (vehicle C6 is a policy condition, #127), so one document never gets two readability requests.
+    observes = contexts is not None and not any(c.id == "readability" for c in loaded.definition.conditions)
+    return ReviewSetup(loaded, resolver, keys, fixture, school_registry, contexts, ("readability",) if observes else ())
 
 
 # Published versions (#120) already turned into a setup, by (base setup, policy_sha256). A version is immutable
@@ -142,7 +165,8 @@ def load_setups(policy_path: Path | None, fixture_path: Path | None, context_pat
     first = load_setup(policy_path, fixture_path, context_path)
     setups = {first.policy.ref.program_code: first}
     for path in extra_policy_paths:
-        setup = load_setup(path, None)
+        # Contexts are keyed by each policy's PolicyRef, so one file serves every program (#127).
+        setup = load_setup(path, None, context_path)
         program = setup.policy.ref.program_code
         if program in setups:
             raise ReviewConfigError(error_codes.POLICY_NOT_CONFIGURED, f"two policies for program {program}")
@@ -194,6 +218,12 @@ def with_active_policy(setup: ReviewSetup, session_factory: Callable[[], Session
                     describe_policy_error(e).code)
         return setup
     keys = policy_input_keys(loaded.definition)
+    # A policy whose version is a Decision AI scenario profile (vehicle, #127) cannot be renamed: a published
+    # version would no longer select that profile's questions and clauses.
+    from app.worker.decision import packaged_scenario_profile
+    if packaged_scenario_profile(setup.policy.ref.policy_version) and loaded.ref.policy_version != setup.policy.ref.policy_version:
+        log.warning("published policy skipped program=%s sha256=%s code=POLICY_VERSION_PINNED", program, sha)
+        return setup
     if loaded.ref.program_code != program or set(keys) != set(setup.input_keys):
         log.warning("published policy skipped program=%s sha256=%s code=POLICY_INPUTS_CHANGED", program, sha)
         return setup
@@ -221,10 +251,19 @@ class _Loaded:
     prior: ReviewResult | None
     storage_key: str | None = None
     item_result: dict | None = None
+    # The claim's applicant (HR lookup) and submission date (KST), #127.
+    applicant_id: str | None = None
+    submitted_on: date | None = None
+
+
+def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
+    source = getattr(setup, "hr_profiles", None)
+    return source.lookup(applicant_id) if source is not None else None
 
 
 def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
-               application: dict[str, Any] | None, item_result=None) -> str:
+               application: dict[str, Any] | None, item_result=None, *, extraction: dict | None = None,
+               applicant_id: str | None = None, submitted_on: date | None = None) -> str:
     # The application is an input too (requested_amount): the same file under another claim with a
     # different application must not reuse this result.
     payload = {
@@ -238,6 +277,14 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         "decision_context_version": setup.contexts.version if setup.contexts else None,
         "observation_ids": setup.observation_ids,
     }
+    # Added only when they change the inputs (#127), so other programs keep their reuse keys.
+    if any(key.startswith(AGE_PREFIX) for key in getattr(setup, "input_keys", ())):
+        payload["submitted_on"] = submitted_on.isoformat() if submitted_on else None
+    if extraction is not None and vehicle_context.is_vehicle({"extraction": extraction}):
+        profile = _hr_profile(setup, applicant_id)
+        source = getattr(setup, "hr_profiles", None)
+        payload["hr_profile"] = {"source": source.version if source else None,
+                                 "sha256": profile.digest() if profile else None}
     if settings.review_source_item_classification:
         payload["source_item_classification"] = {"enabled":True,
             "version":"source-item-j5-v2-draft", "sha256":canonical_sha256(item_result)}
@@ -259,16 +306,20 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
         if row is None:
             raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
-        application = session.scalar(
-            select(Claim.application).join(Document, Document.claim_id == Claim.id)
-            .where(Document.id == job.document_id))
-        reuse_key = _reuse_key(job, setup, client, application, row.item_result)
+        claim = session.execute(
+            select(Claim.application, Claim.applicant_id, Claim.created_at).join(Document, Document.claim_id == Claim.id)
+            .where(Document.id == job.document_id)).one_or_none()
+        application, applicant_id, created_at = claim if claim is not None else (None, None, None)
+        submitted_on = created_at.astimezone(_KST).date() if created_at is not None else None
+        reuse_key = _reuse_key(job, setup, client, application, row.item_result, extraction=row.extraction,
+                               applicant_id=applicant_id, submitted_on=submitted_on)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
-                       application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result)
+                       application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result,
+                       applicant_id, submitted_on)
 
 
 @dataclass
@@ -291,7 +342,7 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
     t0 = time.perf_counter()
     ref = setup.policy.ref
     inputs = build_inputs(data.extraction, data.review, input_keys=setup.input_keys, fixture=setup.fixture,
-                          application=data.application)
+                          application=data.application, submitted_on=getattr(data, "submitted_on", None))
     school_record = None
     school_requests, school_responses = [], []
     if SCHOOL_FACT in setup.input_keys:
@@ -346,11 +397,17 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
 
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
     contexts=setup.contexts.bind_source(getattr(data,"storage_key",None)) if setup.contexts else None
+    enrich = None
+    if vehicle_context.is_vehicle(bundle):
+        # HR 표현·생년월일 대조(확인 여부만)·앞선 조건 결과(#127). 기록에는 이름·생년월일 값을 남기지 않는다.
+        profile = _hr_profile(setup, getattr(data, "applicant_id", None))
+        enrich = partial(vehicle_context.enrich, bundle=bundle, hr=profile)
+        inputs.record["identity"] = vehicle_context.identity_summary(bundle, profile)
     try:
         decisions = execute_decisions(
             initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,
             client=client, run_id=job.run_id, result_id=data.result_id,
-            attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=contexts,
+            attempt_count=job.attempt_count, max_attempts=job.max_attempts, contexts=contexts, enrich=enrich,
         )
         observations=execute_observations(condition_ids=setup.observation_ids,initial=initial,checked=checked,
             policy=setup.policy,bundle=bundle,client=client,contexts=contexts,run_id=job.run_id,
@@ -538,6 +595,8 @@ def main() -> None:
     try:
         setups = load_setups(settings.review_policy_path, settings.review_fixture_path,
                              settings.review_decision_context_path, settings.review_extra_policy_paths)
+        hr_profiles = load_hr_profiles(settings.review_hr_profiles_path)
+        setups = {program: replace(setup, hr_profiles=hr_profiles) for program, setup in setups.items()}
         client = make_decision_client(settings.decision_client)
     except (ReviewConfigError, DecisionClientError) as e:
         log.error("review-worker not started code=%s reason=%s", e.code, e)

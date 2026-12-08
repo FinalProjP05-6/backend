@@ -125,7 +125,7 @@ class PolicyCheck(BaseModel):
     # PolicyRef fixed at review time: {program_code, policy_version, policy_sha256}.
     policy: dict[str, Any]
     decision_client_version: str
-    # calculated / undetermined / policy_violation
+    # calculated / confirmed (no-amount policy, #127) / undetermined / policy_violation
     calculation_status: str
     result_code: str
     amount: int | None
@@ -133,7 +133,13 @@ class PolicyCheck(BaseModel):
     reasons: list[str]
     required_condition_ids: list[str]
     pending_condition_ids: list[str]
+    # A condition result may carry action=resubmit: the violation asks for a new document (#127).
     condition_results: list[dict[str, Any]]
+    # No-amount policies only (#127, 자동차등록증): recognized / not_recognized / resubmit / hr_review.
+    # A recommendation for HR, never a decision. Null for paying policies (학자금).
+    outcome: str | None = None
+    # Conditions an earlier result made not applicable (e.g. spouse check when not jointly owned).
+    not_applicable_condition_ids: list[str] = []
     # Per detail row: amount and the classification used (label/treatment from Decision AI).
     items: list[dict[str, Any]]
     # Every input with its source: document (extraction result), fixture (synthetic fixed value)
@@ -203,6 +209,8 @@ class PolicyCheckSummary(BaseModel):
     # APPLICATION_MISMATCH, AMOUNT_MISMATCH, AMOUNT_UNREADABLE, FIELD_UNREADABLE, AI_PENDING,
     # POLICY_VIOLATION, OTHER_REVIEW. Empty when nothing needs a look. A summary, never a decision.
     review_codes: list[str]
+    # No-amount policies (#127): recognized / not_recognized / resubmit / hr_review. Null otherwise.
+    outcome: str | None = None
 
 
 class DocumentSummary(BaseModel):
@@ -343,6 +351,8 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
             required_condition_ids=calc["required_condition_ids"],
             pending_condition_ids=calc["pending_condition_ids"],
             condition_results=calc["condition_results"],
+            outcome=calc.get("outcome"),
+            not_applicable_condition_ids=calc.get("not_applicable_condition_ids", []),
             items=[{"item_id": i["item_id"], "amount": i["amount"], "amount_basis": i["amount_basis"],
                     "classification": i["classification"]} for i in request["items"]],
             inputs=r.inputs,
@@ -506,7 +516,7 @@ def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading
         return pc
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
                               amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
-                              review_codes=pc.review_codes)
+                              review_codes=pc.review_codes, outcome=pc.outcome)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:

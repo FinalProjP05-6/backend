@@ -76,6 +76,23 @@ facts = {
 
 혼합 조건은 AI 부분이 끝나지 않았으므로 코드 부분만으로 전체 pass를 만들지 않는다. 이번 단계에서는 혼합 조건 전체를 미실행으로 남기고 코드 부분도 실행하지 않는다. 후속 AI·계산 연결에서 이 조건의 코드 검사와 AI 결과를 함께 반영하는 방법을 정해야 한다. pending을 빈 배열로 덮어쓰면 안 된다. `check()`는 금액을 계산하거나 HR 승인 여부를 반환하지 않는다.
 
+### 인정형 정책과 조건 간 연결 (#127)
+
+자동차등록증처럼 **지급액이 없는** 지원은 작성표 `benefits[].kind: confirmation`(금액·지급 기준 없음, `period`는 null 가능)과 연결 `calculations[].kind: confirmation`(금액 필드 생략)으로 둔다. 지급 표가 인정형 하나뿐이면 `selector` 없이 단일 계획으로 실행한다. 결과는 금액 없이 `confirmed` 또는 위반·확인 필요이고 `outcome`(인정·불인정·재제출·HR 확인) 권고가 붙는다.
+
+연결 파일에서만 쓰는 실행 설정(현업 작성표에는 없음):
+
+| 필드 | 위치 | 의미 |
+|---|---|---|
+| `fail_action: resubmit` | 조건 | 이 조건의 위반은 불인정이 아니라 새 문서 재제출 요청 |
+| `decision.requires` | AI 조건 | 앞선 조건의 통과(값 생략) 또는 특정 판단값이 전제. 미충족이면 적용 대상 아님, 미확인이면 미실행 |
+| `decision.inputs_from` | AI 조건 | 같은 문서의 앞선 조건 원본 판단을 요청 문맥 키로 전달(예: C3 → C4 `ownership_result`) |
+| `decision.hold: resubmit` | AI 조건 | 모델이 실행됐지만 확정하지 못한 보류를 재제출로 처리(미실행 보류는 항상 확인 필요) |
+| `decision.resubmit_reason_codes` | AI 조건 | 확정 판단의 사유 코드(예: `C3_COMMERCIAL_ANNOTATION`)가 있으면 재제출 요청 위반 |
+| `decision.ai_fallback_only` | code+jev 조건 | 코드 검사가 모두 통과하면 AI 없이 통과(규칙 우선) |
+
+작성표 조건의 `day_limit: {input_id, maximum_days}`는 일 단위 상한이다(`unit: days` 정수 입력, `limit` 검사의 `maximum_ref`로 참조). 위 필드는 기본값이면 컴파일 결과에 직렬화하지 않아 기존 정책의 원본 해시가 바뀌지 않는다.
+
 비활성 정책·정책 참조 불일치 등은 실행 오류이며 규정 위반 결과로 바꾸지 않는다. 입력 계약 위반은 `CheckInputError`이며 기존 `RULE_ENGINE_ERROR`로 분류한다. 정상적인 fail/review는 예외가 아니다. 코어는 DB·파일·큐·Jev를 호출하지 않는다.
 
 ## 현업 수정·검토 절차

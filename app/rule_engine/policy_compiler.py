@@ -47,6 +47,8 @@ class ConditionBinding(AuthoringModel):
     benefit_ids: list[LocalId]
     checks: list[CheckBinding] = Field(default_factory=list)
     decision: DecisionRule | None = None
+    # 위반이면 불인정이 아니라 재제출 요청(#127).
+    fail_action: Literal["resubmit"] | None = None
 
 
 class ApprovalBinding(AuthoringModel):
@@ -74,19 +76,20 @@ class ApprovalCaseBinding(AuthoringModel):
 
 class CalculationBinding(AuthoringModel):
     benefit_id: LocalId
-    kind: Literal["reimbursement", "fixed"]
-    amount_condition_id: Identifier
+    # confirmation(#127): 지급액 없는 인정형. 아래 금액 필드를 모두 생략한다.
+    kind: Literal["reimbursement", "fixed", "confirmation"]
+    amount_condition_id: Identifier | None = None
     classification_condition_id: Identifier | None = None
     fixed_amount_ref: Identifier | None = None
     support_ref: Identifier | None = None
     exclude_ref: Identifier | None = None
-    deduction_mode: Literal["additional", "already_reflected"]
-    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"]
-    limit_kind: Literal["none", "fixed"]
+    deduction_mode: Literal["additional", "already_reflected"] | None = None
+    requested_mode: Literal["exact", "cap_to_eligible", "within_eligible"] | None = None
+    limit_kind: Literal["none", "fixed"] | None = None
     maximum_ref: Identifier | None = None
-    exceed: Literal["reduce", "violate"]
-    eligible_fact: Identifier
-    candidate_fact: Identifier
+    exceed: Literal["reduce", "violate"] | None = None
+    eligible_fact: Identifier | None = None
+    candidate_fact: Identifier | None = None
     approval_limit: ApprovalBinding | None = None
     approval_limit_cases: list[ApprovalCaseBinding] = Field(default_factory=list)
 
@@ -195,7 +198,12 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
     inputs = {row.id: row for row in author.inputs}
     if any(row.fact_key is None for row in author.inputs):
         raise PolicyNotExecutableError("BE 입력 키 연결이 미확정입니다.")
-    selectors = [row.selector for row in author.benefits]
+    # 지급 표가 인정형 하나뿐이면 고를 대상이 없어 선택 기준 없이 단일 계획으로 실행한다(#127).
+    single_confirmation = (
+        len(author.benefits) == 1 and author.benefits[0].kind == "confirmation"
+        and author.benefits[0].selector is None
+    )
+    selectors = [row.selector for row in author.benefits if not single_confirmation]
     selectors += [
         row.selector for benefit in author.benefits for row in benefit.term_limits
     ]
@@ -238,6 +246,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         key
         for row in bindings.calculations
         for key in (row.eligible_fact, row.candidate_fact)
+        if key is not None
     }
     calculation_by_benefit = {row.benefit_id: row for row in bindings.calculations}
     # 같은 기준을 다른 지급 표에서 읽은 것만으로 연결 완료 처리하지 않는다.
@@ -320,6 +329,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             "max_terms": "count",
             "maximum": "count",
             "minimum_days": "days",
+            "maximum_days": "days",
         }
         for source_field in ("maximum_ref", "threshold_ref"):
             if source_field not in raw:
@@ -335,7 +345,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                     "수치 검사 입력과 정책 기준의 단위가 다릅니다."
                 )
             parent_path = path.rsplit(".", 1)[0]
-            if parent_path.split(".")[-1] in {"count_limit", "duration_limit"}:
+            if parent_path.split(".")[-1] in {"count_limit", "duration_limit", "day_limit"}:
                 declared = _reference(data, parent_path)
                 if raw.get("field") != declared["input_id"]:
                     raise PolicyValidationError(
@@ -497,6 +507,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
                 checks=checks,
                 benefit_ids=row.benefit_ids,
                 decision=row.decision.model_dump(mode="json") if row.decision else None,
+                **({"fail_action": row.fail_action} if row.fail_action else {}),
             )
         )
     if any(
@@ -556,6 +567,23 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         benefit = benefit_map[benefit_id]
         if raw["kind"] != benefit.kind:
             raise PolicyValidationError("현업 지급 표와 실행 계산 방식이 다릅니다.")
+        if benefit.kind == "confirmation":
+            # 인정형(#127): 금액·분류·한도·승인 한도를 연결하지 않는다.
+            if set(raw) != {"kind"} or binding.approval_limit is not None or binding.approval_limit_cases:
+                raise PolicyValidationError("인정형 계산에는 금액·분류·한도를 연결하지 않습니다.")
+            plan = CalculationPlan.model_validate(raw)
+            if benefit.selector is None:
+                cases.append(dict(single=True, plan=plan.model_dump(mode="json")))
+                continue
+            cases.append(dict(id=benefit_id, selector_field=selector_fact(benefit.selector.input_id),
+                              selector_value=benefit.selector.equals, plan=plan.model_dump(mode="json"),
+                              approval_limit=None, approval_limit_cases=[]))
+            continue
+        if any(raw.get(key) is None for key in (
+            "amount_condition_id", "deduction_mode", "requested_mode", "limit_kind", "exceed",
+            "eligible_fact", "candidate_fact",
+        )):
+            raise PolicyValidationError("지급 계산에는 금액 조건·처리 방식·산출 입력이 필요합니다.")
         fixed_ref, maximum_ref = (
             raw.pop("fixed_amount_ref", None),
             raw.pop("maximum_ref", None),
@@ -615,7 +643,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
             raise PolicyValidationError(
                 "계산 계획의 기준 참조와 처리 방식이 일치하지 않습니다."
             ) from None
-        for key in (plan.eligible_fact, plan.candidate_fact):
+        for key in plan.produced_facts:
             matching_inputs = [row for row in author.inputs if row.fact_key == key]
             if (
                 len(matching_inputs) != 1
@@ -675,6 +703,7 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         "max_terms",
         "maximum",
         "minimum_days",
+        "maximum_days",
     }
 
     def parameters(value, path=""):
@@ -727,7 +756,8 @@ def compile_authoring_bytes(content: bytes, bindings_data) -> LoadedPolicy:
         execution_enabled=True,
         clauses=[c.model_dump(mode="json") for c in bindings.clauses],
         conditions=conditions,
-        calculation_cases=cases,
+        **({"calculation": cases[0]["plan"]} if cases and cases[0].get("single")
+           else {"calculation_cases": cases}),
         approval_limit=approval,
         authoring_sha256=bindings.authoring_sha256,
     )

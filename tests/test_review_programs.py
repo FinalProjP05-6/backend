@@ -1,7 +1,8 @@
 """review-worker policy per program (#122): a job runs its claim's program policy, never another's.
 
-Synthetic claims only. The vehicle claim gets a review job enqueued by hand: VEHICLE is not
-reviewed yet (scenarios policy_review=False), which is exactly the state this guard protects."""
+Synthetic claims only. The vehicle claim gets a review job enqueued by hand, and the worker is
+given no vehicle policy: the state this guard protects (e.g. a deployment without
+REVIEW_EXTRA_POLICY_PATHS while VEHICLE is reviewed, #127)."""
 from pathlib import Path
 
 import pytest

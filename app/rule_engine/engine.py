@@ -34,7 +34,7 @@ def external_fact_keys(policy: PolicyDefinition) -> tuple[str, ...]:
     plans = [case.plan for case in cases]
     if policy.calculation is not None:
         plans.append(policy.calculation)
-    produced = {key for plan in plans for key in (plan.eligible_fact, plan.candidate_fact)}
+    produced = {key for plan in plans for key in plan.produced_facts}
     keys = [*referenced_fact_keys(policy), *(case.selector_field for case in cases)]
     keys.extend(limit.selector_field for case in cases for limit in case.approval_limit_cases)
     return tuple(key for key in dict.fromkeys(keys) if key not in produced)
@@ -82,6 +82,7 @@ def check(request: CheckRequest, *, resolver: PolicyResolver) -> CheckResult:
             reason=" ".join(dict.fromkeys(block.reason for block in blocks if block.status == status)),
             clauses=[ClauseRef(**clauses[key].model_dump(mode="json")) for key in condition.clauses],
             evidence_refs=list(collect_evidence(tuple(request.facts.get(key) for key in keys))),
+            action=condition.fail_action if status == "fail" else None,
         ))
     return CheckResult(
         request_id=request.request_id, submission_id=request.submission_id,

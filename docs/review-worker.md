@@ -137,11 +137,11 @@ J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바�
 질문 공급자·명부 버전과 BE 실행 정책 버전을 각각 보존한다.
 
 - 이미지 빌드 중에 `policy_review ... --runtime-output /srv/review-policies/examples/tuition_integration.json --require-executable`로 컴파일합니다(`Dockerfile`의 `review-worker` 단계). 실행할 수 없는 정책이면 빌드가 실패합니다. 예제 정책이므로 운영 경로가 아니라 `examples/` 아래에 둡니다.
-- 경로는 `REVIEW_POLICY_PATH`로만 정합니다(compose에 명시). 기본값은 없습니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.
-- **프로그램별 정책(#122)**: `REVIEW_POLICY_PATH`(고정 입력·문맥 포함) 외에 다른 지원 종류의 정책은 `REVIEW_EXTRA_POLICY_PATHS`(JSON 목록, 프로그램당 하나)로 올립니다. 작업마다 신청의 `program_code`(없으면 학자금)로 정책을 고르고, 그 프로그램 정책이 없으면 다른 정책으로 검사하지 않고 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패시킵니다(재시도 없음, 결과 저장 없음). 같은 프로그램 정책이 둘이면 시작하지 않습니다. 규정 편집 시작 파일도 `POLICY_EXTRA_SOURCES`(`{"VEHICLE": [authoring, bindings]}`)로 프로그램별로 둡니다.
+- 기본 정책(학자금) 경로는 `REVIEW_POLICY_PATH`로 정합니다(compose에 명시). 기본값은 없습니다. 다른 지원 종류의 정책은 아래 `REVIEW_EXTRA_POLICY_PATHS`로 올립니다. 값이 없거나, 파일이 없거나, 실행할 수 없는 정책(`execution_enabled: false`)이면 **작업을 가져가기 전에** 종료 코드 2와 오류 코드(`POLICY_NOT_CONFIGURED`, `POLICY_SOURCE_NOT_FOUND`, `POLICY_NOT_EXECUTABLE` …)를 남기고 멈춥니다.
+- **프로그램별 정책(#122)**: `REVIEW_POLICY_PATH`(고정 입력 `REVIEW_FIXTURE_PATH` 포함) 외에 다른 지원 종류의 정책은 `REVIEW_EXTRA_POLICY_PATHS`(JSON 목록, 프로그램당 하나)로 올립니다. 고정 입력은 기본 정책에만 붙고, 검토된 문맥(`REVIEW_DECISION_CONTEXT_PATH`)과 자동 준비 문맥은 모든 정책에 붙습니다(문맥은 정책별 PolicyRef로 묶여 섞이지 않음, #127). 작업마다 신청의 `program_code`(없으면 학자금)로 정책을 고르고, 그 프로그램 정책이 없으면 다른 정책으로 검사하지 않고 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패시킵니다(재시도 없음, 결과 저장 없음). 같은 프로그램 정책이 둘이면 시작하지 않습니다. 규정 편집 시작 파일도 `POLICY_EXTRA_SOURCES`(`{"VEHICLE": [authoring, bindings]}`)로 프로그램별로 둡니다.
 - 서비스에서 게시한 규정(#120, `/policies`, 시연 전용)이 있으면 **작업마다** 그 지원 종류의 활성 버전 해시를 짧은 세션으로 조회하고, 처음 보는 버전일 때만 본문을 읽습니다(해시별 캐시). 재배포 없이 다음 작업부터 반영되고, 결과의 `policy_ref`에 실제로 쓴 버전과 `source: service_edit`, 기준 이미지 정책 해시가 남습니다. 게시본이 없으면 위 파일을 그대로 씁니다. 다음 경우에는 경고 로그 `published policy skipped`를 남기고 이미지 정책을 씁니다: 다른 이미지 정책에서 고친 게시본(`POLICY_BASE_CHANGED`, 배포로 기준 규정이 바뀜), 입력 키가 다름(`POLICY_INPUTS_CHANGED`), 조건별 판정 방식(단계, code/jev/code+jev, decision 규칙)이 다름(`POLICY_WIRING_CHANGED`).
 - 결과에는 적용한 `PolicyRef`(`program_code`, `policy_version`, `policy_sha256`)를 고정 저장합니다. 이미지 안에서 컴파일한 sha256(`03b0fd6c…`)은 로컬 컴파일 결과와 같습니다.
-- 지원 종류로 분기하지 않습니다. 설정한 정책 하나를 모든 review 작업에 씁니다.
+- 코드는 지원 종류로 분기하지 않습니다. 작업마다 신청의 `program_code`로 고른 정책 하나를 실행하고, 정책이 조건·판단·계산 방식을 정합니다.
 
 ## 저장 (`review_results` migration 0006, `extraction_results.bundle_sha256` migration 0007)
 
@@ -176,6 +176,7 @@ J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바�
   - 진행 중: `{status: pending|running|failed, job_id, attempt_count, max_attempts, updated_at, error}`
   - 완료: `{status: completed, calculation_status, result_code, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
   - 금액이 보류되면 `amount: null`이고, 사유는 `reasons`와 `pending_condition_ids`에 나옵니다.
+  - #127 추가(지급액 없는 인정형, 자동차등록증): `calculation_status: confirmed`, `outcome`(`recognized`·`not_recognized`·`resubmit`·`hr_review`), `not_applicable_condition_ids`, 조건 결과의 `action: resubmit`. 학자금에서는 `outcome: null`, `not_applicable_condition_ids: []`이고 HR 목록 요약에도 `outcome`이 붙습니다. 저장된 학자금 결과(`calculation_result`)에는 이 필드가 없습니다.
 - 문서의 `policy_check`는 **최신 추출 작업의 결과와 bundle 해시가 같은 review 작업**만 보여 줍니다. 작업 ID 순서로 판단하지 않습니다. 오래된 추출이 늦게 끝나면 그 review 작업 ID가 더 클 수 있기 때문입니다. 최신 추출이 대기 중이거나 실행 중이면 이전 결과를 숨기고 `pending`으로 두고, 최신 추출이 실패하면 `not_available`로 둡니다.
 - 최상위 `policy_check.status`는 문서들의 상태를 모은 값입니다. 우선순위는 `failed` > `running` > `pending` > `completed`이고, 검사가 돌지 않는 문서는 빼고 셉니다. 모든 문서가 그런 경우에만 `not_available`입니다.
 - **화면 상태 변경**(`app/claim_status.py`): followup이 `ready_for_policy_check`인 문서는 규정 검사가 끝날 때까지 `processing`이었다가, 끝나면 `hr_review`로 바뀝니다. 검사가 실패하면 `system_failed`입니다. `hr_review`·`reupload_candidate` followup은 기다리지 않고 바로 보입니다.
@@ -423,3 +424,53 @@ Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automati
 - J1·J4 텍스트 호출은 `REVIEW_DECISION_CONTEXT_PATH`에 지정한 검토 승인 문맥을 사용합니다. 문맥은 원본 묶음 해시, 문서·추출 실행, 제출 및 선택 정책에 일치해야 합니다. 자동 입력 준비에서 승인되지 않은 발췌는 검토 대상으로 남습니다.
 - J1·J4를 이 Jev 경로로 판단할지는 정책 버전명이 아니라 조건의 판정 방식(`method: code+jev`)으로 정합니다(`app/worker/tuition_jev.uses_tuition_jev`). 판단 호출과 전송 발췌 선택이 같은 기준을 씁니다. 그래서 HR이 이 정책을 새 버전명으로 게시해도 J1·J4 Jev 경로가 유지됩니다. 기존 v2(`code`)와 자동 연동 예제(`jev`)는 이 경로를 쓰지 않습니다.
 - `python -m app.worker.compile_tuition_jev_policy --examples policies/examples --output <runtime.json> --authoring-output <authoring.yaml> --bindings-output <bindings.yaml>`로 실행 정책과 함께 파생 authoring·bindings YAML을 씁니다. 두 YAML은 `app.rule_engine.policy_review`로 다시 컴파일하면 같은 실행 정책이 되므로, HR 규정 편집의 시작 파일(`POLICY_AUTHORING_PATH`/`POLICY_BINDINGS_PATH`)로 쓸 수 있습니다. 두 옵션은 함께 지정해야 합니다.
+
+## 자동차등록증(VEHICLE) 검수 (#127)
+
+#122(프로그램별 정책 선택)와 같은 PR에서 차량 정책과 실행을 연결했다. `VEHICLE.policy_review=True`, `pays_out=False`(지급액 없음)다.
+
+### 기준의 출처 구분
+
+| 구분 | 내용 |
+|---|---|
+| 사규 명시 | 없음. 차량 관련 사규 원문을 확인하지 못했다. |
+| 프로젝트 설계 | 조항 VH-D01~D08(decision-ai #97, `VH-DESIGN-20261207-v1-draft`, 출처 `TEAM_ASSUMPTION`): 본인 단독·본인+HR 등록 배우자 공동명의 인정, 다른 공동명의·리스·렌트·일반 법인 불인정, 상품용 표기 재제출, 이름 한 글자 차이 HR 확인. BE 설계: 등록증 아님·판독 불가 재제출, 발급일 90일(팀 가정) |
+| 현업 미확정 | 차종·용도 허용 기준(Document AI도 값을 내지 않음), 리스·렌트 계약서 인정, 실제 이름의 외부(Jev) 전송(decision-ai #86) |
+| 구현 상태 | 정책 `policies/examples/vehicle_registration_v1_*`, 워커 연결, 상세·목록 API의 `outcome`. 실제 Jev 호출 검증은 하지 않았다(고정 응답 테스트만). HR 기준 정보는 가상 파일(HR DB 연결 전) |
+
+### 실행 순서와 판정
+
+정책 조건 순서가 실행 순서다. 선행 조건이 미충족이면 그 조건은 적용 대상이 아니고(`not_applicable_condition_ids`), 아직 모르면 미실행(`pending_condition_ids`)으로 남는다.
+
+1. C1 `document_kind`(code+jev, 규칙 우선): Document AI 문서 종류가 `vehicle_registration_certificate`이면 AI 없이 통과한다. 아니면 Decision AI C1을 부른다. 원부·리스/렌트 계약서·보험증권이거나 모델이 확정하지 못하면(`other`·`unknown`) 재제출이다. 전송 승인이 없어 C1을 실행하지 못했으면 재제출이 아니라 HR 확인이다.
+2. 발급일 기한(code): `age_days.document.issue_date`(발급일 → 신청일 KST)가 90일 이하. 넘으면 재제출. 발급일이 확정되지 않았으면(`needs_review`, 예 `IMPLICIT_ISSUE_DATE_CONTEXT`) HR 확인. 규칙 위반이 있으면 Decision AI는 부르지 않는다.
+3. C3 `ownership_type`(C1 통과 후): 단독·공동은 통과, 금융회사·렌트·법인은 불인정, 사유 코드 `C3_COMMERCIAL_ANNOTATION`은 재제출.
+4. C2 `owner_match`: true면 통과, false(한 글자 차이 등)·보류는 HR 확인(VH-D02, 불인정으로 닫지 않음).
+5. C4 `co_owner_match`: C3이 `joint`일 때만. 요청에 같은 문서의 C3 원본 결과(`ownership_result`)를 넣는다. false는 불인정.
+6. C5 `current_owner`: C1이 등록원부일 때만(등록증에는 실행하지 않음). 요청에 C1 원본 결과(`document_kind_result`)를 넣는다.
+7. C6 `readability`: 차량번호·소유자·발급일 세 칸만 자른 이미지. false면 재제출, 중간 점수는 HR 확인.
+
+C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 검수에 연결하지 않았다.
+
+결과(`calculation_result`): 모든 조건 통과면 `status: confirmed`·`outcome: recognized`, 위반이면 `policy_violation`(재제출 요청 위반이 하나라도 있으면 `resubmit`, 아니면 `not_recognized`), 나머지는 `undetermined`·`hr_review`다. 재제출 위반 조건에는 `action: resubmit`이 붙는다. 권고일 뿐이고 화면 상태는 HR 확인이며 HR이 금액 없이 결정한다.
+
+### 문맥과 개인정보
+
+- Decision AI는 요청의 `policy_version`으로 차량 프로필(질문·조항)을 고른다. 그래서 차량 정책 버전은 `VH-DESIGN-20261207-v1-draft`이고, BE 주입 계획(`RuntimeConditionProvider`, 학자금 질문)을 쓰지 않는다.
+- HR 기준 정보는 `REVIEW_HR_PROFILES_PATH`(가상 파일, `app/worker/hr_profiles.py`)에서 `claims.applicant_id`로 읽는다. HR DB가 생기면 같은 `HrProfileSource`를 구현해 바꾼다. 없으면 소유자 대조는 HR 확인이다.
+- 생년월일 앞 6자리는 BE가 원본·검토 두 계층이 같은 확정값일 때만 비교하고, Decision AI에는 `identity_corroboration_reviewed`(boolean)만 넘긴다. 소유자 0번은 `owner_birth_date`, 1번은 `co_owner_birth_date`와 대조한다. 신청 직원 위치를 정확한 이름으로 정하지 못하면 false(HR 확인)다. `review_results.inputs.identity`에는 확인 여부와 위치만 남는다.
+- 실제 문서(외부 전송 승인 없음)는 C1·C3(법인)·C2·C4의 Jev를 부르지 않는다. 정확 일치·로마자 순서 차이는 Jev 없이 구조화로 확정된다(decision-ai).
+- C6 크롭 이미지는 저장하지 않고 해시만 남긴다. 영역 안의 차대번호·생년월일·주민번호 줄은 가린다.
+
+### 배포 설정
+
+- 워커: `REVIEW_EXTRA_POLICY_PATHS=["/srv/review-policies/examples/vehicle_registration_v1.json"]`(이미지 빌드에서 컴파일), `REVIEW_HR_PROFILES_PATH`(선택). 차량 정책 없이 VEHICLE 검수가 켜져 있으면 차량 작업은 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다. compose는 둘 다 기본값으로 넣었고, deploy 저장소 매니페스트에도 같은 값이 필요하다.
+- api: `POLICY_EXTRA_SOURCES`의 VEHICLE 편집 시작점. 게시본은 새 버전명이 필요하지만 차량 정책 버전은 decision-ai 프로필명이라, 이름을 바꾼 게시본은 워커가 쓰지 않고 이미지 정책을 쓴다(경고 `POLICY_VERSION_PINNED`). 차량 기준을 서비스에서 바꿔 실행하려면 decision-ai 프로필 버전과 함께 바꿔야 한다(후속).
+- AI 고정 버전: decision-ai `2ac248c`(미병합 #94→#96→#98→#100 끝, 병합 후 main 커밋으로 재고정), document-ai `35d3c9a`(#195 병합). document-ai #198이 병합되면 발급일이 `extracted`로 나와 90일 규칙이 자동으로 확정된다.
+
+### 검증 (2026-12-08, 로컬)
+
+- 전체 테스트 1,643 passed(review 그룹 설치, 로컬 PostgreSQL). CI와 같은 기본 그룹만: 1,540 passed, 51 skipped.
+- 학자금 실행 정책 6종의 컴파일 해시가 #126 커밋(`13d6c03`)과 같다(`tests/test_vehicle_policy.py`가 고정).
+- 판정 테스트 `tests/test_vehicle_decisions.py`: decision-ai 가상 차량 7건과 실제 `decision_ai.decide`, 모델만 고정 응답. 종단 `tests/test_vehicle_review_e2e.py`: 업로드 → 추출 → 워커 → `review_results` → 상세·목록 API → HR 승인.
+- 실제 Jev 호출과 실제 차량 문서 평가는 이 PR에서 하지 않았다.

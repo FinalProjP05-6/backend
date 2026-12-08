@@ -82,16 +82,20 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
 
     with SessionLocal() as s:
         saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
-        # No policy for vehicles yet: nothing is queued for review-worker (tuition policy, J5, amounts).
-        assert s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all() == []
+        # The vehicle policy reviews it (#127): one review job, run with the VEHICLE policy only
+        # (tests/test_vehicle_review_e2e.py), never the tuition policy, J5 or amounts.
+        assert len(s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all()) == 1
     assert saved.document_ai_version == "77be138+accurate+scenario=vehicle_registration"
     assert (saved.extraction_schema_version, saved.review_schema_version) == (
         "document-vehicle-registration-v3-draft", "document-vehicle-review-v2-draft")
 
     claim = _detail(client, up["claim_id"])
     [doc] = claim["documents"]
-    assert doc["screen_status"] == "hr_review" and claim["screen_status"] == "hr_review"
-    assert doc["policy_check"] == {"status": "not_available"}
+    # ready_for_policy_check waits for the policy check; a reading that already needs HR (공동명의
+    # needs_review) is shown to HR right away while the check runs.
+    screen = "processing" if owner_status == "extracted" else "hr_review"
+    assert doc["screen_status"] == screen and claim["screen_status"] == screen
+    assert doc["policy_check"]["status"] == "pending"
     assert claim["policy_amount"] is None
     reading = doc["reading"]
     assert reading["document_type"] == "vehicle_registration_certificate"
@@ -105,7 +109,7 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, na
     assert all(len(e["bbox"]) == 4 for e in reading["evidence"])
 
     row = _row(client, up["claim_id"])
-    assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"] == {"status": "not_available"}
+    assert row["screen_status"] == screen and row["documents"][0]["policy_check"]["status"] == "pending"
     # #109 list summary: the vehicle's own document type and unsettled fields, no policy review codes.
     summary = row["documents"][0]
     assert summary["document_type"] == "vehicle_registration_certificate"
@@ -137,9 +141,15 @@ def test_hr_can_decide_a_vehicle_claim_without_a_policy_amount(client, upload):
     assert _detail(client, up["claim_id"])["screen_status"] == "supplement_requested"
 
 
-def test_vehicle_is_approved_without_an_amount(client, upload):
+def test_vehicle_is_approved_without_an_amount(client, upload, tmp_path):
+    from app.worker import review
+    from app.worker.decision import MockDecisionClient
+    from tests.vehicle_review_support import write_policy
     up = upload(make_pdf(marker="approve"), application=VEHICLE)
     run_once(PostgresJobQueue(), VehicleExtractor())
+    # The policy check finishes first (#127); its result is a basis for HR, never the decision.
+    setup = review.load_setup(write_policy(tmp_path), None)
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": setup}, MockDecisionClient()) is True
     url = f"/claims/{up['claim_id']}/decisions"
     # Nothing is paid for a vehicle: an amount (even 0) is refused instead of stored.
     for amount in (0, 1):

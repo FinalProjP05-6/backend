@@ -45,10 +45,11 @@ class Scenario:
 
 SCENARIOS: dict[str, Scenario] = {
     "TUITION": Scenario(TUITION, frozenset({EXTRACTION_SCHEMA_VERSION}), frozenset({REVIEW_SCHEMA_VERSION})),
-    # document-ai #177/#185. Read only: owner match with the employee and 비과세 eligibility are not
-    # decided here (no policy yet), so the result is not queued for review-worker.
+    # document-ai #177/#185. Reviewed by the vehicle policy (#127, policies/examples/vehicle_registration_v1_*:
+    # project design VH-D01~D08, not 사규): rules + Decision AI C1~C6, recognized / not recognized /
+    # resubmit / HR review. HR still decides; an approval pays nothing.
     "VEHICLE": Scenario(VEHICLE_REGISTRATION, frozenset({"document-vehicle-registration-v3-draft"}),
-                        frozenset({"document-vehicle-review-v2-draft"}), policy_review=False, pays_out=False),
+                        frozenset({"document-vehicle-review-v2-draft"}), pays_out=False),
     # document-ai #187. One form (진료비 계산서·영수증), read only: no medical policy yet (a made-up one
     # would be a separate version), so HR reads it. No accurate mode. followup "none" means every
     # field was read; HR still decides (claim_status: anything but reupload/policy wait is hr_review).

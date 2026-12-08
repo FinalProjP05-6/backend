@@ -163,6 +163,19 @@ def _payment_request_with_optional_months(request):
     return {**request, "documents": documents}
 
 
+def packaged_scenario_profile(policy_version: str) -> bool:
+    """decision-ai가 이 규정 버전을 학자금 외 시나리오의 패키지 프로필(예: 차량 VH-DESIGN-…)로 갖는지.
+
+    그런 정책은 decision-ai의 질문·조항을 그대로 쓰므로 버전명을 바꿀 수 없다(#127). decision-ai가
+    없으면(mock·CI) False: 실제 클라이언트는 decision-ai 없이 만들어지지 않는다."""
+    try:
+        from decision_ai.criteria import profile_for
+    except ImportError:
+        return False
+    profile = profile_for(policy_version)
+    return profile is not None and profile.scenario_id != "tuition"
+
+
 _DISTRIBUTION = "skala-decision-ai"
 
 
@@ -214,15 +227,21 @@ class DecisionAiClient:
             condition = next((c for c in policy.definition.conditions if c.id == request.get("condition_id")), None)
             if condition is None or condition.method == "code" or condition.decision is None:
                 raise PolicyValidationError("선택 정책에 요청한 AI 조건 해석이 없습니다.")
-            if uses_tuition_jev(condition.id, condition.method):
+            # 정책 버전이 decision-ai가 패키지로 가진 학자금 외 시나리오 프로필(예: 차량 VH-DESIGN-…, #127)이면
+            # 그 프로필의 질문·조항으로 판단한다. 학자금 J1·J4 경로와 BE 주입 계획은 학자금 질문이라 쓰지 않는다.
+            packaged = self._packaged_scenario(policy)
+            if not packaged and uses_tuition_jev(condition.id, condition.method):
                 self._lib.CommonDecisionRequest.model_validate(request)
                 return classify_approved_document(request, self._client)
-            provider = RuntimeConditionProvider(policy)
+            provider = None if packaged else RuntimeConditionProvider(policy)
 
         if request["condition_id"] == "payment_status":
             request = _payment_request_with_optional_months(request)
         model = self._lib.CommonDecisionRequest.model_validate(request)
         return self._lib.decide(model, provider=provider, client=self._client).model_dump(mode="json")
+
+    def _packaged_scenario(self, policy: LoadedPolicy) -> bool:
+        return packaged_scenario_profile(policy.ref.policy_version)
 
     def observe(self, request, *, policy):
         if request.get("condition_id") not in {"readability"} or request.get("policy_version")!=policy.ref.policy_version:

@@ -55,7 +55,10 @@ class BoundUploadContexts:
         self.audit={'preparation':'automatic_preflight_not_human_review','version':VERSION,'images':{}}
 
     def resolve(self,condition_id,target,policy,bundle,submission_id,*,method=None):
-        if condition_id not in TEXT_CONDITIONS|IMAGE_CONDITIONS:return {}
+        from app.worker import vehicle_context
+        vehicle=vehicle_context.is_vehicle(bundle)
+        text_ids=vehicle_context.TEXT_CONDITIONS if vehicle else TEXT_CONDITIONS
+        if condition_id not in text_ids|IMAGE_CONDITIONS:return {}
         x=bundle['extraction'];r=bundle['review']
         identity={k:x.get(k) for k in ('document_id','extraction_run_id')}
         if (target!={'kind':'document',**identity} or any(r.get(k)!=v for k,v in identity.items())
@@ -70,8 +73,9 @@ class BoundUploadContexts:
             'bundle_sha256':bundle_sha256(x,r),'submission_id':submission_id,
             'text':{'evidence_ids':allowed,'text_origin':None,'external_text_reviewed':False,
                     'readability':'readable'},'images':{}})
-        if condition_id in TEXT_CONDITIONS:
-            context=build_text_context(condition_id,bundle,a,method=method)
+        if condition_id in text_ids:
+            context=(vehicle_context.text_context(condition_id,bundle,a.text) if vehicle
+                     else build_text_context(condition_id,bundle,a,method=method))
             self.audit.setdefault('text_evidence_ids',{})[condition_id]=[e['evidence_id'] for e in context.get('evidence_refs',[])]
             return context
         if not self.storage_key:return {}
@@ -94,6 +98,10 @@ class BoundUploadContexts:
         x=bundle['extraction'];evidence=x.get('evidence',[])
         if cid != 'readability':return None
         is_pdf = path.read_bytes()[:5] == b"%PDF-"
+        from app.worker import vehicle_context
+        if vehicle_context.is_vehicle(bundle):
+            # 자동차등록증(#127): 차량번호·소유자·발급일 세 칸 영역. 검토·승인 전이라 전송되지 않는다.
+            return self._vehicle_spec(bundle,path,is_pdf)
         if not is_pdf:
             try:
                 with Image.open(path) as image:
@@ -140,4 +148,22 @@ class BoundUploadContexts:
             return ImageApproval(evidence_ids=[e['id'] for e in candidates],page=page,
                 render_size=[w,h],region=region,redactions=redactions,image_origin=None,
                 external_image_reviewed=False,region_confirmed=False)
+        except (OSError,ValueError,TypeError):return None
+
+    def _vehicle_spec(self,bundle,path,is_pdf):
+        from PIL import Image
+        from app.worker.automatic_context import ImageApproval
+        from app.worker import vehicle_context
+        try:
+            if is_pdf:
+                x=bundle['extraction'];refs=vehicle_context._value_refs(vehicle_context._field(x,'owner_name'))
+                entry=next((e for e in x.get('evidence',[]) if e.get('id') in refs),None)
+                if entry is None:return None
+                size=(entry.get('image_width'),entry.get('image_height'))
+                if any(type(v) is not int for v in size):return None
+            else:
+                with Image.open(path) as image:size=image.size
+            selected=vehicle_context.readability_region(bundle,size)
+            if selected is None:return None
+            return ImageApproval(**selected,image_origin=None,external_image_reviewed=False,region_confirmed=False)
         except (OSError,ValueError,TypeError):return None
