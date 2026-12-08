@@ -175,11 +175,13 @@ J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바�
 
 - `documents[].policy_check`를 새로 추가했습니다.
   - 진행 중: `{status: pending|running|failed, job_id, attempt_count, max_attempts, updated_at, error}`
-  - 완료: `{status: completed, calculation_status, result_code, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
+  - 완료: `{status: completed, calculation_status, result_code, payout, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
   - 금액이 보류되면 `amount: null`이고, 사유는 `reasons`와 `pending_condition_ids`에 나옵니다.
 - 문서의 `policy_check`는 **최신 추출 작업의 결과와 bundle 해시가 같은 review 작업**만 보여 줍니다. 작업 ID 순서로 판단하지 않습니다. 오래된 추출이 늦게 끝나면 그 review 작업 ID가 더 클 수 있기 때문입니다. 최신 추출이 대기 중이거나 실행 중이면 이전 결과를 숨기고 `pending`으로 두고, 최신 추출이 실패하면 `not_available`로 둡니다.
 - 최상위 `policy_check.status`는 문서들의 상태를 모은 값입니다. 우선순위는 `failed` > `running` > `pending` > `completed`이고, 검사가 돌지 않는 문서는 빼고 셉니다. 모든 문서가 그런 경우에만 `not_available`입니다.
 - **화면 상태 변경**(`app/claim_status.py`): followup이 `ready_for_policy_check`인 문서는 규정 검사가 끝날 때까지 `processing`이었다가, 끝나면 `hr_review`로 바뀝니다. 검사가 실패하면 `system_failed`입니다. `hr_review`·`reupload_candidate` followup은 기다리지 않고 바로 보입니다.
+- 추출은 성공했는데 review 작업이 없는 문서(지원 종류에 정책이 생기기 전에 판독된 차량 문서 등)는 검사가 오지 않으므로 `not_available`이고 `hr_review`로 보입니다(#122).
+- `payout`: `amount`는 금액을 주는 지원, `none`은 지급 없는 지원(차량)입니다. `none`이면 `calculated`여도 `amount`가 null입니다. #122 이전 결과에는 키가 없어 `amount`로 응답합니다. 금액이 없는 지원은 금액·사유로 이른 승인을 막을 수 없어, `hr_review`로 보이더라도 규정 검사가 대기·실행 중이면 승인을 `REVIEW_IN_PROGRESS`로 거절합니다(반려·보완 요청은 가능).
 - 예시: `docs/api-examples/claim-policy-check-completed.json`(실제 응답을 저장한 파일).
 
 ## BE 실행 정책과 Decision AI 연결 (#31)

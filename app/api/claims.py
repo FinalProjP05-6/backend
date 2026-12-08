@@ -128,6 +128,9 @@ class PolicyCheck(BaseModel):
     # calculated / undetermined / policy_violation
     calculation_status: str
     result_code: str
+    # amount: the benefit pays an amount (null only when not calculated). none: nothing is paid (VEHICLE,
+    # #122), so a calculated result has amount null. Results stored before #122 have no key: amount.
+    payout: Literal["amount", "none"] = "amount"
     amount: int | None
     eligible_amount: int | None
     reasons: list[str]
@@ -196,6 +199,7 @@ class PolicyCheckSummary(BaseModel):
     status: Literal["completed"]
     calculation_status: str
     result_code: str
+    payout: Literal["amount", "none"] = "amount"
     amount: int | None
     eligible_amount: int | None
     reasons: list[str]
@@ -337,6 +341,7 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
             decision_client_version=r.decision_client_version,
             calculation_status=calc["status"],
             result_code=calc["result_code"],
+            payout=calc.get("payout", "amount"),
             amount=calc["amount"],
             eligible_amount=calc["eligible_amount"],
             reasons=calc["reasons"],
@@ -505,7 +510,7 @@ def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading
     if not isinstance(pc, PolicyCheck):
         return pc
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
-                              amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
+                              payout=pc.payout, amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
                               review_codes=pc.review_codes)
 
 
@@ -612,7 +617,7 @@ def _basis(view: ClaimView) -> dict[str, Any]:
                                  "policy_check_status": pc.status}
         if isinstance(pc, PolicyCheck):
             entry |= {"review_result_id": pc.result_id, "calculation_status": pc.calculation_status,
-                      "amount": pc.amount, "eligible_amount": pc.eligible_amount, "policy": pc.policy}
+                      "payout": pc.payout, "amount": pc.amount, "eligible_amount": pc.eligible_amount, "policy": pc.policy}
         docs.append(entry)
     return {"screen_status": view.screen_status, "documents": docs}
 
@@ -664,6 +669,11 @@ def create_decision(
         if not view.documents:
             raise _decision_error(status.HTTP_409_CONFLICT, "NO_DOCUMENTS", "증빙이 없는 신청은 승인할 수 없습니다.")
         if any(d.screen_status == "processing" for d in _effective(view.documents)):
+            raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
+                                  "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        # Without an amount (pays_out False) nothing else guards an early approval: an hr_review reading
+        # shows before its policy check ends (claim_status), so wait for the check (#122, e.g. C3 ownership).
+        if not payout and any(d.policy_check.status in ("pending", "running") for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
         # Nothing is paid without an amount (pays_out False): no request or policy amount to compare.

@@ -137,6 +137,8 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, ve
     assert check["status"] == "completed" and check["policy"]["policy_version"] == VEHICLE_POLICY
     # Mock Decision AI does not judge C3, so the check stays undetermined; no amount either way.
     assert (check["calculation_status"], check["amount"], check["eligible_amount"]) == ("undetermined", None, None)
+    # No amount because nothing is paid, not because one is missing (qodo #128).
+    assert check["payout"] == "none"
     assert claim["policy_amount"] is None
     reading = doc["reading"]
     assert reading["document_type"] == "vehicle_registration_certificate"
@@ -151,6 +153,7 @@ def test_vehicle_reading_is_saved_and_shown_to_hr_as_produced(client, upload, ve
 
     row = _row(client, up["claim_id"])
     assert row["screen_status"] == "hr_review" and row["documents"][0]["policy_check"]["status"] == "completed"
+    assert row["documents"][0]["policy_check"]["payout"] == "none"
     # #109 list summary: the vehicle's own document type and unsettled fields.
     summary = row["documents"][0]
     assert summary["document_type"] == "vehicle_registration_certificate"
@@ -201,6 +204,35 @@ def test_vehicle_approval_still_waits_for_the_reading(client, upload):
     up = upload(make_pdf(marker="early"), application=VEHICLE)
     r = client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved"})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+
+def test_vehicle_approval_waits_for_the_policy_check_even_when_hr_sees_the_reading(client, upload, vehicle_setup):
+    """공동명의 is read as hr_review, so HR sees it before C3 runs. Without an amount nothing else stops
+    an approval made before the check, so it waits (qodo #128). Other decisions do not wait."""
+    up = upload(make_pdf(marker="joint-early"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_joint")) is True
+    url = f"/claims/{up['claim_id']}/decisions"
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert (doc["screen_status"], doc["policy_check"]["status"]) == ("hr_review", "pending")
+    r = client.post(url, json={"decision": "approved"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+
+    assert review.run_once(PostgresJobQueue(), {"VEHICLE": vehicle_setup}, MockDecisionClient()) is True
+    assert client.post(url, json={"decision": "approved"}).status_code == 201
+
+
+def test_vehicle_read_before_its_policy_is_not_left_waiting(client, upload):
+    """A vehicle document read before #122 has no review job and never gets one. Its check is
+    not_available, so HR can decide it as before instead of it staying processing (qodo #128)."""
+    up = upload(make_pdf(marker="before-policy"), application=VEHICLE)
+    assert run_once(PostgresJobQueue(), VehicleExtractor("vehicle_ok")) is True  # ready_for_policy_check
+    with SessionLocal() as s:
+        for job in s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)):
+            s.delete(job)
+        s.commit()
+    [doc] = _detail(client, up["claim_id"])["documents"]
+    assert (doc["screen_status"], doc["policy_check"]["status"]) == ("hr_review", "not_available")
+    assert client.post(f"/claims/{up['claim_id']}/decisions", json={"decision": "approved"}).status_code == 201
 
 
 def test_paid_programs_still_need_an_amount(client, upload):
