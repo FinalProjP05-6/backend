@@ -51,7 +51,7 @@ def test_generic_decisions_are_saved_and_returned(client, upload, policy, data, 
     assert result["inputs"]["decision_context_source"]["version"] == contexts.version
 
 
-def _corrected_check(client, upload, policy, data, tmp_path, fields):
+def _corrected_check(client, upload, policy, data, tmp_path, fields, payment_refs=("paid",), sdk=None):
     """가상 영수증을 검토한 뒤 HR이 `fields`를 고치고 재검사한 (전, 후) policy_check."""
     class Synthetic:
         version = "synthetic-condition-handoff"
@@ -68,11 +68,12 @@ def _corrected_check(client, upload, policy, data, tmp_path, fields):
         bundle = {"extraction":extraction.extraction, "review":extraction.review, "timing":extraction.timing}
     keys = policy_input_keys(policy.definition)
     inputs = build_inputs(bundle["extraction"], bundle["review"], input_keys=keys, fixture=data[4])
-    contexts = contexts_for(policy, (bundle, inputs), tmp_path, submission_id=f"document-{up['document_id']}")
+    contexts = contexts_for(policy, (bundle, inputs), tmp_path, submission_id=f"document-{up['document_id']}",
+                            payment_refs=payment_refs)
     from app.worker.school_review import SchoolReview
     setup = ReviewSetup(policy, PolicyResolver([policy]), keys, data[4],
                         school_registry=SchoolReview(), contexts=contexts)
-    sdk = SDK()
+    sdk = sdk or SDK()
     assert run_once(PostgresJobQueue(), setup, decision_client(sdk))
     before = client.get(f"/claims/{up['claim_id']}").json()["documents"][0]["policy_check"]
     assert before["calculation_status"] == "calculated" and before["pending_condition_ids"] == []
@@ -107,4 +108,40 @@ def test_corrected_amount_that_breaks_the_item_sum_stays_with_hr(client, upload,
     assert after["pending_condition_ids"] == []
     assert _status(after, "term_regular") == _status(after, "payment_status") == "pass"
     assert _status(after, "amount_match") == "review"
+    assert after["calculation_status"] == "undetermined" and after["amount"] is None
+
+
+def _payment_status_call(sdk):
+    return [c for c in sdk.calls if "payment_status" in c["questions"]][-1]["state"]
+
+
+def _payment_status_reasons():
+    from tests.test_review_worker import _rows
+    response = [r for r in _rows()[-1].decision_responses if r.get("condition_id") == "payment_status"][-1]
+    return [reason.split(":")[0] for reason in response["reasons"]], response["judgment"]["value"]
+
+
+def test_corrected_amount_reaches_jev_beside_the_ocr_value(client, upload, policy, data, tmp_path):
+    """decision-ai #102: 금액 줄이 발췌에 있으면 Jev는 HR 값을 value로, 줄에 남은 OCR 값을 ocr_value로 받는다."""
+    sdk = SDK()
+    _, after = _corrected_check(client, upload, policy, data, tmp_path, {"paid_amount": 2_900_000},
+                                payment_refs=("paid", "p1-l11"), sdk=sdk)
+    [fact] = [f for f in _payment_status_call(sdk)["verified_fields"] if f["field"] == "paid_amount"]
+    assert (fact["value"], fact["ocr_value"], fact["source"]) == (2_900_000, 3_000_000, "hr_correction")
+    reasons, judgment = _payment_status_reasons()
+    assert "HR_CORRECTION_APPLIED" in reasons and judgment == "paid"
+    # 원문 항목 합계와의 대조는 여전히 HR 확인으로 남는다.
+    assert _status(after, "amount_match") == "review" and after["amount"] is None
+
+
+@pytest.mark.parametrize("payment_refs", [("paid", "p1-l11"), ("paid",)])
+def test_zero_amount_correction_is_not_paid_even_with_the_completion_line(client, upload, policy, data, tmp_path,
+                                                                       payment_refs):
+    """HR이 실납입액을 0원으로 고치면 완료 문구가 있어도 납입 완료로 확정하지 않는다. 금액 줄이 발췌에
+    없어도 같다(decision-ai #102가 검토 필드에서 직접 확인)."""
+    _, after = _corrected_check(client, upload, policy, data, tmp_path, {"paid_amount": 0},
+                                payment_refs=payment_refs)
+    reasons, judgment = _payment_status_reasons()
+    assert "HR_CORRECTED_AMOUNT_NOT_PAID" in reasons and judgment is None
+    assert _status(after, "payment_status") == "review"
     assert after["calculation_status"] == "undetermined" and after["amount"] is None

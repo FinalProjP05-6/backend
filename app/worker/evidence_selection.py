@@ -1,6 +1,8 @@
 """Select complete, approved OCR evidence groups without inventing field values."""
 import re
 
+from app.corrections import CORRECTION_METHOD
+
 MAX_REFS = 48
 MAX_TEXT = 6000
 FIELD_NAMES = {
@@ -15,13 +17,25 @@ CERTIFICATE = re.compile(r'위와같이|상기.*(?:납부|납입|수납)|(?:납�
 
 
 def _confirmed(field, reviewed):
-    return (isinstance(field, dict) and isinstance(reviewed, dict)
+    """A field whose source lines can go out with the condition.
+
+    The reviewed value either equals the extracted one, or is an HR correction
+    (app/corrections.py) that kept the same source lines and value type. The
+    lines still show the OCR text; Decision AI receives the HR value beside it
+    (decision-ai #102). Selection stays inside the approved IDs either way.
+    """
+    if not (isinstance(field, dict) and isinstance(reviewed, dict)
             and field.get('status') == reviewed.get('status') == 'extracted'
             and field.get('normalized_value') is not None
-            and field.get('normalized_value') == reviewed.get('normalized_value')
+            and reviewed.get('normalized_value') is not None
             and field.get('unit') == reviewed.get('unit')
             and bool(field.get('evidence_refs'))
-            and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', [])))
+            and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', []))):
+        return False
+    if field['normalized_value'] == reviewed['normalized_value']:
+        return True
+    return (reviewed.get('method') == CORRECTION_METHOD and reviewed.get('corrected') is True
+            and type(field['normalized_value']) is type(reviewed['normalized_value']))
 
 
 def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):

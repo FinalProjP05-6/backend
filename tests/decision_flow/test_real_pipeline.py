@@ -33,14 +33,14 @@ def client(sdk):
     return instance
 
 
-def contexts_for(policy, data, tmp_path, submission_id="submission-test"):
+def contexts_for(policy, data, tmp_path, submission_id="submission-test", payment_refs=("paid",)):
     bundle, inputs, *_ = data
     doc = inputs.document.model_dump()
     records = [{"condition_id":condition, "target":{"kind":"document", **doc}, "submission_id":submission_id,
         "policy":policy.ref.model_dump(), "bundle_sha256":bundle_sha256(bundle["extraction"],bundle["review"]),
-        "context":{"evidence_refs":[{**doc, "evidence_id":evidence}], "readability":"readable",
+        "context":{"evidence_refs":[{**doc, "evidence_id":evidence} for evidence in refs], "readability":"readable",
                    "text_origin":"synthetic", "external_text_reviewed":True}}
-        for condition, evidence in [("term_regular","term"),("payment_status","paid")]]
+        for condition, refs in [("term_regular",("term",)),("payment_status",tuple(payment_refs))]]
     path = tmp_path / "reviewed-contexts.json"
     path.write_text(json.dumps({"schema_version":"be-decision-context-v1","records":records}, ensure_ascii=False))
     return DecisionContexts(path)

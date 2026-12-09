@@ -71,6 +71,30 @@ def test_uncertain_or_conflicting_field_cannot_supply_bare_value(change):
     assert 'line-1' not in ids(result)
 
 
+
+@pytest.mark.parametrize('value', [4_000_000, 0])
+def test_hr_corrected_field_keeps_its_source_lines(value):
+    """HR 정정(corrections.apply)은 값만 바꾸고 근거 줄은 그대로라, 그 줄을 발췌에 넣는다.
+    Decision AI는 줄의 OCR 값 옆에 HR 값을 따로 받는다(decision-ai #102). 0원 정정도 넣어야
+    Decision AI가 납부 완료를 막는 근거를 함께 본다."""
+    from app.corrections import apply
+    bundle, approval = sample()
+    bundle['review'] = apply(bundle['review'], {'paid_amount': value})
+    assert set(f'line-{i}' for i in range(26)) <= set(ids(build_text_context('payment_status', bundle, approval)))
+
+
+@pytest.mark.parametrize('change', ['unmarked', 'refs', 'type', 'unapproved'])
+def test_hr_corrected_field_without_the_same_source_stays_out(change):
+    from app.corrections import apply
+    bundle, approval = sample()
+    bundle['review'] = apply(bundle['review'], {'paid_amount': 4_000_000})
+    field = bundle['review']['fields']['paid_amount']
+    if change == 'unmarked': field['corrected'] = False
+    if change == 'refs': field['evidence_refs'] = ['line-1']
+    if change == 'type': field['normalized_value'] = '4000000'
+    if change == 'unapproved': approval.text.evidence_ids.remove('line-1')
+    assert 'line-1' not in ids(build_text_context('payment_status', bundle, approval))
+
 def test_scholarship_links_two_columns_and_zero_without_using_payment_total():
     bundle, approval = sample()
     x = bundle['extraction']
