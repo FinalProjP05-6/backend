@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from app import corrections, error_codes
+from app import corrections, error_codes, hr_registry
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.api.review_codes import attention_fields, review_codes
 from app.application import Application, stored
@@ -31,6 +32,7 @@ from app.jobs.base import JobQueue
 from app.models import (
     Claim,
     ClaimDecision,
+    ClaimVerification,
     Document,
     ExtractionResult,
     Job,
@@ -41,6 +43,8 @@ from app.worker.scenarios import pays_out, policy_review
 from app.worker.vehicle_context import CALLER_ONLY_FIELDS
 
 router = APIRouter(prefix="/claims", tags=["claims"])
+# Company dates (today for the registry check) are counted in KST.
+_KST = ZoneInfo("Asia/Seoul")
 
 
 class ClaimCreated(BaseModel):
@@ -216,6 +220,9 @@ class DecisionCreate(BaseModel):
     # Who decided, as the HR screen labels it (#54). Not checked: with demo roles on and this left out,
     # X-Demo-User is used (#60).
     decided_by: str | None = Field(None, max_length=64)
+    # Tuition (#140): the registered child the payment is for, when the claim's student did not match one
+    # at application (needs_review). The term count (사규 제16조) counts the payment against this child.
+    beneficiary_id: int | None = None
 
 
 class PolicyCheckSummary(BaseModel):
@@ -311,6 +318,11 @@ def create_claim(
     claim = Claim() if body is None else Claim(program_code=body.program_code, application=stored(body))
     claim.applicant_id = actor.user if actor is not None else None
     session.add(claim)
+    session.flush()
+    # ① 신청 단계 인사 정보 확인 (#140): recorded, never refused here; HR sees needs_review.
+    verification = hr_registry.verify_application(session, claim, today=datetime.now(_KST).date())
+    if verification is not None:
+        session.add(verification)
     session.commit()
     return ClaimCreated(id=claim.id, status=claim.status)
 
@@ -780,6 +792,14 @@ def create_decision(
     row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
                         reason=reason, decided_by=decided_by, basis=_basis(view))
     session.add(row)
+    if body.beneficiary_id is not None:
+        try:
+            hr_registry.assign_beneficiary(session, claim, body.beneficiary_id)
+        except hr_registry.RegistryError as e:
+            raise _decision_error(422, e.code, str(e)) from None
+    if body.decision == "approved":
+        # 지급 이력 (#140): the term count of later claims counts this one. Same transaction and claim lock.
+        hr_registry.record_tuition_payment(session, claim, body.approved_amount)
     session.commit()
     return DecisionView.model_validate(row, from_attributes=True)
 
@@ -928,3 +948,43 @@ def get_review_history(
     runs = [_run(own, reviews_.get(own.id) if own else None, None)]
     runs += [_run(jobs_.get(c.review_job_id), reviews_.get(c.review_job_id), c) for c in corrections_]
     return ReviewHistory(document_id=document_id, reading_result_id=result.id, runs=runs)
+
+
+# --- 인사 정보 확인 결과 (#140) --------------------------------------------------------------------
+
+class VerificationRecord(BaseModel):
+    id: int
+    stage: str
+    status: str
+    # [{check, status, reason}]: employee_registered, employee_eligible, beneficiary_registered.
+    checks: list[dict[str, Any]]
+    created_at: datetime
+
+
+class ClaimVerificationView(BaseModel):
+    claim_id: int
+    # passed / needs_review over the latest record of each stage; not_available when nothing was checked
+    # (a claim made without a demo login or before #140).
+    status: str
+    employee_registered: bool
+    beneficiary_registered: bool
+    verifications: list[VerificationRecord]
+
+
+@router.get("/{claim_id}/verification", response_model=ClaimVerificationView)
+def get_claim_verification(
+    claim_id: int,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("employee", "hr")),
+) -> ClaimVerificationView:
+    """인사 정보 확인 결과 (#140). Codes and statuses only: the same for the applicant and HR."""
+    claim = visible_claim(session, claim_id, actor)
+    rows = session.scalars(select(ClaimVerification).where(ClaimVerification.claim_id == claim_id)
+                           .order_by(ClaimVerification.id)).all()
+    latest = {r.stage: r for r in rows}
+    status_ = ("not_available" if not latest
+               else "passed" if all(r.status == "passed" for r in latest.values()) else "needs_review")
+    return ClaimVerificationView(
+        claim_id=claim_id, status=status_, employee_registered=claim.employee_id is not None,
+        beneficiary_registered=claim.beneficiary_id is not None,
+        verifications=[VerificationRecord.model_validate(r, from_attributes=True) for r in rows])
