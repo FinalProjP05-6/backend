@@ -33,7 +33,7 @@ PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사�
 
 
 # 사람 이름 칸의 라벨. 필드 판독 여부와 관계없이 라벨 줄과 같은 행 바로 오른쪽·바로 아래 칸을 뺀다(#152 리뷰).
-NAME_LABEL=re.compile(r'성명|이름|학생명|납부자|신청인|신청자|보호자|수진자|환자명|피보험자|소유자|예금주|대표자')
+NAME_LABEL=re.compile(r'성명|(?<!학교)(?<!기관)(?<!과정)(?<!병원)(?<!상호)이름|학생명|납부자|신청인|신청자|보호자|수진자|환자명|피보험자|소유자|예금주|대표자')
 
 
 def _compact(text):return re.sub(r'\s+','',text)
@@ -68,8 +68,14 @@ def _name_neighbours(evidence):
     return out
 
 
-def _private_evidence(bundle):
-    ids=set();values=set()
+def _known_values(names):
+    return {_compact(n) for n in names if isinstance(n,str) and len(_compact(n))>=2}
+
+
+def _private_evidence(bundle,known_names=()):
+    """known_names: 이 신청에서 나올 수 있는 이름(신청서 학생명, 인사 정보의 직원·가족 이름). OCR이 이름 칸을
+    못 읽거나 라벨 없이 문장에 이름이 들어가도 그 이름이 든 줄을 뺀다(#152 리뷰). 값은 기록하지 않는다."""
+    ids=set();values=_known_values(known_names)
     for part in ('extraction','review'):
         for name,field in bundle[part].get('fields',{}).items():
             if _is_private_field(name):
@@ -109,12 +115,13 @@ class UploadContexts:
     @property
     def version(self):return _version()
     # 승인을 이 묶음에서 바로 만든다. HR 정정 전 해시(approval_sha256)는 쓰지 않는다.
-    def bind_source(self,storage_key,approval_sha256=None):return BoundUploadContexts(storage_key)
+    def bind_source(self,storage_key,approval_sha256=None,known_names=()):
+        return BoundUploadContexts(storage_key,known_names)
 
 
 class BoundUploadContexts:
-    def __init__(self,storage_key):
-        self.storage_key=storage_key
+    def __init__(self,storage_key,known_names=()):
+        self.storage_key=storage_key;self._known_names=tuple(known_names)
         self.version=_version();self.text_origin=_text_origin()
         self.audit={'preparation':'automatic_preflight_not_human_review','version':self.version,
                     'text_origin':self.text_origin,'images':{}}
@@ -134,7 +141,7 @@ class BoundUploadContexts:
         if (target!={'kind':'document',**identity} or any(r.get(k)!=v for k,v in identity.items())
                 or not x.get('source_sha256') or r.get('source_sha256')!=x['source_sha256']
                 or x.get('extraction_status')!='completed'):return {}
-        private=_private_evidence(bundle)
+        private=_private_evidence(bundle,self._known_names)
         allowed=[e['id'] for e in x.get('evidence',[]) if e['id'] not in private
                  and isinstance(e.get('text'),str) and not SENSITIVE.search(_compact(e['text']))
                  and ((type(e.get('recognition_score')) in (int,float) and .85<=e['recognition_score']<=1)

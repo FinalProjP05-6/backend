@@ -32,7 +32,7 @@ from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
 from app.application import application_sha256
 from app.logging_config import configure_logging
-from app.models import Claim, Document, ExtractionResult, ReadingCorrection, ReviewResult
+from app.models import Claim, Document, Employee, ExtractionResult, FamilyMember, ReadingCorrection, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
@@ -42,6 +42,7 @@ from app.rule_engine.runtime import select_plan
 from app.rule_engine.schemas import CheckRequest
 from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
+from app.worker.upload_context import UploadContexts
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
 from app.worker.loop import JobCrashed, run_forever
 from app.worker.review_inputs import (
@@ -139,7 +140,6 @@ def load_setup(policy_path: Path | None, fixture_path: Path | None, context_path
     if contexts is None and settings.review_automatic_context and any(c.decision is not None and c.id in {
             "document_kind","school_official","term_regular","scholarship_class","payment_status"}
             for c in loaded.definition.conditions):
-        from app.worker.upload_context import UploadContexts
         contexts=UploadContexts()
     # The technical readability observation runs only when the policy does not judge readability itself
     # (vehicle C6 is a policy condition, #127), so one document never gets two readability requests.
@@ -259,6 +259,31 @@ class _Loaded:
     # With a correction, the corrected reading's own bundle hash: outbound approvals and reviewed contexts
     # were made for it, and a correction changes review values only, never the evidence they approve (#101).
     approval_sha256: str | None = None
+    # Names this claim may contain (application student, HR employee/family), for the automatic upload
+    # preparation's private filter only (#151). Never logged or saved.
+    known_names: tuple[str, ...] = ()
+
+
+def _known_names(session: Session, setup: ReviewSetup, application: dict[str, Any] | None,
+                 applicant_id: str | None, employee_id: int | None) -> tuple[str, ...]:
+    """Names the automatic upload preparation keeps out of auto_masked excerpts (#151, #152 review)."""
+    if not (settings.review_auto_masked_text and isinstance(setup.contexts, UploadContexts)):
+        return ()
+    names = []
+    if isinstance(application, dict):
+        names.append(application.get("student_name"))
+    if employee_id is not None:
+        employee = session.get(Employee, employee_id)
+        if employee is not None:
+            names.append(employee.name)
+            if employee.spouse_employee_id is not None:
+                spouse = session.get(Employee, employee.spouse_employee_id)
+                names.append(spouse.name if spouse is not None else None)
+        names.extend(session.scalars(select(FamilyMember.name).where(FamilyMember.employee_id == employee_id)))
+    profile = _hr_profile(setup, applicant_id)
+    if profile is not None:
+        names.extend([profile.name, profile.spouse_name])
+    return tuple(sorted({n.strip() for n in names if isinstance(n, str) and len(n.strip()) >= 2}))
 
 
 def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
@@ -268,7 +293,8 @@ def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
 
 def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
                application: dict[str, Any] | None, item_result=None, *, extraction: dict | None = None,
-               applicant_id: str | None = None, submitted_on: date | None = None) -> str:
+               applicant_id: str | None = None, submitted_on: date | None = None,
+               known_names: Sequence[str] = ()) -> str:
     # The application is an input too (requested_amount): the same file under another claim with a
     # different application must not reuse this result.
     payload = {
@@ -290,6 +316,9 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         source = getattr(setup, "hr_profiles", None)
         payload["hr_profile"] = {"source": source.version if source else None,
                                  "sha256": profile.digest() if profile else None}
+    if settings.review_auto_masked_text and isinstance(setup.contexts, UploadContexts):
+        # The names change which lines the automatic preparation keeps (#151); only a digest is kept.
+        payload["known_names_sha256"] = canonical_sha256(sorted(set(known_names)))
     if settings.review_source_item_classification:
         payload["source_item_classification"] = {"enabled":True,
             "version":"source-item-j5-v2-draft", "sha256":canonical_sha256(item_result)}
@@ -321,21 +350,23 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
             review_json, correction_id = corrections.apply(row.review, correction.fields), correction.id
             approval_sha256 = row.bundle_sha256
         claim = session.execute(
-            select(Claim.application, Claim.applicant_id, Document.created_at).join(Document, Document.claim_id == Claim.id)
+            select(Claim.application, Claim.applicant_id, Document.created_at, Claim.employee_id)
+            .join(Document, Document.claim_id == Claim.id)
             .where(Document.id == job.document_id)).one_or_none()
-        application, applicant_id, uploaded_at = claim if claim is not None else (None, None, None)
+        application, applicant_id, uploaded_at, employee_id = claim if claim is not None else (None, None, None, None)
+        known_names = _known_names(session, setup, application, applicant_id, employee_id)
         # The document's own upload date, not the claim's (#135): a certificate re-uploaded after a
         # supplement request is counted from when it was submitted, not from the first application.
         submitted_on = uploaded_at.astimezone(_KST).date() if uploaded_at is not None else None
         reuse_key = _reuse_key(job, setup, client, application, row.item_result, extraction=row.extraction,
-                               applicant_id=applicant_id, submitted_on=submitted_on)
+                               applicant_id=applicant_id, submitted_on=submitted_on, known_names=known_names)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, review_json, row.timing,
                        application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result,
-                       applicant_id, submitted_on, correction_id, approval_sha256)
+                       applicant_id, submitted_on, correction_id, approval_sha256, known_names)
 
 
 @dataclass
@@ -413,7 +444,8 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
 
     bundle = {"extraction": data.extraction, "review": data.review, "timing": data.timing}
     contexts=setup.contexts.bind_source(getattr(data,"storage_key",None),
-                                        getattr(data,"approval_sha256",None)) if setup.contexts else None
+                                        getattr(data,"approval_sha256",None),
+                                        known_names=getattr(data,"known_names",())) if setup.contexts else None
     enrich = None
     if vehicle_context.is_vehicle(bundle):
         # HR 표현·생년월일 대조(확인 여부만)·앞선 조건 결과(#127). 기록에는 이름·생년월일 값을 남기지 않는다.

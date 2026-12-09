@@ -58,3 +58,74 @@ def test_auto_masked_payment_row_sends_value_lines_only():
     assert {'row-month', 'row-amount'} <= set(selected(masked))
     reviewed = build_text_context('payment_status', bundle, approval(bundle, 'synthetic', ids))
     assert 'row-name' in selected(reviewed)
+
+
+def test_known_name_in_sentence_is_dropped_without_label():
+    """형민님 재현: 이름 칸 not_found + 라벨 없는 문장 속 이름. 신청·인사 이름으로 뺀다."""
+    from app.worker.upload_context import UploadContexts
+    from app.config import settings
+    bundle = bundle_with_name_row()
+    x = bundle['extraction']
+    x['evidence'].append(line('sentence', '김가상 2026학년도 2학기 등록금 납부', [10, 250, 400, 270]))
+    x.update(document_id='synthetic', extraction_run_id='run', source_sha256='a' * 64, extraction_status='completed')
+    bundle['review'].update(document_id='synthetic', extraction_run_id='run', source_sha256='a' * 64)
+    for e in x['evidence']:
+        e['recognition_score'] = .99
+    assert 'sentence' not in _private_evidence(bundle)
+    assert 'sentence' in _private_evidence(bundle, ('김가상',))
+    assert 'sentence' in _private_evidence(bundle, ('김 가상',))
+    from types import SimpleNamespace
+    policy = SimpleNamespace(model_dump=lambda **_: {'program_code': 'TUITION', 'policy_version': 'v',
+                                                     'policy_sha256': '0' * 64})
+    target = {'kind': 'document', 'document_id': 'synthetic', 'extraction_run_id': 'run'}
+    old = settings.review_auto_masked_text
+    settings.review_auto_masked_text = True
+    try:
+        for condition in ('term_regular', 'payment_status'):
+            without = UploadContexts().bind_source(None).resolve(condition, target, policy, bundle, 's')
+            assert 'sentence' in selected(without), condition
+            known = UploadContexts().bind_source(None, known_names=('김가상',)).resolve(
+                condition, target, policy, bundle, 's')
+            assert known['text_origin'] == 'auto_masked'
+            assert 'sentence' not in selected(known), condition
+    finally:
+        settings.review_auto_masked_text = old
+
+
+def test_auto_masked_scholarship_row_keeps_label_and_values_only():
+    bundle = bundle_with_name_row()
+    x = bundle['extraction']
+    x['evidence'] += [line('sch-name', '가상인', [10, 300, 60, 320]),
+                      line('sch-label', '국가장학금', [80, 300, 160, 320]),
+                      line('sch-amount', '1,000,000', [180, 300, 260, 320])]
+    cell = {'status': 'extracted', 'normalized_value': 1_000_000, 'evidence_refs': ['sch-amount']}
+    x['tables'].append({'kind': 'detail', 'raw_label': '국가장학금',
+                        'evidence_refs': ['sch-name', 'sch-label', 'sch-amount'], 'cells': {'amount': cell}})
+    ids = [e['id'] for e in x['evidence']]
+    masked = selected(build_text_context('scholarship_class', bundle, approval(bundle, 'auto_masked', ids)))
+    assert 'sch-name' not in masked and {'sch-label', 'sch-amount'} <= set(masked)
+    reviewed = selected(build_text_context('scholarship_class', bundle, approval(bundle, 'synthetic', ids)))
+    assert 'sch-name' in reviewed
+
+
+def test_school_name_label_is_not_a_person_label():
+    from app.worker.upload_context import NAME_LABEL
+    assert not NAME_LABEL.search('학교이름')
+    assert NAME_LABEL.search('학생이름') and NAME_LABEL.search('성명')
+
+
+def test_known_names_come_from_application_and_hr(monkeypatch):
+    from types import SimpleNamespace
+    from app.config import settings
+    from app.worker import review
+    from app.worker.upload_context import UploadContexts
+    employees = {1: SimpleNamespace(name='가상직원', spouse_employee_id=2), 2: SimpleNamespace(name='가상배우자',
+                                                                                     spouse_employee_id=None)}
+    session = SimpleNamespace(get=lambda model, key: employees.get(key),
+                              scalars=lambda query: ['가상자녀', '가상부모'])
+    setup = SimpleNamespace(contexts=UploadContexts(), hr_profiles=None)
+    monkeypatch.setattr(settings, 'review_auto_masked_text', False)
+    assert review._known_names(session, setup, {'student_name': '가상학생'}, None, 1) == ()
+    monkeypatch.setattr(settings, 'review_auto_masked_text', True)
+    names = review._known_names(session, setup, {'student_name': '가상학생'}, None, 1)
+    assert set(names) == {'가상학생', '가상직원', '가상배우자', '가상자녀', '가상부모'}

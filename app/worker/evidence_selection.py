@@ -148,6 +148,11 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive, *, v
                 continue
             # The downstream consumer still checks reviewed/uncertain evidence.
             refs = list(row.get('evidence_refs', []))
+            if value_rows_only:
+                # auto_masked(#152 리뷰): 장학 명칭·금액·날짜 줄만 보낸다. 이름 셀 등 다른 줄은 뺀다.
+                refs = [ref for ref in refs if ref in safe and (
+                    VALUE_LINE.fullmatch(re.sub(r'\s+', '', safe[ref]['text']))
+                    or re.search(pattern, re.sub(r'\s+', '', safe[ref]['text'])))]
             refs.extend(ref for cell in cells for ref in cell['evidence_refs'])
             if not add_group(refs):
                 incomplete_ids.update(refs)
