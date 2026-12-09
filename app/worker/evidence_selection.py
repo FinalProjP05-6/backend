@@ -1,6 +1,8 @@
 """Select complete, approved OCR evidence groups without inventing field values."""
 import re
 
+from app.corrections import CORRECTION_METHOD
+
 MAX_REFS = 48
 MAX_TEXT = 6000
 FIELD_NAMES = {
@@ -14,14 +16,41 @@ SCOPE_FIELDS = ('academic_year', 'semester')
 CERTIFICATE = re.compile(r'위와같이|상기.*(?:납부|납입|수납)|(?:납부|납입|수납).*?(?:확인합니다|증명합니다|완료)|완납')
 
 
-def _confirmed(field, reviewed):
-    return (isinstance(field, dict) and isinstance(reviewed, dict)
+# Conditions and fields where Decision AI takes an HR-corrected value (decision-ai #102:
+# HR_CORRECTION_CONDITIONS x its FIELD_NAMES). Anywhere else a corrected field's OCR lines stay
+# out, because Jev would see the old OCR text without the HR value.
+# tests/evidence_context/test_selection.py checks this against the pinned decision-ai.
+CORRECTION_FIELDS = {
+    'term_regular': frozenset({'academic_year', 'semester'}),
+    'scholarship_class': frozenset({'scholarship_reduction', 'scholarship_direct', 'academic_year', 'semester'}),
+    'payment_status': frozenset({'paid_amount', 'actual_paid_amount', 'academic_year', 'semester',
+                                 'payment_date'}),
+}
+
+
+def _confirmed(condition_id, name, field, reviewed):
+    """'same' or 'corrected' when the field's source lines can go out with the condition, else None.
+
+    'same': the reviewed value equals the extracted one.
+    'corrected': an HR correction (app/corrections.py) that kept the same source lines and value
+    type, for a condition and field where Decision AI takes the HR value beside the OCR text
+    (CORRECTION_FIELDS). Selection stays inside the approved IDs either way.
+    """
+    if not (isinstance(field, dict) and isinstance(reviewed, dict)
             and field.get('status') == reviewed.get('status') == 'extracted'
             and field.get('normalized_value') is not None
-            and field.get('normalized_value') == reviewed.get('normalized_value')
+            and reviewed.get('normalized_value') is not None
             and field.get('unit') == reviewed.get('unit')
             and bool(field.get('evidence_refs'))
-            and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', [])))
+            and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', []))):
+        return None
+    if field['normalized_value'] == reviewed['normalized_value']:
+        return 'same'
+    if (name in CORRECTION_FIELDS.get(condition_id, ())
+            and reviewed.get('method') == CORRECTION_METHOD and reviewed.get('corrected') is True
+            and type(field['normalized_value']) is type(reviewed['normalized_value'])):
+        return 'corrected'
+    return None
 
 
 def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
@@ -66,9 +95,11 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
     reviewed = review.get('fields', {})
     for name in FIELD_NAMES[condition_id]:
         field = fields.get(name)
-        if _confirmed(field, reviewed.get(name)):
-            if not add_group(field['evidence_refs']):
-                incomplete_ids.update(field['evidence_refs'])
+        confirmed = _confirmed(condition_id, name, field, reviewed.get(name))
+        # A corrected field's lines were not held back before it could be selected, so a group
+        # that does not fit leaves them to the keyword paths as before.
+        if confirmed and not add_group(field['evidence_refs']) and confirmed == 'same':
+            incomplete_ids.update(field['evidence_refs'])
 
     if condition_id == 'payment_status':
         assertion = re.compile(r'(?:교육비를?지출|등록(?:하였|한사실|을필하)).{0,35}(?:증명합니다|확인합니다|확인함)')
@@ -122,6 +153,6 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
     if condition_id in {'document_kind', 'scholarship_class'}:
         for name in SCOPE_FIELDS:
             field = fields.get(name)
-            if _confirmed(field, reviewed.get(name)):
+            if _confirmed(condition_id, name, field, reviewed.get(name)):
                 add_group(field['evidence_refs'])
     return selected
