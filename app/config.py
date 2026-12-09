@@ -68,8 +68,11 @@ class Settings(BaseSettings):
     review_fixture_path: Path | None = None
     # Optional reviewed contexts, bound to policy + document/run + extraction/review bundle hash.
     review_decision_context_path: Path | None = None
-    # Local machine preparation only; never grants permission for external model calls.
+    # Automatic upload preparation (excerpts without private-field lines). Alone it never sends text out.
     review_automatic_context: bool = False
+    # With review_automatic_context: mark those excerpts text_origin="auto_masked" so Jev is called without
+    # a per-document human approval (#151, decision-ai #113). Needs a decision-ai pin that accepts it.
+    review_auto_masked_text: bool = False
     # Synthetic HR profiles by applicant_id (name, birth YYMMDD, spouse) for vehicle owner checks (#127),
     # until the HR database exists (app/worker/hr_profiles.py). Unset or empty: no HR reference, owner checks
     # go to HR (#135: an empty value turns it off instead of reading Path(".")).

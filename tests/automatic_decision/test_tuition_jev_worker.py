@@ -88,3 +88,47 @@ def test_worker_runs_and_saves_j1_j4_with_reviewed_evidence(tmp_path, monkeypatc
     assert conditions["school_official"] == "pass"
     stored = next(r for r in outcome.decision_requests if r["condition_id"] == "document_kind")
     assert stored["documents"] == [{"extraction_result_id": 1, **identity}]
+
+
+@pytest.mark.parametrize(("leak", "called"), [(False, True), (True, False)])
+def test_auto_masked_upload_excerpt_calls_jev_without_human_review(tmp_path, monkeypatch, leak, called):
+    """#151: auto_masked 발췌는 사람 검토 없이 J1·J4를 부르고, 보낼 줄에 식별자가 남으면 보류한다."""
+    pytest.importorskip("decision_ai.transmission")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test@localhost/test")
+    from app.worker.review import _review, load_setup
+
+    policy = compile_policy(ROOT / "policies/examples")
+    destination = tmp_path / "runtime.json"
+    destination.write_bytes(compiled_policy_bytes(policy))
+    bundle = json.loads((ROOT / "app/worker/mock_data/integrated_receipt.json").read_text())
+    extraction, review = bundle["extraction"], bundle["review"]
+    if leak:
+        first = extraction["evidence"][0]
+        first["text"] = first["text"] + " 010-1234-5678"
+    identity = {key: extraction[key] for key in ("document_id", "extraction_run_id")}
+    evidence = [line["id"] for line in extraction["evidence"]]
+    contexts = tmp_path / "context.json"
+    contexts.write_text(json.dumps({
+        "schema_version": "be-decision-context-v2", "records": [],
+        "document_approvals": [{
+            "target": identity, "policy": policy.ref.model_dump(mode="json"),
+            "bundle_sha256": bundle_sha256(extraction, review), "submission_id": "document-1",
+            "text": {"evidence_ids": evidence, "text_origin": "auto_masked",
+                     "external_text_reviewed": False, "readability": "readable"},
+        }],
+    }))
+    setup = load_setup(destination, ROOT / "app/worker/review_fixtures/tuition_integration_demo.json", contexts)
+    jev = FixedJev("tuition_payment_certificate", "semester_2")
+    data = SimpleNamespace(**bundle, result_id=1, application={
+        "beneficiary": "child", "student_name": "가상 학생", "academic_year": 2026, "semester": "2",
+        "requested_amount": 3_000_000,
+    })
+    job = SimpleNamespace(document_id=1, run_id="run", attempt_count=1, max_attempts=2)
+    outcome = _review(job, data, setup, WorkerTestClient(jev))
+    responses = {r["condition_id"]: r for r in outcome.decision_responses}
+    if called:
+        assert set(jev.calls) == {"document_kind", "term_regular"}
+        assert responses["document_kind"]["execution_status"] == "completed"
+    else:
+        assert "document_kind" not in jev.calls
+        assert responses["document_kind"]["reasons"] == ["AUTO_MASKED_IDENTIFIER_LEFT"]

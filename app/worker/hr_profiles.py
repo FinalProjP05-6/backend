@@ -7,7 +7,8 @@
 - 파일의 값은 가상 자료만 둔다. 실제 직원 이름·생년월일을 저장소·이미지에 넣지 않는다.
 - 이름·생년월일은 로그와 review_results.inputs에 남기지 않는다(대조 결과 boolean과 출처만 남긴다).
 - 이름은 Decision AI 요청 문맥(applicant_reference)으로 전달된다. 실제 이름의 외부(Jev) 전송은
-  decision-ai #86 결정 전까지 decision-ai가 막는다(text_origin이 synthetic/deidentified일 때만 호출).
+  decision-ai #86 결정 전까지 decision-ai가 막는다(text_origin이 synthetic/deidentified일 때만 호출하며,
+  업로드 자동 발췌의 auto_masked는 이름 비교에 받지 않는다. decision-ai #113).
 """
 
 from __future__ import annotations

@@ -49,6 +49,7 @@ extract = [
 # pinned for the workers.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "b78ae4e318857f8d079a6679b43d81a335f09751" }
 
-# Decision AI main with HR corrections in the judgment context (#102), after the vehicle stack
-# (#94·#96·#98·#100·#92: C1~C7, #97 eligibility). Pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "328157b43e8a780d0af0f39320ea3f7fa6ba231b" }
+# Decision AI main with auto_masked upload excerpts (#113·#114), medical M1·M8·M9 (#109) and intake (#104),
+# on top of HR corrections (#102) and the vehicle stack (C1~C7, #97).
+# Pinned for the review-worker only.
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "3ed54e2d2d120795af0187113a7017e677d50447" }

@@ -1,33 +1,101 @@
 """Prepare minimized inputs for a new upload; no per-document operator JSON.
 
-Enabled explicitly for local machine preflight. It never authorizes external
-transmission or claims human approval/anonymity; reviewed contexts remain separate.
+Enabled by REVIEW_AUTOMATIC_CONTEXT. With REVIEW_AUTO_MASKED_TEXT, lines that pass the private
+filter are marked text_origin="auto_masked" (backend #151, decision-ai #113): Jev may be called
+without a per-document human approval; otherwise text_origin stays null and nothing is sent. It never claims human review (external_text_reviewed stays false);
+decision-ai refuses auto_masked for name comparisons and rechecks identifiers before sending.
 """
 import re
 from app.worker.automatic_context import (DocumentApproval,build_text_context,TEXT_CONDITIONS,
                                          IMAGE_CONDITIONS,SENSITIVE)
 from app.worker.bundle import bundle_sha256
 
-VERSION='upload-context-v4-no-seal-unreviewed'
-PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address')
+VERSION='upload-context-v5'
+PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address'
+                       r'|owner|spouse|patient_name|guardian|registration_number|identification_number')
+# Every other person's *_name field is private too; these name an organization or a cost item.
+PUBLIC_NAMES=frozenset({'school_name','provider_name','institution_name','hospital_name','raw_name','normalized_name'})
+
+
+def _is_private_field(name):
+    return bool(PRIVATE_KEY.search(name)) or (name.endswith('_name') and name not in PUBLIC_NAMES)
+
+
+def _text_origin():
+    from app.config import settings
+    return 'auto_masked' if settings.review_auto_masked_text else None
+
+
+def _version():
+    # Reuse key part (#151): results prepared before auto_masked was switched on are not reused after.
+    return f"{VERSION}-{'auto-masked' if _text_origin() else 'unreviewed'}"
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
+
+
+# 사람 이름 칸의 라벨. 필드 판독 여부와 관계없이 라벨 줄과 같은 행 바로 오른쪽·바로 아래 칸을 뺀다(#152 리뷰).
+NAME_LABEL=re.compile(r'성명|(?<!학교)(?<!기관)(?<!과정)(?<!병원)(?<!상호)이름|학생명|납부자|신청인|신청자|보호자|수진자|환자명|피보험자|소유자|예금주|대표자')
 
 
 def _compact(text):return re.sub(r'\s+','',text)
 
 
-def _private_evidence(bundle):
-    ids=set();values=set()
+def _bbox(e):
+    box=e.get('bbox')
+    if (isinstance(box,list) and len(box)==4 and all(type(v) in (int,float) for v in box)
+            and box[0]<box[2] and box[1]<box[3]):return box
+    return None
+
+
+def _name_neighbours(evidence):
+    """이름 라벨 줄과, 같은 쪽에서 그 오른쪽 가장 가까운 칸·바로 아래 가장 가까운 칸."""
+    out=set()
+    for label in evidence:
+        if not NAME_LABEL.search(_compact(label.get('text',''))):continue
+        out.add(label['id']);box=_bbox(label)
+        if box is None:continue
+        height=box[3]-box[1];right=[];below=[]
+        for e in evidence:
+            other=_bbox(e)
+            if e is label or other is None or e.get('page')!=label.get('page'):continue
+            overlap_y=min(box[3],other[3])-max(box[1],other[1])
+            overlap_x=min(box[2],other[2])-max(box[0],other[0])
+            if overlap_y>=.5*min(height,other[3]-other[1]) and other[0]>=box[0]+.5*(box[2]-box[0]):
+                right.append((other[0],e['id']))
+            elif overlap_x>0 and box[3]-.25*height<=other[1]<=box[3]+2.5*height:
+                below.append((other[1],e['id']))
+        for group in (right,below):
+            if group:out.add(min(group)[1])
+    return out
+
+
+def _known_values(names):
+    return {_compact(n) for n in names if isinstance(n,str) and len(_compact(n))>=2}
+
+
+def _private_evidence(bundle,known_names=()):
+    """known_names: 이 신청에서 나올 수 있는 이름(신청서 학생명, 인사 정보의 직원·가족 이름). OCR이 이름 칸을
+    못 읽거나 라벨 없이 문장에 이름이 들어가도 그 이름이 든 줄을 뺀다(#152 리뷰). 값은 기록하지 않는다."""
+    ids=set();values=_known_values(known_names)
     for part in ('extraction','review'):
         for name,field in bundle[part].get('fields',{}).items():
-            if PRIVATE_KEY.search(name):
+            if _is_private_field(name):
                 ids.update(field.get('evidence_refs',[]))
+                ids.update(field.get('value_evidence_refs') or [])
                 for key in ('raw_value','normalized_value'):
                     value=field.get(key)
                     if isinstance(value,str) and len(value.strip())>=2:values.add(_compact(value))
-    for e in bundle['extraction'].get('evidence',[]):
+                # Vehicle owner cell: every listed owner and co-owner (Document AI observed_owners).
+                for owner in field.get('observed_owners') or []:
+                    if not isinstance(owner,dict):continue
+                    ids.update(owner.get('evidence_refs') or [])
+                    for key in ('raw_name','normalized_name'):
+                        value=owner.get(key)
+                        if isinstance(value,str) and len(value.strip())>=2:values.add(_compact(value))
+    evidence=bundle['extraction'].get('evidence',[])
+    for e in evidence:
         text=_compact(e.get('text',''))
         if PRIVATE_LINE.search(text) or any(v in text for v in values):ids.add(e['id'])
+    ids.update(_name_neighbours(evidence))
     return ids
 
 
@@ -44,36 +112,49 @@ def _box(e,w,h):
 
 
 class UploadContexts:
-    version=VERSION
+    @property
+    def version(self):return _version()
     # 승인을 이 묶음에서 바로 만든다. HR 정정 전 해시(approval_sha256)는 쓰지 않는다.
-    def bind_source(self,storage_key,approval_sha256=None):return BoundUploadContexts(storage_key)
+    def bind_source(self,storage_key,approval_sha256=None,known_names=()):
+        return BoundUploadContexts(storage_key,known_names)
 
 
 class BoundUploadContexts:
-    version=VERSION
-    def __init__(self,storage_key):
-        self.storage_key=storage_key
-        self.audit={'preparation':'automatic_preflight_not_human_review','version':VERSION,'images':{}}
+    def __init__(self,storage_key,known_names=()):
+        self.storage_key=storage_key;self._known_names=tuple(known_names)
+        self.version=_version();self.text_origin=_text_origin()
+        self.audit={'preparation':'automatic_preflight_not_human_review','version':self.version,
+                    'text_origin':self.text_origin,'images':{}}
 
     def resolve(self,condition_id,target,policy,bundle,submission_id,*,method=None):
         from app.worker import vehicle_context
         vehicle=vehicle_context.is_vehicle(bundle)
         text_ids=vehicle_context.TEXT_CONDITIONS if vehicle else TEXT_CONDITIONS
-        if condition_id not in text_ids|IMAGE_CONDITIONS:return {}
+        if condition_id not in text_ids|IMAGE_CONDITIONS|{'item_class'}:return {}
         x=bundle['extraction'];r=bundle['review']
         identity={k:x.get(k) for k in ('document_id','extraction_run_id')}
+        if condition_id=='item_class' and target.get('kind')=='source_item':
+            target={k:v for k,v in target.items() if k!='item_id'}|{'kind':'document'}
+            source_item=True
+        else:
+            source_item=False
         if (target!={'kind':'document',**identity} or any(r.get(k)!=v for k,v in identity.items())
                 or not x.get('source_sha256') or r.get('source_sha256')!=x['source_sha256']
                 or x.get('extraction_status')!='completed'):return {}
-        private=_private_evidence(bundle)
+        private=_private_evidence(bundle,self._known_names)
         allowed=[e['id'] for e in x.get('evidence',[]) if e['id'] not in private
                  and isinstance(e.get('text'),str) and not SENSITIVE.search(_compact(e['text']))
                  and ((type(e.get('recognition_score')) in (int,float) and .85<=e['recognition_score']<=1)
                       or (e.get('recognition_score') is None and e.get('method') in {'pdf_text','pymupdf_text','pymupdf'}))][:100]
         a=DocumentApproval.model_validate({'target':identity,'policy':policy.model_dump(mode='json'),
             'bundle_sha256':bundle_sha256(x,r),'submission_id':submission_id,
-            'text':{'evidence_ids':allowed,'text_origin':None,'external_text_reviewed':False,
+            'text':{'evidence_ids':allowed,'text_origin':self.text_origin,'external_text_reviewed':False,
                     'readability':'readable'},'images':{}})
+        if source_item:
+            # J5 원문 비용명: 항목 근거 줄이 이 범위 안일 때만 source_item_decisions가 호출한다.
+            if self.text_origin is None:return {}
+            return {'external_text_reviewed':False,'text_origin':self.text_origin,'approved_evidence_ids':allowed}
+        if condition_id=='item_class':return {}
         if condition_id in text_ids:
             context=(vehicle_context.text_context(condition_id,bundle,a.text) if vehicle
                      else build_text_context(condition_id,bundle,a,method=method))

@@ -81,7 +81,8 @@ class DecisionContexts:
             return build_image_context(condition_id, bundle, approval, source_path)
         return build_text_context(condition_id, bundle, approval, method=method)
 
-    def bind_source(self, storage_key, approval_sha256=None):
+    def bind_source(self, storage_key, approval_sha256=None, known_names=()):
+        # known_names is for automatic upload preparation only; reviewed approvals are fixed per document.
         return BoundContexts(self, storage_key, approval_sha256)
 
 

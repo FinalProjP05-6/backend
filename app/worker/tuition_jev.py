@@ -29,6 +29,12 @@ J4_NUMBER = re.compile(r"(?<!\d)([12])학기|(?:19|20)\d{2}[-/]([12])(?![\d./-])
                        r"|\b([12])(?:st|nd)\s+semester\b", re.IGNORECASE)
 
 
+def _identifier_left(texts):
+    from decision_ai.transmission import leaked_identifiers
+
+    return bool(leaked_identifiers(texts))
+
+
 def reviewed_lines(extraction, allowed_ids=None):
     """Enforce source identity and omit lines matching the existing sensitive-text filter."""
     return {
@@ -194,8 +200,10 @@ def classify_approved_document(request, client):
         "error": None,
     }
     context = request["context"]
-    if not (context.get("external_text_reviewed") is True
-            and context.get("text_origin") in {"deidentified", "synthetic"}
+    origin = context.get("text_origin")
+    # auto_masked: 업로드 자동 발췌(사람 검토 아님, backend #151·decision-ai #113).
+    if not (((context.get("external_text_reviewed") is True and origin in {"deidentified", "synthetic"})
+             or origin == "auto_masked")
             and context.get("readability") == "readable"):
         return result
     if any(rule["status"] == "fail" for rule in request["rule_results"]):
@@ -214,6 +222,9 @@ def classify_approved_document(request, client):
         if all(ref.get(key) == value for key, value in identity.items())
     }
     safe = reviewed_lines(extraction, approved)
+    if origin == "auto_masked" and _identifier_left(safe.values()):
+        # 자동 발췌에 식별자 패턴이 남아 있으면 보내지 않는다(decision-ai #113 재검사와 같은 기준).
+        return result | {"reasons": ["AUTO_MASKED_IDENTIFIER_LEFT"]}
     try:
         decision = evaluate_j1(client, extraction, safe) if condition == "document_kind" else evaluate_j4(
             client, review, safe
