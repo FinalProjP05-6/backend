@@ -15,9 +15,23 @@ def prepare(data):
     return b,{'kind':'document',**data[1].document.model_dump()}
 
 
-def test_automatic_preparation_is_auto_masked_not_human_review(policy,data):
-    """#151: 자동 발췌는 auto_masked로 표시해 Jev를 부르지만 사람 검토로 표시하지 않는다."""
+def test_automatic_preparation_never_grants_outbound_review_by_default(policy,data):
+    """REVIEW_AUTO_MASKED_TEXT가 꺼져 있으면 지금처럼 출처 없음·전송 없음(#151)."""
     b,target=prepare(data);sdk=SDK();ctx=UploadContexts().bind_source(None)
+    out=execute(policy,data,client(sdk),contexts=ctx)
+    assert all(next(iter(k['questions'])) == 'item_class' for k in sdk.calls)
+    for request in out.requests:
+        if request['condition_id'] in {'document_kind','school_official','term_regular','payment_status'}:
+            assert request['context']['external_text_reviewed'] is False
+            assert request['context']['text_origin'] is None
+    assert ctx.version.endswith('-unreviewed')
+
+
+def test_automatic_preparation_is_auto_masked_not_human_review(policy,data,monkeypatch):
+    """#151: 켜면 자동 발췌를 auto_masked로 표시해 Jev를 부르지만 사람 검토로 표시하지 않는다."""
+    monkeypatch.setattr(settings,'review_auto_masked_text',True)
+    b,target=prepare(data);sdk=SDK();ctx=UploadContexts().bind_source(None)
+    assert ctx.version.endswith('-auto-masked') and UploadContexts().version==ctx.version
     out=execute(policy,data,client(sdk),contexts=ctx)
     text={'document_kind','school_official','term_regular','payment_status'}
     called={next(iter(k['questions'])) for k in sdk.calls}
@@ -97,8 +111,9 @@ def test_reviewed_file_takes_precedence_over_automatic_flag(policy,data,tmp_path
     assert isinstance(load_setup(p,None,context).contexts, DecisionContexts)
 
 
-def test_source_item_scope_is_auto_masked(policy,data):
+def test_source_item_scope_is_auto_masked(policy,data,monkeypatch):
     """#151: J5 원문 비용명도 같은 자동 범위(개인정보 줄 제외)를 auto_masked로 받는다."""
+    monkeypatch.setattr(settings,'review_auto_masked_text',True)
     b,target=prepare(data);x=b['extraction']
     x['fields']['student_name'].update(normalized_value='가상개인',raw_value='가상개인',evidence_refs=['private'])
     x['evidence'].append({'id':'private','document_id':x['document_id'],'page':1,
@@ -108,4 +123,21 @@ def test_source_item_scope_is_auto_masked(policy,data):
     assert r['text_origin']=='auto_masked' and r['external_text_reviewed'] is False
     assert r['approved_evidence_ids'] and 'private' not in r['approved_evidence_ids']
     assert ctx.resolve('item_class',target|{'kind':'row','item_id':'i1'},policy.ref,b,'new-submission')=={}
+
+
+def test_person_name_fields_and_owner_lists_are_private():
+    """#151: 소유자·공동소유자·환자·배우자 등 사람 이름 칸과 그 값이 든 줄은 자동 범위에서 뺀다."""
+    from app.worker.upload_context import _is_private_field,_private_evidence
+    for name in ('owner_name','vehicle_owner_name','patient_name','spouse_name','guardian_name','payer_name'):
+        assert _is_private_field(name),name
+    for name in ('school_name','provider_name','raw_name','normalized_name','document_type'):
+        assert not _is_private_field(name),name
+    ev=lambda i,t:{'id':i,'document_id':'d','page':1,'text':t}
+    bundle={'extraction':{'fields':{'owner_name':{'evidence_refs':['label'],'value_evidence_refs':['o1'],
+                'raw_value':'가상하나','observed_owners':[{'raw_name':'가상하나','evidence_refs':['o1']},
+                                                          {'raw_name':'가상둘','evidence_refs':['o2']}]}},
+            'evidence':[ev('label','소유자'),ev('o1','가상하나'),ev('o2','가상둘 외 1명'),
+                        ev('again','공동명의 가상둘'),ev('kind','자동차등록증')]},
+        'review':{'fields':{}}}
+    assert _private_evidence(bundle)=={'label','o1','o2','again'}
 

@@ -336,7 +336,9 @@ CI는 비공개 레포·Jev 키 없는 `review-worker-mock` 타깃으로 기본 
 
 ### PR #77 리뷰 반영: 자동 준비와 외부 전송 검토 분리
 
-`REVIEW_AUTOMATIC_CONTEXT`는 기본 false다. true와 일반 의미 조건 정책을 함께 선택한 경우에만 자동 준비기를 사용한다. 명시적인 기존 검토 문맥 파일이 있으면 해당 파일이 우선한다. 자동 선택한 텍스트는 `text_origin:"auto_masked"`, `external_text_reviewed:false`다(#151, decision-ai #113). 사람의 문서별 승인 없이 Jev를 호출하지만 사람 검토로 표시하지 않는다. 이미지 후보는 `image_origin:null`, `external_image_reviewed:false`, `region_confirmed:false`로 감사 기록에 남긴다. 기계적 마스킹은 비식별화 보증이 아니다.
+`REVIEW_AUTOMATIC_CONTEXT`는 기본 false다. true와 일반 의미 조건 정책을 함께 선택한 경우에만 자동 준비기를 사용한다. 명시적인 기존 검토 문맥 파일이 있으면 해당 파일이 우선한다. `REVIEW_AUTO_MASKED_TEXT=true`(기본 false)를 함께 켜면 자동 선택한 텍스트를 `text_origin:"auto_masked"`, `external_text_reviewed:false`로 표시한다(#151, decision-ai #113). 사람의 문서별 승인 없이 Jev를 호출하지만 사람 검토로 표시하지 않는다. 끄면 지금처럼 `text_origin:null`이라 호출하지 않는다. decision-ai 고정 버전이 `auto_masked`를 받는 버전일 때만 켠다(이전 버전은 값을 거절해 판단 오류가 난다). 켜고 끈 상태는 자동 준비 버전(`upload-context-v5-auto-masked` / `-unreviewed`)에 들어가 재사용 키가 갈린다.
+
+자동 범위에서 빼는 개인 필드: 학생·신청자·소유자(공동소유자 `observed_owners` 포함)·환자·배우자·보호자 등 사람 이름 칸(`*_name`, 학교·의료기관명·비용명 제외)과 생년월일·주민번호·학번·전화·계좌·주소 칸, 그리고 그 값이 들어간 줄. 줄 단위로는 성명·학번·주민·생년·주소·전화·계좌·확인번호 키워드와 전화번호 형식을 뺀다. 이미지 후보는 `image_origin:null`, `external_image_reviewed:false`, `region_confirmed:false`로 감사 기록에 남긴다. 기계적 마스킹은 비식별화 보증이 아니다.
 
 - **호출되는 조건:** 학자금 J1·J3·J4·J6·J7, J5 원문 비용명(항목 근거 줄이 자동 범위 안일 때), 차량 C1. 백엔드 J1·J4 직접 경로(`tuition_jev.py`)도 같다.
 - **보류되는 조건:** 이름을 비교하거나 소유자 칸(실제 이름)을 보내는 J2, 차량 C2·C3·C4·C5의 모델 경로는 decision-ai가 `auto_masked`를 받지 않는다. 구조화 판단(정확 일치, 단독·공동명의)은 그대로 동작한다.
@@ -488,8 +490,8 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 ### 테스트 결과와 실제 서비스 기본 경로 (#129 리뷰, #135)
 
 - 테스트의 `confirmed`·`recognized`는 **가상 문서에 검토된 문맥(문구 전송 승인, C6 크롭 승인)을 넣은 결과**다(`tests/test_vehicle_review_e2e.py`, `tests/test_vehicle_decisions.py`).
-- 실제 서비스의 새 업로드는 자동 준비 문맥(`REVIEW_AUTOMATIC_CONTEXT`)이나 문맥 없이 돈다. 자동 준비 문맥이면 `text_origin="auto_masked"`라 **C1 Jev는 호출된다**(#151). `external_image_reviewed=False`라 **C6 Score는 호출되지 않는다.**
-  - C1: 자동 준비 문맥이면 Jev 문서 종류 판단. 문맥이 없으면 Document AI가 등록증으로 분류를 확정할 때 규칙으로 통과, 아니면 확인 필요(HR)
+- 실제 서비스의 새 업로드는 자동 준비 문맥(`REVIEW_AUTOMATIC_CONTEXT`)이나 문맥 없이 돈다. 자동 준비 문맥과 `REVIEW_AUTO_MASKED_TEXT`를 켜면 `text_origin="auto_masked"`라 **C1 Jev는 호출된다**(#151, 소유자 이름 줄은 발췌에서 빠진다). `external_image_reviewed=False`라 **C6 Score는 호출되지 않는다.**
+  - C1: `auto_masked`면 Jev 문서 종류 판단. 문맥이 없으면 Document AI가 등록증으로 분류를 확정할 때 규칙으로 통과, 아니면 확인 필요(HR)
   - C3·C2·C4: 단독·공동명의와 이름 정확 일치는 구조화로 확정, 그 밖(법인 명의, 이름 차이)은 보류(HR)
   - C6: 호출되지 않아 미실행 → 결과는 `undetermined`·`hr_review`
 - 즉 현재 배포에서 차량 신청은 위반(불인정·재제출)이 규칙·구조화로 확정되는 경우를 빼면 **HR 확인**으로 간다. 자동 `recognized`가 나오려면 문서별 전송 승인 절차(또는 decision-ai #86의 실제 이름 전송 결정)가 필요하다.

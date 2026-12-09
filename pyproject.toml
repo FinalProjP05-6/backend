@@ -52,4 +52,4 @@ skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev
 # Decision AI with auto_masked upload excerpts (#113, PR #114; replace with its main merge commit),
 # on top of HR corrections (#102), medical intake (#104) and the vehicle stack (C1~C7, #97).
 # Pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "c4bcdcda61eb17b5b07a9b0bb0939cdd5120d1fe" }
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "6cbe06e30b06e25403f2a92ea04ead3505713cbd" }

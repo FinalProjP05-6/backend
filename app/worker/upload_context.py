@@ -1,8 +1,8 @@
 """Prepare minimized inputs for a new upload; no per-document operator JSON.
 
-Enabled by REVIEW_AUTOMATIC_CONTEXT. Lines that pass the private-line filter are marked
-text_origin="auto_masked" (backend #151, decision-ai #113): Jev may be called without a
-per-document human approval. It never claims human review (external_text_reviewed stays false);
+Enabled by REVIEW_AUTOMATIC_CONTEXT. With REVIEW_AUTO_MASKED_TEXT, lines that pass the private
+filter are marked text_origin="auto_masked" (backend #151, decision-ai #113): Jev may be called
+without a per-document human approval; otherwise text_origin stays null and nothing is sent. It never claims human review (external_text_reviewed stays false);
 decision-ai refuses auto_masked for name comparisons and rechecks identifiers before sending.
 """
 import re
@@ -10,8 +10,25 @@ from app.worker.automatic_context import (DocumentApproval,build_text_context,TE
                                          IMAGE_CONDITIONS,SENSITIVE)
 from app.worker.bundle import bundle_sha256
 
-VERSION='upload-context-v5-auto-masked'
-PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address')
+VERSION='upload-context-v5'
+PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address'
+                       r'|owner|spouse|patient_name|guardian')
+# Every other person's *_name field is private too; these name an organization or a cost item.
+PUBLIC_NAMES=frozenset({'school_name','provider_name','institution_name','hospital_name','raw_name','normalized_name'})
+
+
+def _is_private_field(name):
+    return bool(PRIVATE_KEY.search(name)) or (name.endswith('_name') and name not in PUBLIC_NAMES)
+
+
+def _text_origin():
+    from app.config import settings
+    return 'auto_masked' if settings.review_auto_masked_text else None
+
+
+def _version():
+    # Reuse key part (#151): results prepared before auto_masked was switched on are not reused after.
+    return f"{VERSION}-{'auto-masked' if _text_origin() else 'unreviewed'}"
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
 
 
@@ -22,11 +39,19 @@ def _private_evidence(bundle):
     ids=set();values=set()
     for part in ('extraction','review'):
         for name,field in bundle[part].get('fields',{}).items():
-            if PRIVATE_KEY.search(name):
+            if _is_private_field(name):
                 ids.update(field.get('evidence_refs',[]))
+                ids.update(field.get('value_evidence_refs') or [])
                 for key in ('raw_value','normalized_value'):
                     value=field.get(key)
                     if isinstance(value,str) and len(value.strip())>=2:values.add(_compact(value))
+                # Vehicle owner cell: every listed owner and co-owner (Document AI observed_owners).
+                for owner in field.get('observed_owners') or []:
+                    if not isinstance(owner,dict):continue
+                    ids.update(owner.get('evidence_refs') or [])
+                    for key in ('raw_name','normalized_name'):
+                        value=owner.get(key)
+                        if isinstance(value,str) and len(value.strip())>=2:values.add(_compact(value))
     for e in bundle['extraction'].get('evidence',[]):
         text=_compact(e.get('text',''))
         if PRIVATE_LINE.search(text) or any(v in text for v in values):ids.add(e['id'])
@@ -46,16 +71,18 @@ def _box(e,w,h):
 
 
 class UploadContexts:
-    version=VERSION
+    @property
+    def version(self):return _version()
     # 승인을 이 묶음에서 바로 만든다. HR 정정 전 해시(approval_sha256)는 쓰지 않는다.
     def bind_source(self,storage_key,approval_sha256=None):return BoundUploadContexts(storage_key)
 
 
 class BoundUploadContexts:
-    version=VERSION
     def __init__(self,storage_key):
         self.storage_key=storage_key
-        self.audit={'preparation':'automatic_preflight_not_human_review','version':VERSION,'images':{}}
+        self.version=_version();self.text_origin=_text_origin()
+        self.audit={'preparation':'automatic_preflight_not_human_review','version':self.version,
+                    'text_origin':self.text_origin,'images':{}}
 
     def resolve(self,condition_id,target,policy,bundle,submission_id,*,method=None):
         from app.worker import vehicle_context
@@ -79,11 +106,12 @@ class BoundUploadContexts:
                       or (e.get('recognition_score') is None and e.get('method') in {'pdf_text','pymupdf_text','pymupdf'}))][:100]
         a=DocumentApproval.model_validate({'target':identity,'policy':policy.model_dump(mode='json'),
             'bundle_sha256':bundle_sha256(x,r),'submission_id':submission_id,
-            'text':{'evidence_ids':allowed,'text_origin':'auto_masked','external_text_reviewed':False,
+            'text':{'evidence_ids':allowed,'text_origin':self.text_origin,'external_text_reviewed':False,
                     'readability':'readable'},'images':{}})
         if source_item:
             # J5 원문 비용명: 항목 근거 줄이 이 범위 안일 때만 source_item_decisions가 호출한다.
-            return {'external_text_reviewed':False,'text_origin':'auto_masked','approved_evidence_ids':allowed}
+            if self.text_origin is None:return {}
+            return {'external_text_reviewed':False,'text_origin':self.text_origin,'approved_evidence_ids':allowed}
         if condition_id=='item_class':return {}
         if condition_id in text_ids:
             context=(vehicle_context.text_context(condition_id,bundle,a.text) if vehicle
