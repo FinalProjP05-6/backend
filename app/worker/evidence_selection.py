@@ -24,6 +24,25 @@ def _confirmed(field, reviewed):
             and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', [])))
 
 
+# Decision AI가 HR 정정값을 받는 조건(decision-ai #102 context.HR_CORRECTION_CONDITIONS). 다른 조건은
+# 정정된 필드를 지금처럼 고르지 않는다(학교 유형은 정정 학교명을 판단에 쓰지 않는다).
+HR_CORRECTION_CONDITIONS = frozenset({'term_regular', 'scholarship_class', 'payment_status'})
+
+
+def _hr_corrected(condition_id, field, reviewed):
+    """HR이 원본을 보고 값만 고친 필드(backend #139 계약). 원문 근거는 최초 추출 그대로라 그 근거 줄을 고른다.
+
+    고른 줄은 OCR 원문이고, 정정값은 Decision AI가 `hr_value`로 따로 표시한다. 승인 범위 밖 줄은 늘리지 않는다."""
+    return (condition_id in HR_CORRECTION_CONDITIONS
+            and isinstance(field, dict) and isinstance(reviewed, dict)
+            and reviewed.get('method') == 'hr_correction' and reviewed.get('corrected') is True
+            and field.get('status') == reviewed.get('status') == 'extracted'
+            and field.get('normalized_value') is not None and reviewed.get('normalized_value') is not None
+            and type(field.get('normalized_value')) is type(reviewed.get('normalized_value'))
+            and bool(field.get('evidence_refs'))
+            and set(field['evidence_refs']) == set(reviewed.get('evidence_refs', [])))
+
+
 def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
     """All-or-none field/row groups; never expand the caller's approved scope.
 
@@ -66,7 +85,7 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
     reviewed = review.get('fields', {})
     for name in FIELD_NAMES[condition_id]:
         field = fields.get(name)
-        if _confirmed(field, reviewed.get(name)):
+        if _confirmed(field, reviewed.get(name)) or _hr_corrected(condition_id, field, reviewed.get(name)):
             if not add_group(field['evidence_refs']):
                 incomplete_ids.update(field['evidence_refs'])
 
@@ -122,6 +141,6 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
     if condition_id in {'document_kind', 'scholarship_class'}:
         for name in SCOPE_FIELDS:
             field = fields.get(name)
-            if _confirmed(field, reviewed.get(name)):
+            if _confirmed(field, reviewed.get(name)) or _hr_corrected(condition_id, field, reviewed.get(name)):
                 add_group(field['evidence_refs'])
     return selected

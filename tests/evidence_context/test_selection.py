@@ -154,3 +154,62 @@ def test_j7_monthly_rows_keep_both_periods_and_only_confirmed_detail_cells():
     selected = set(ids(build_text_context("payment_status", bundle, approval)))
     assert {"row-0", "amount-0", "row-1", "amount-1"} <= selected
     assert not selected & {"row-2", "amount-2", "row-3", "amount-3"}
+
+
+def hr_corrected(bundle, value=2_900_000, **change):
+    """backend #139 정정: 검토 값만 바꾸고 원문 근거·상태는 그대로 둔다."""
+    field = bundle['review']['fields']['paid_amount']
+    field.update(normalized_value=value, method='hr_correction', corrected=True, **change)
+    return bundle
+
+
+def test_hr_corrected_field_keeps_its_ocr_evidence_for_payment_status():
+    # decision-ai #102는 정정 필드의 근거 줄이 모두 발췌에 있어야 HR 값을 `hr_value`로 문맥에 넣는다.
+    # 라벨('실납부액')과 숫자('4,657,000')가 다른 줄이라 필드 근거로만 고를 수 있다.
+    bundle, approval = sample()
+    result = build_text_context('payment_status', hr_corrected(bundle), approval)
+    assert {'line-0', 'line-1'} <= set(ids(result))
+
+
+def test_hr_zero_correction_also_keeps_the_amount_lines():
+    # 0원 정정도 같은 근거를 고른다. 납부 완료 차단은 Decision AI가 검토 필드에서 직접 한다(#102).
+    bundle, approval = sample()
+    result = build_text_context('payment_status', hr_corrected(bundle, 0), approval)
+    assert {'line-0', 'line-1'} <= set(ids(result))
+
+
+@pytest.mark.parametrize('change', ['not-flagged', 'method', 'refs', 'status', 'type', 'unapproved'])
+def test_only_a_complete_approved_hr_correction_is_selected(change):
+    bundle, approval = sample()
+    hr_corrected(bundle)
+    field = bundle['review']['fields']['paid_amount']
+    if change == 'not-flagged': field['corrected'] = False
+    if change == 'method': field['method'] = 'ocr'
+    if change == 'refs': field['evidence_refs'] = ['line-1']
+    if change == 'status': field['status'] = 'needs_review'
+    if change == 'type': field['normalized_value'] = '2900000'
+    if change == 'unapproved': approval.text.evidence_ids.remove('line-1')
+    result = build_text_context('payment_status', bundle, approval)
+    if change == 'unapproved':  # 승인 범위를 넓히지 않고, 묶음 전체를 버린다
+        assert not any(ref.startswith('line-') for ref in ids(result))
+    else:  # 숫자만 있는 줄은 필드 근거로만 고를 수 있다
+        assert 'line-1' not in ids(result)
+
+
+def test_hr_corrected_school_name_is_not_selected_for_school_type():
+    # 학교 유형(school_official)은 정정값을 받지 않는다(decision-ai #102 HR_CORRECTION_CONDITIONS).
+    bundle, approval = sample()
+    evidence = bundle['extraction']['evidence']
+    evidence.append({'id': 'school', 'document_id': 'synthetic', 'page': 1, 'text': '학교명 가상'})
+    original = {'normalized_value': '가상대학', 'status': 'extracted', 'evidence_refs': ['school']}
+    bundle['extraction']['fields']['school_name'] = original
+    bundle['review']['fields']['school_name'] = dict(original, normalized_value='가상고등학교',
+                                                      method='hr_correction', corrected=True)
+    approval.text.evidence_ids.append('school')
+    assert 'school' not in ids(build_text_context('school_official', bundle, approval))
+
+
+def test_selection_matches_decision_ai_correction_conditions():
+    decision_context = pytest.importorskip('decision_ai.context')
+    from app.worker.evidence_selection import HR_CORRECTION_CONDITIONS
+    assert HR_CORRECTION_CONDITIONS == decision_context.HR_CORRECTION_CONDITIONS
