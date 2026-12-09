@@ -485,6 +485,13 @@ def _for_applicant(view: ClaimView) -> ClaimView:
         if isinstance(reading, Reading) and any(name in reading.fields for name in CALLER_ONLY_FIELDS):
             document.reading = reading.model_copy(update={"fields": {
                 name: field for name, field in reading.fields.items() if name not in CALLER_ONLY_FIELDS}})
+        # HR corrections of those fields (#138) are HR's too: the value and the before/after of an edit.
+        correction = document.correction
+        if correction is not None:
+            fields = {k: v for k, v in correction.fields.items() if k not in CALLER_ONLY_FIELDS}
+            changes = [c for c in correction.changes if c.get("field") not in CALLER_ONLY_FIELDS]
+            document.correction = (correction.model_copy(update={"fields": fields, "changes": changes})
+                                   if fields or changes else None)
     return view
 
 
@@ -734,10 +741,16 @@ def create_decision(
         corrected = set(session.scalars(select(ReadingCorrection.document_id).where(
             ReadingCorrection.extraction_result_id.in_(
                 [d.reading.result_id for d in view.documents if isinstance(d.reading, Reading)] or [0]))))
-        if any(d.id in corrected and d.policy_check.status in ("pending", "running")
-               for d in _effective(view.documents)):
+        rechecks = [d.policy_check.status for d in _effective(view.documents) if d.id in corrected]
+        if any(s_ in ("pending", "running") for s_ in rechecks):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "수정한 값으로 규정 검사를 다시 하는 중입니다.")
+        # The check with the corrected values failed: there is no result for the values in force, so the
+        # decision would record a correction nothing was computed with. Save the values again or take the
+        # correction back (null) first.
+        if "failed" in rechecks:
+            raise _decision_error(status.HTTP_409_CONFLICT, "CORRECTION_REVIEW_FAILED",
+                                  "수정한 값으로 한 규정 검사가 실패했습니다. 값을 다시 저장하거나 수정을 취소해 주세요.")
         # Without an amount (pays_out False) nothing else guards an early approval: an hr_review reading
         # shows before its policy check ends (claim_status), so wait for the check (#122, e.g. C3 ownership).
         if not payout and any(d.policy_check.status in ("pending", "running") for d in _effective(view.documents)):
@@ -819,6 +832,11 @@ def create_correction(
                               "이 지원 종류는 규정 검사를 하지 않아 수정 값을 다시 검사할 수 없습니다.")
     if not isinstance(doc.reading, Reading):
         raise _decision_error(status.HTTP_409_CONFLICT, "READING_NOT_READY", "판독이 끝난 뒤에 고칠 수 있습니다.")
+    # A document the reading says to upload again: Jev conditions are skipped for it whatever the values
+    # (DOCUMENT_REUPLOAD_REQUIRED), so a correction would not be judged again. Ask for the file instead.
+    if doc.reading.followup.get("action") == "reject_and_request_reupload":
+        raise _decision_error(status.HTTP_409_CONFLICT, "DOCUMENT_REUPLOAD_REQUIRED",
+                              "다시 올려야 하는 서류는 값을 고쳐도 AI 판단을 다시 받지 않습니다. 보완 요청을 해 주세요.")
     result = session.get(ExtractionResult, doc.reading.result_id)
     previous = session.scalars(select(ReadingCorrection)
                                .where(ReadingCorrection.extraction_result_id == result.id)

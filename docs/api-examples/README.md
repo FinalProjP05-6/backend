@@ -156,14 +156,16 @@ POST /claims/12/documents/31/corrections
 - `fields`: `reading.fields`의 칸 이름과 값. 값은 칸의 `value_type`에 맞춘다: `money`·`year`는 정수(원 단위, 쉼표 없이), `semester`는 1~4 정수, `date`는 `YYYY-MM-DD`, 그 밖(text, name, school_name)은 200자 이하 문자열. **`null`은 그 칸의 수정을 취소**하고 판독 값으로 되돌린다.
 - 수정은 누적된다. 응답과 `GET /claims/{id}`의 `documents[].correction.fields`는 지금까지 고친 칸 전체, `changes`는 이번에 바뀐 것만(`corrected` 수정 / `confirmed` 판독 값 그대로 확인 / `reverted` 취소)이다.
 - 저장과 같은 트랜잭션에서 규정 검사 작업이 다시 등록된다. 그동안 `documents[].policy_check.status`는 `pending` → `running` → `completed`이고, 보통 몇 초 안에 끝난다. 화면은 1~2초 간격으로 `GET /claims/{id}`를 다시 불러 `policy_check.job_id == review_job_id`가 되고 `completed`면 새 결과를 보여 주면 된다.
-- 재검사가 끝나기 전에는 승인이 409 `REVIEW_IN_PROGRESS`다(고친 값으로 계산되기 전 결과로 승인되지 않게).
+- 재검사가 끝나기 전에는 승인이 409 `REVIEW_IN_PROGRESS`다(고친 값으로 계산되기 전 결과로 승인되지 않게). 재검사가 실패하면 409 `CORRECTION_REVIEW_FAILED`다. 값을 다시 저장하거나 수정을 취소(`null`)하면 다시 검사한다.
+- 판독이 재업로드 권고(`followup.action: reject_and_request_reupload`)인 서류는 값을 고쳐도 Jev 판단을 다시 받지 않으므로 409 `DOCUMENT_REUPLOAD_REQUIRED`다. 보완 요청을 쓴다.
+- 신청자 조회(`X-Demo-Role: employee`)의 `documents[].correction`에는 HR 대조 전용 칸(차량 소유자·공동소유자 생년월일)이 빠진다. 남는 칸이 없으면 `null`이다.
 - 같은 값으로 다시 고치면 작업 없이 409 `CORRECTION_NO_CHANGE`. 고친 칸을 모두 취소하면 원래 판독 결과로 계산했던 결과를 다시 쓴다(`policy_check.reused: true`, Jev를 다시 부르지 않음).
 - 결정 `basis.documents[].correction_id`에 승인 당시 반영된 수정이 남는다.
 - **Jev 판단 범위 (현재)**: 재검사는 규칙(Rule Engine)만 HR 값으로 다시 계산한다. Decision AI는 검토값이 최초 추출값과 같을 때만 그 필드를 판단 문맥에 쓰기 때문에, 고친 칸에 기대는 Jev 조건(학자금 `term_regular`·`payment_status`, 영수증 항목 분류 등)은 **보류**(`policy_check.pending_condition_ids`)로 남고 결과는 HR 확인(`undetermined`)이 된다.
   - 화면에서는 `policy_check.inputs[*].value.method == "hr_correction"`인 입력을 "HR 수정"으로, 보류 조건을 "보류(AI 확인 못 함)"로 구분해 보여 준다.
   - Decision AI가 HR 정정값을 OCR 값과 섞지 않고 별도 출처로 받는 계약은 후속 과제다(decision-ai 이슈).
 - 표(상세 행) 셀과 문서 종류는 고칠 수 없다. 규정 검사가 없는 지원 종류(의료비)는 409 `POLICY_CHECK_NOT_AVAILABLE`.
-- 오류 코드: `CORRECTION_EMPTY`, `CORRECTION_TOO_MANY`, `CORRECTION_FIELD_UNKNOWN`, `CORRECTION_VALUE_INVALID`(422), `CORRECTION_NO_CHANGE`, `READING_NOT_READY`, `DOCUMENT_SUPERSEDED`, `POLICY_CHECK_NOT_AVAILABLE`, `CLAIM_CLOSED`(409), `DOCUMENT_NOT_FOUND`(404).
+- 오류 코드: `CORRECTION_EMPTY`, `CORRECTION_TOO_MANY`, `CORRECTION_FIELD_UNKNOWN`, `CORRECTION_VALUE_INVALID`(422), `CORRECTION_NO_CHANGE`, `READING_NOT_READY`, `DOCUMENT_SUPERSEDED`, `DOCUMENT_REUPLOAD_REQUIRED`, `POLICY_CHECK_NOT_AVAILABLE`, `CLAIM_CLOSED`(409), 승인 시 `REVIEW_IN_PROGRESS`·`CORRECTION_REVIEW_FAILED`(409), `DOCUMENT_NOT_FOUND`(404).
 
 **검수 이력** `GET /claims/12/documents/31/review-history` (HR): 원래 판독으로 한 검사, 그다음 수정마다 그 수정으로 한 검사를 오래된 순서로 준다. 지난 결과도 지우지 않는다.
 

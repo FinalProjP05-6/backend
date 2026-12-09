@@ -25,6 +25,30 @@ class UnsureAmount(TableExtractor):
         return result
 
 
+class HrReviewReading(TableExtractor):
+    """A reading document-ai sends to HR (followup hr_review): the screen is hr_review, not processing,
+    while the check runs, so only the correction guard stops an approval."""
+
+    def extract(self, path, **ids):
+        result = super().extract(path, **ids)
+        result["review"]["followup"]["action"] = "hr_review"
+        return result
+
+
+class ReuploadReading(TableExtractor):
+    def extract(self, path, **ids):
+        result = super().extract(path, **ids)
+        result["review"]["followup"]["action"] = "reject_and_request_reupload"
+        return result
+
+
+def _read(client, upload, setup, extractor):  # noqa: F811
+    up = upload(application=APPLICATION)
+    assert extract.run_once(PostgresJobQueue(), extractor)
+    _review(setup)
+    return up["claim_id"], up["document_id"]
+
+
 def _doc(client, claim_id):
     return client.get(f"/claims/{claim_id}").json()["documents"][0]
 
@@ -205,3 +229,41 @@ def test_a_correction_changed_after_queuing_is_not_reviewed(client, reviewed, se
     _review(setup)
     pc = _doc(client, reviewed)["policy_check"]
     assert pc["status"] == "failed" and pc["error"]["code"] == "EXTRACTION_RESULT_NOT_FOUND"
+
+
+
+def test_approval_waits_for_the_recheck_of_an_hr_review_document(client, upload, setup):  # noqa: F811
+    claim_id, doc_id = _read(client, upload, setup, HrReviewReading())
+    assert _doc(client, claim_id)["screen_status"] == "hr_review"
+    _correct(client, claim_id, doc_id, payment_date="2026-08-24")
+    doc = _doc(client, claim_id)
+    assert doc["screen_status"] == "hr_review" and doc["policy_check"]["status"] == "pending"
+    blocked = client.post(f"/claims/{claim_id}/decisions", json={"decision": "approved", "approved_amount": 3_000_000,
+                                                                 "reason": "확인"})
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "REVIEW_IN_PROGRESS"
+    _review(setup)
+    assert client.post(f"/claims/{claim_id}/decisions", json={"decision": "approved", "approved_amount": 3_000_000,
+                                                               "reason": "확인"}).status_code == 201
+
+
+def test_no_approval_on_a_failed_recheck(client, upload, setup):  # noqa: F811
+    claim_id, doc_id = _read(client, upload, setup, HrReviewReading())
+    saved = _correct(client, claim_id, doc_id, payment_date="2026-08-24").json()
+    with SessionLocal() as s, s.begin():
+        s.get(ReadingCorrection, saved["id"]).fields = {"paid_amount": 1}  # the job no longer matches
+    _review(setup)
+    assert _doc(client, claim_id)["policy_check"]["status"] == "failed"
+    body = {"decision": "approved", "approved_amount": 3_000_000, "reason": "확인"}
+    blocked = client.post(f"/claims/{claim_id}/decisions", json=body)
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "CORRECTION_REVIEW_FAILED"
+    # Taking the correction back queues the reading's own check again (its result is reused).
+    assert _correct(client, claim_id, doc_id, paid_amount=None).status_code == 201
+    _review(setup)
+    assert client.post(f"/claims/{claim_id}/decisions", json=body).status_code == 201
+
+
+def test_a_document_to_upload_again_is_not_corrected(client, upload, setup):  # noqa: F811
+    claim_id, doc_id = _read(client, upload, setup, ReuploadReading())
+    assert _doc(client, claim_id)["screen_status"] == "reupload_candidate"
+    r = _correct(client, claim_id, doc_id, paid_amount=3_000_000)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "DOCUMENT_REUPLOAD_REQUIRED"
