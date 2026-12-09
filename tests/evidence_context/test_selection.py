@@ -3,6 +3,7 @@ import copy
 import pytest
 
 from app.worker.automatic_context import DocumentApproval, TextApproval, build_text_context
+from app.corrections import apply
 from app.worker.bundle import bundle_sha256
 
 
@@ -71,13 +72,11 @@ def test_uncertain_or_conflicting_field_cannot_supply_bare_value(change):
     assert 'line-1' not in ids(result)
 
 
-
 @pytest.mark.parametrize('value', [4_000_000, 0])
 def test_hr_corrected_field_keeps_its_source_lines(value):
     """HR 정정(corrections.apply)은 값만 바꾸고 근거 줄은 그대로라, 그 줄을 발췌에 넣는다.
     Decision AI는 줄의 OCR 값 옆에 HR 값을 따로 받는다(decision-ai #102). 0원 정정도 넣어야
     Decision AI가 납부 완료를 막는 근거를 함께 본다."""
-    from app.corrections import apply
     bundle, approval = sample()
     bundle['review'] = apply(bundle['review'], {'paid_amount': value})
     assert set(f'line-{i}' for i in range(26)) <= set(ids(build_text_context('payment_status', bundle, approval)))
@@ -85,7 +84,6 @@ def test_hr_corrected_field_keeps_its_source_lines(value):
 
 @pytest.mark.parametrize('change', ['unmarked', 'refs', 'type', 'unapproved'])
 def test_hr_corrected_field_without_the_same_source_stays_out(change):
-    from app.corrections import apply
     bundle, approval = sample()
     bundle['review'] = apply(bundle['review'], {'paid_amount': 4_000_000})
     field = bundle['review']['fields']['paid_amount']
@@ -94,6 +92,45 @@ def test_hr_corrected_field_without_the_same_source_stays_out(change):
     if change == 'type': field['normalized_value'] = '4000000'
     if change == 'unapproved': approval.text.evidence_ids.remove('line-1')
     assert 'line-1' not in ids(build_text_context('payment_status', bundle, approval))
+
+
+@pytest.mark.parametrize('condition_id,name', [('school_official', 'school_name'),
+                                               ('school_official', 'course_type'),
+                                               ('term_regular', 'course_type')])
+def test_corrected_field_stays_out_where_decision_ai_drops_the_hr_value(condition_id, name):
+    """decision-ai #102는 학교 유형 조건과 과정 구분에는 HR 값을 받지 않는다. 그 칸을 고쳤는데 OCR 줄만
+    나가면 Jev가 고치기 전 값을 보므로, 필드 근거로는 넣지 않는다(키워드에도 맞지 않는 줄)."""
+    bundle, approval = sample()
+    bundle['extraction']['evidence'][1]['text'] = '한빛 캠퍼스'
+    field = {'status': 'extracted', 'normalized_value': '한빛캠퍼스', 'unit': None, 'evidence_refs': ['line-1']}
+    for part in ('extraction', 'review'):
+        part = bundle[part]['fields']
+        part[name] = copy.deepcopy(field)
+    assert 'line-1' in ids(build_text_context(condition_id, bundle, approval))  # 확인만 한 값은 그대로 나간다
+    bundle['review'] = apply(bundle['review'], {name: '새빛캠퍼스'})
+    assert 'line-1' not in ids(build_text_context(condition_id, bundle, approval))
+
+
+def test_corrected_group_that_does_not_fit_leaves_its_lines_to_keywords():
+    """확인만 한 칸의 묶음이 다 안 들어가면 그 줄은 키워드로도 넣지 않는다(위 테스트). 정정 칸은 이 PR
+    전처럼 키워드 경로에 남긴다. 고친 값이 묶음 한도 때문에 납부 확인 줄까지 막지 않게 한다."""
+    bundle, approval = sample(49)
+    bundle['review'] = apply(bundle['review'], {'paid_amount': 4_000_000})
+    result = ids(build_text_context('payment_status', bundle, approval))
+    assert 'line-0' in result and 'assertion' in result  # line-0 '실납부액'은 납부 키워드에 맞는다
+    assert 'line-1' not in result  # 금액 숫자 줄은 키워드에 맞지 않는다
+
+
+def test_correction_fields_match_the_pinned_decision_ai():
+    """CORRECTION_FIELDS는 decision-ai가 HR 값을 받는 조건·필드를 옮긴 것이다. 고정 버전을 올릴 때 어긋나면 실패한다."""
+    context = pytest.importorskip('decision_ai.context')
+    from app.worker.evidence_selection import CORRECTION_FIELDS, FIELD_NAMES, SCOPE_FIELDS
+    assert set(CORRECTION_FIELDS) == set(context.HR_CORRECTION_CONDITIONS)
+    for condition_id, names in CORRECTION_FIELDS.items():
+        selectable = set(FIELD_NAMES[condition_id]) | (
+            set(SCOPE_FIELDS) if condition_id in {'document_kind', 'scholarship_class'} else set())
+        assert names == selectable & set(context.FIELD_NAMES[condition_id]), condition_id
+
 
 def test_scholarship_links_two_columns_and_zero_without_using_payment_total():
     bundle, approval = sample()

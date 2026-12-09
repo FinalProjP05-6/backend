@@ -49,6 +49,6 @@ extract = [
 # pinned for the workers.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "762d9e5e56c541d4a4bf593e08bf6be73761d231" }
 
-# Decision AI main after the vehicle stack (#94·#96·#98·#100·#92: C1~C7, #97 eligibility), pinned for
-# the review-worker only.
+# Decision AI main with HR corrections in the judgment context (#102), after the vehicle stack
+# (#94·#96·#98·#100·#92: C1~C7, #97 eligibility). Pinned for the review-worker only.
 skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "328157b43e8a780d0af0f39320ea3f7fa6ba231b" }

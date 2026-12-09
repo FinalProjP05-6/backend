@@ -112,11 +112,13 @@ def test_corrected_amount_that_breaks_the_item_sum_stays_with_hr(client, upload,
 
 
 def _payment_status_call(sdk):
-    return [c for c in sdk.calls if "payment_status" in c["questions"]][-1]["state"]
+    calls = [c for c in sdk.calls if "payment_status" in c.get("questions", {})]
+    assert calls, "payment_status가 Jev를 호출하지 않았다"
+    assert "state" in calls[-1], sorted(calls[-1])
+    return calls[-1]["state"]
 
 
 def _payment_status_reasons():
-    from tests.test_review_worker import _rows
     response = [r for r in _rows()[-1].decision_responses if r.get("condition_id") == "payment_status"][-1]
     return [reason.split(":")[0] for reason in response["reasons"]], response["judgment"]["value"]
 
