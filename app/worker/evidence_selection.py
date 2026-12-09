@@ -53,7 +53,11 @@ def _confirmed(condition_id, name, field, reviewed):
     return None
 
 
-def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
+# 금액·날짜·학기와 납부 상태 낱말만으로 된 줄.
+VALUE_LINE = re.compile(r'(?:[\d.,/\-()년월일원:：]|학기|차|납부|납입|수납|완납|미납|분납)+')
+
+
+def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive, *, value_rows_only=False):
     """All-or-none field/row groups; never expand the caller's approved scope.
 
     There is deliberately no nearby-line search: page proximity does not prove
@@ -125,7 +129,13 @@ def select_evidence(condition_id, bundle, approved_ids, pattern, sensitive):
             for name in ('paid_amount', 'gross_education_amount', 'education_burden_amount'):
                 cell = row.get('cells', {}).get(name, {})
                 if cell.get('status') == 'extracted' and cell.get('evidence_refs'):
-                    add_group(row['evidence_refs'] + cell['evidence_refs'])
+                    row_refs = row['evidence_refs']
+                    if value_rows_only:
+                        # auto_masked(#152 리뷰): 행 전체가 아니라 금액·날짜·납부 문구 줄만 보낸다.
+                        # 이름 셀처럼 다른 글자가 든 줄은 빼고, 남은 줄이 없으면 금액 셀만 보낸다.
+                        row_refs = [ref for ref in row_refs if ref in safe
+                                    and VALUE_LINE.fullmatch(re.sub(r'\s+', '', safe[ref]['text']))]
+                    add_group(row_refs + cell['evidence_refs'])
 
     # A row's explicit evidence/cell links are stronger than loose keywords.
     if condition_id == 'scholarship_class':

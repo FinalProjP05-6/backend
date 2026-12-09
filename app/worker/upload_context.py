@@ -12,7 +12,7 @@ from app.worker.bundle import bundle_sha256
 
 VERSION='upload-context-v5'
 PRIVATE_KEY=re.compile(r'student_name|applicant_name|birth|resident|student_number|student_id|phone|account|address'
-                       r'|owner|spouse|patient_name|guardian')
+                       r'|owner|spouse|patient_name|guardian|registration_number|identification_number')
 # Every other person's *_name field is private too; these name an organization or a cost item.
 PUBLIC_NAMES=frozenset({'school_name','provider_name','institution_name','hospital_name','raw_name','normalized_name'})
 
@@ -32,7 +32,40 @@ def _version():
 PRIVATE_LINE=re.compile(r'성명|학번|주민|생년|주소|전화|계좌|사업자|확인번호|진위확인|https?://|\bTEL\b|\d{2,4}[-)]\d{3,4}[-]\d{4}',re.I)
 
 
+# 사람 이름 칸의 라벨. 필드 판독 여부와 관계없이 라벨 줄과 같은 행 바로 오른쪽·바로 아래 칸을 뺀다(#152 리뷰).
+NAME_LABEL=re.compile(r'성명|이름|학생명|납부자|신청인|신청자|보호자|수진자|환자명|피보험자|소유자|예금주|대표자')
+
+
 def _compact(text):return re.sub(r'\s+','',text)
+
+
+def _bbox(e):
+    box=e.get('bbox')
+    if (isinstance(box,list) and len(box)==4 and all(type(v) in (int,float) for v in box)
+            and box[0]<box[2] and box[1]<box[3]):return box
+    return None
+
+
+def _name_neighbours(evidence):
+    """이름 라벨 줄과, 같은 쪽에서 그 오른쪽 가장 가까운 칸·바로 아래 가장 가까운 칸."""
+    out=set()
+    for label in evidence:
+        if not NAME_LABEL.search(_compact(label.get('text',''))):continue
+        out.add(label['id']);box=_bbox(label)
+        if box is None:continue
+        height=box[3]-box[1];right=[];below=[]
+        for e in evidence:
+            other=_bbox(e)
+            if e is label or other is None or e.get('page')!=label.get('page'):continue
+            overlap_y=min(box[3],other[3])-max(box[1],other[1])
+            overlap_x=min(box[2],other[2])-max(box[0],other[0])
+            if overlap_y>=.5*min(height,other[3]-other[1]) and other[0]>=box[0]+.5*(box[2]-box[0]):
+                right.append((other[0],e['id']))
+            elif overlap_x>0 and box[3]-.25*height<=other[1]<=box[3]+2.5*height:
+                below.append((other[1],e['id']))
+        for group in (right,below):
+            if group:out.add(min(group)[1])
+    return out
 
 
 def _private_evidence(bundle):
@@ -52,9 +85,11 @@ def _private_evidence(bundle):
                     for key in ('raw_name','normalized_name'):
                         value=owner.get(key)
                         if isinstance(value,str) and len(value.strip())>=2:values.add(_compact(value))
-    for e in bundle['extraction'].get('evidence',[]):
+    evidence=bundle['extraction'].get('evidence',[])
+    for e in evidence:
         text=_compact(e.get('text',''))
         if PRIVATE_LINE.search(text) or any(v in text for v in values):ids.add(e['id'])
+    ids.update(_name_neighbours(evidence))
     return ids
 
 
