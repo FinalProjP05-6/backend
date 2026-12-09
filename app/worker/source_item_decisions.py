@@ -50,8 +50,10 @@ def execute_source_item_decisions(*, view, bundle, client, policy, initial, chec
         rid = 'source-item-' + hashlib.sha256(f'{run_id}:{item["item_id"]}'.encode()).hexdigest()
         approval = contexts.resolve('item_class',target,policy.ref,bundle,initial.submission_id) if contexts else {}
         refs = set(item['evidence_refs'] + item['period']['evidence_refs'])
-        reviewed = approval.get('external_text_reviewed') is True and refs <= set(approval.get('approved_evidence_ids', []))
-        context = {'item_result':view,'external_text_reviewed':reviewed,'text_origin':approval.get('text_origin')}
+        reviewed = ((approval.get('external_text_reviewed') is True or approval.get('text_origin') == 'auto_masked')
+                    and refs <= set(approval.get('approved_evidence_ids', [])))
+        context = {'item_result':view,'external_text_reviewed':reviewed and approval.get('external_text_reviewed') is True,
+                   'text_origin':approval.get('text_origin') if reviewed else None}
         request = {'schema_version':'decision-common-request-v3-draft','request_id':rid,'condition_id':'item_class',
                    'target':target,'documents':[bundle],'policy_version':policy.ref.policy_version,
                    'rule_results':rules,'context':context}

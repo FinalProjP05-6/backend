@@ -26,7 +26,8 @@ class StrictModel(BaseModel):
 
 class TextApproval(StrictModel):
     evidence_ids: list[str] = Field(default_factory=list, max_length=100)
-    text_origin: Literal['synthetic','deidentified'] | None
+    # auto_masked: 업로드 자동 사전 검사가 개인정보 줄을 뺀 발췌(사람 검토 아님, decision-ai #113).
+    text_origin: Literal['synthetic','deidentified','auto_masked'] | None
     external_text_reviewed: bool
     readability: Literal['readable','unreadable']
 

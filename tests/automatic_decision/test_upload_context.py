@@ -15,15 +15,17 @@ def prepare(data):
     return b,{'kind':'document',**data[1].document.model_dump()}
 
 
-def test_automatic_preparation_never_grants_outbound_review(policy,data):
+def test_automatic_preparation_is_auto_masked_not_human_review(policy,data):
+    """#151: 자동 발췌는 auto_masked로 표시해 Jev를 부르지만 사람 검토로 표시하지 않는다."""
     b,target=prepare(data);sdk=SDK();ctx=UploadContexts().bind_source(None)
     out=execute(policy,data,client(sdk),contexts=ctx)
-    assert all(next(iter(k['questions'])) == 'item_class' for k in sdk.calls)
-    assert finish(policy,data,out).amount is None
+    text={'document_kind','school_official','term_regular','payment_status'}
+    called={next(iter(k['questions'])) for k in sdk.calls}
+    assert called & text
     for request in out.requests:
-        if request['condition_id'] in {'document_kind','school_official','term_regular','payment_status'}:
+        if request['condition_id'] in text:
             assert request['context']['external_text_reviewed'] is False
-            assert request['context']['text_origin'] is None
+            assert request['context']['text_origin']=='auto_masked'
     assert ctx.audit['preparation']=='automatic_preflight_not_human_review'
 
 
@@ -93,3 +95,17 @@ def test_reviewed_file_takes_precedence_over_automatic_flag(policy,data,tmp_path
         'records':[], 'document_approvals':[approval(policy,data)]}))
     monkeypatch.setattr(settings, 'review_automatic_context', True)
     assert isinstance(load_setup(p,None,context).contexts, DecisionContexts)
+
+
+def test_source_item_scope_is_auto_masked(policy,data):
+    """#151: J5 원문 비용명도 같은 자동 범위(개인정보 줄 제외)를 auto_masked로 받는다."""
+    b,target=prepare(data);x=b['extraction']
+    x['fields']['student_name'].update(normalized_value='가상개인',raw_value='가상개인',evidence_refs=['private'])
+    x['evidence'].append({'id':'private','document_id':x['document_id'],'page':1,
+        'text':'가상개인 수업료','recognition_score':.99})
+    ctx=UploadContexts().bind_source(None)
+    r=ctx.resolve('item_class',target|{'kind':'source_item','item_id':'i1'},policy.ref,b,'new-submission')
+    assert r['text_origin']=='auto_masked' and r['external_text_reviewed'] is False
+    assert r['approved_evidence_ids'] and 'private' not in r['approved_evidence_ids']
+    assert ctx.resolve('item_class',target|{'kind':'row','item_id':'i1'},policy.ref,b,'new-submission')=={}
+
