@@ -226,6 +226,30 @@ def test_issue_date_is_counted_from_the_documents_upload_not_the_claim(client, u
                 if r["condition_id"] == "issue_date_recent")["status"] == "pass"
 
 
+def test_applicant_does_not_see_corrected_owner_birth_dates(client, upload, monkeypatch):
+    """#138 + #135: HR이 생년월일 칸을 고쳐도(가상 값) 신청자 조회의 correction에는 그 칸이 없다. HR 조회에는 있다."""
+    from app.api.demo_actor import ROLE_HEADER, USER_HEADER
+    from app.config import settings
+    up, _ = _extracted(client, upload, "birth-correction", applicant="emp-001")
+    monkeypatch.setattr(settings, "demo_role_check", True)
+    hr_h, mine_h = {ROLE_HEADER: "hr", USER_HEADER: "hr-001"}, {ROLE_HEADER: "employee", USER_HEADER: "emp-001"}
+    url = f"/claims/{up['claim_id']}"
+    r = client.post(f"{url}/documents/{up['document_id']}/corrections", headers=hr_h,
+                    json={"fields": {"owner_birth_date": "800102"}})
+    assert r.status_code == 201
+    mine = client.get(url, headers=mine_h).json()
+    assert mine["documents"][0]["correction"] is None
+    assert "800102" not in json.dumps(mine, ensure_ascii=False) and "800101" not in json.dumps(mine, ensure_ascii=False)
+    hr = client.get(url, headers=hr_h).json()
+    assert hr["documents"][0]["correction"]["fields"] == {"owner_birth_date": "800102"}
+    # Another corrected field stays visible to the applicant, without the birth date.
+    client.post(f"{url}/documents/{up['document_id']}/corrections", headers=hr_h,
+                json={"fields": {"vehicle_registration_number": "12가3456"}})
+    mine = client.get(url, headers=mine_h).json()
+    assert mine["documents"][0]["correction"]["fields"] == {"vehicle_registration_number": "12가3456"}
+    assert "800102" not in json.dumps(mine, ensure_ascii=False)
+
+
 def test_applicant_does_not_see_owner_birth_dates_but_hr_does(client, upload, monkeypatch):
     """#135: 생년월일 앞 6자리는 HR 대조 전용. 신청자 본인 조회에서는 빼고 HR 조회에는 남긴다."""
     from app.api.demo_actor import ROLE_HEADER, USER_HEADER

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from app import error_codes
+from app import corrections, error_codes
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.api.review_codes import attention_fields, review_codes
 from app.application import Application, stored
@@ -25,13 +25,16 @@ from app.claim_status import (
     processing_status,
 )
 from app.db import get_session
+from app.deps import get_job_queue
 from app.jobs import kinds
+from app.jobs.base import JobQueue
 from app.models import (
     Claim,
     ClaimDecision,
     Document,
     ExtractionResult,
     Job,
+    ReadingCorrection,
     ReviewResult,
 )
 from app.worker.scenarios import pays_out, policy_review
@@ -156,6 +159,20 @@ class PolicyCheck(BaseModel):
     review_codes: list[str] = []
 
 
+class CorrectionView(BaseModel):
+    """HR가 고친 판독 값 (#138). The reading itself (documents[].reading) stays as extracted; the policy
+    check shown is the one computed with these values once it finishes."""
+
+    id: int
+    # Every corrected field of this reading, {field: value}, typed like reading.fields[*].normalized_value.
+    fields: dict[str, Any]
+    # What the latest edit changed: [{field, before, after, action: corrected / confirmed / reverted}].
+    changes: list[dict[str, Any]]
+    created_by: str | None
+    created_at: datetime
+    review_job_id: int
+
+
 class DocumentView(BaseModel):
     id: int
     original_filename: str
@@ -169,6 +186,8 @@ class DocumentView(BaseModel):
     # Replaced by a document uploaded after a supplement request (#60). Kept for the record; the claim's
     # screen_status, policy_check, policy amount and decision basis leave it out.
     superseded: bool
+    # The latest HR correction of this reading (#138), null when none or every correction was taken back.
+    correction: CorrectionView | None = None
 
 
 class DecisionView(BaseModel):
@@ -373,7 +392,7 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
 
 def _document(d: Document, job: Job | None, result: ExtractionResult | None,
               review_job: Job | None, review: ReviewResult | None, *, superseded: bool,
-              policy_review: bool = True) -> DocumentView:
+              policy_review: bool = True, correction: ReadingCorrection | None = None) -> DocumentView:
     if job is None:  # cannot happen today: upload creates the job in the same transaction
         processing: Processing | StageStatus = PENDING
         proc_status: ProcessingStatus = "queued"
@@ -406,6 +425,8 @@ def _document(d: Document, job: Job | None, result: ExtractionResult | None,
         authenticity=authenticity,
         policy_check=_with_review_codes(_policy_check(policy, review_job, review), reading),
         superseded=superseded,
+        correction=CorrectionView.model_validate(correction, from_attributes=True)
+        if correction is not None and correction.fields else None,
     )
 
 
@@ -464,6 +485,13 @@ def _for_applicant(view: ClaimView) -> ClaimView:
         if isinstance(reading, Reading) and any(name in reading.fields for name in CALLER_ONLY_FIELDS):
             document.reading = reading.model_copy(update={"fields": {
                 name: field for name, field in reading.fields.items() if name not in CALLER_ONLY_FIELDS}})
+        # HR corrections of those fields (#138) are HR's too: the value and the before/after of an edit.
+        correction = document.correction
+        if correction is not None:
+            fields = {k: v for k, v in correction.fields.items() if k not in CALLER_ONLY_FIELDS}
+            changes = [c for c in correction.changes if c.get("field") not in CALLER_ONLY_FIELDS]
+            document.correction = (correction.model_copy(update={"fields": fields, "changes": changes})
+                                   if fields or changes else None)
     return view
 
 
@@ -571,15 +599,27 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
     # review job with a larger id. No result for the latest extract job (still queued or running, or
     # failed) means no review is shown: the stage stays pending (not_available if it failed).
     wanted = {d_id: results[j.id].bundle_sha256 for d_id, j in jobs.items() if j.id in results}
+    # HR corrections of that result (#138): its latest correction's job comes after the reading's own
+    # review job, so the latest review job among them is the one shown.
+    result_ids = {results[j.id].id: d_id for d_id, j in jobs.items() if j.id in results}
+    latest_correction: dict[int, ReadingCorrection] = {}
+    correction_jobs: dict[int, set[int]] = {}
+    if result_ids:
+        for c in session.scalars(select(ReadingCorrection)
+                                 .where(ReadingCorrection.extraction_result_id.in_(result_ids))
+                                 .order_by(ReadingCorrection.id)):
+            latest_correction[c.document_id] = c
+            correction_jobs.setdefault(c.document_id, set()).add(c.review_job_id)
     review_jobs: dict[int, Job] = {}
     if wanted:
         for j in session.scalars(
             select(Job)
             .where(Job.document_id.in_(wanted), Job.kind == kinds.REVIEW,
-                   Job.input_sha256.in_(set(wanted.values())))
+                   Job.input_sha256.in_(set(wanted.values())) | Job.id.in_(
+                       {i for ids in correction_jobs.values() for i in ids}))
             .order_by(Job.id.desc())
         ):
-            if j.input_sha256 == wanted[j.document_id]:
+            if j.input_sha256 == wanted[j.document_id] or j.id in correction_jobs.get(j.document_id, ()):
                 review_jobs.setdefault(j.document_id, j)
     reviews = {
         r.job_id: r
@@ -605,7 +645,8 @@ def _claim_view(session: Session, claim: Claim) -> ClaimView:
         documents.append(_document(d, job, results.get(job.id) if job else None,
                                    review_job, reviews.get(review_job.id) if review_job else None,
                                    superseded=cut is not None and d.created_at <= cut,
-                                   policy_review=policy_review(claim.program_code)))
+                                   policy_review=policy_review(claim.program_code),
+                                   correction=latest_correction.get(d.id)))
     effective = _effective(documents)
     # The latest decision is a supplement request and something was uploaded after it.
     answered = latest is not None and cut == latest.created_at
@@ -637,7 +678,8 @@ def _basis(view: ClaimView) -> dict[str, Any]:
     for d in _effective(view.documents):  # replaced documents are not what the decision is made on
         pc = d.policy_check
         entry: dict[str, Any] = {"document_id": d.id, "screen_status": d.screen_status,
-                                 "policy_check_status": pc.status}
+                                 "policy_check_status": pc.status,
+                                 "correction_id": d.correction.id if d.correction else None}
         if isinstance(pc, PolicyCheck):
             entry |= {"review_result_id": pc.result_id, "calculation_status": pc.calculation_status,
                       "payout": pc.payout, "amount": pc.amount, "eligible_amount": pc.eligible_amount, "policy": pc.policy}
@@ -694,6 +736,21 @@ def create_decision(
         if any(d.screen_status == "processing" for d in _effective(view.documents)):
             raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
                                   "판독·규정 검사가 끝나지 않은 증빙이 있습니다.")
+        # HR corrected a value (or took every correction back) and the check with it has not finished
+        # (#138): the result shown is not the one for the values now in force.
+        corrected = set(session.scalars(select(ReadingCorrection.document_id).where(
+            ReadingCorrection.extraction_result_id.in_(
+                [d.reading.result_id for d in view.documents if isinstance(d.reading, Reading)] or [0]))))
+        rechecks = [d.policy_check.status for d in _effective(view.documents) if d.id in corrected]
+        if any(s_ in ("pending", "running") for s_ in rechecks):
+            raise _decision_error(status.HTTP_409_CONFLICT, "REVIEW_IN_PROGRESS",
+                                  "수정한 값으로 규정 검사를 다시 하는 중입니다.")
+        # The check with the corrected values failed: there is no result for the values in force, so the
+        # decision would record a correction nothing was computed with. Save the values again or take the
+        # correction back (null) first.
+        if "failed" in rechecks:
+            raise _decision_error(status.HTTP_409_CONFLICT, "CORRECTION_REVIEW_FAILED",
+                                  "수정한 값으로 한 규정 검사가 실패했습니다. 값을 다시 저장하거나 수정을 취소해 주세요.")
         # Without an amount (pays_out False) nothing else guards an early approval: an hr_review reading
         # shows before its policy check ends (claim_status), so wait for the check (#122, e.g. C3 ownership).
         if not payout and any(d.policy_check.status in ("pending", "running") for d in _effective(view.documents)):
@@ -725,3 +782,149 @@ def create_decision(
     session.add(row)
     session.commit()
     return DecisionView.model_validate(row, from_attributes=True)
+
+
+# --- HR 판독 수정과 재검사 (#138) ------------------------------------------------------------------
+
+class CorrectionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # {field: value} over reading.fields. A value sets the field (typed by its value_type: money and year
+    # are integers, date is YYYY-MM-DD, text a short string); null takes an earlier correction back.
+    fields: dict[str, Any]
+    # Who corrected, as the HR screen labels it. Not checked: with demo roles on and this left out,
+    # X-Demo-User is used (like decided_by).
+    corrected_by: str | None = Field(None, max_length=64)
+
+
+def _document_of(view: ClaimView, document_id: int) -> DocumentView:
+    doc = next((d for d in view.documents if d.id == document_id), None)
+    if doc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "DOCUMENT_NOT_FOUND",
+                                                        "message": "이 신청의 증빙이 아닙니다."})
+    return doc
+
+
+@router.post("/{claim_id}/documents/{document_id}/corrections", status_code=status.HTTP_201_CREATED,
+             response_model=CorrectionView)
+def create_correction(
+    claim_id: int,
+    document_id: int,
+    body: CorrectionCreate,
+    session: Session = Depends(get_session),
+    queue: JobQueue = Depends(get_job_queue),
+    actor: DemoActor | None = Depends(allow("hr")),
+) -> CorrectionView:
+    """Save HR's values for a reading and queue its policy check again, in one transaction (jobs =
+    outbox). The reading is never edited; the review-worker lays the values over it. The claim row is
+    locked like POST /decisions, so a correction and a final decision cannot cross."""
+    claim = visible_claim(session, claim_id, actor, for_update=True)
+    view = _claim_view(session, claim)
+    latest = view.decisions[-1] if view.decisions else None
+    if latest is not None and latest.decision in FINAL_DECISIONS:
+        raise _decision_error(status.HTTP_409_CONFLICT, "CLAIM_CLOSED",
+                              f"이미 최종 결정({latest.decision})된 신청입니다.")
+    doc = _document_of(view, document_id)
+    if doc.superseded:
+        raise _decision_error(status.HTTP_409_CONFLICT, "DOCUMENT_SUPERSEDED", "새로 올린 증빙으로 대체된 서류입니다.")
+    if not policy_review(claim.program_code):
+        raise _decision_error(status.HTTP_409_CONFLICT, "POLICY_CHECK_NOT_AVAILABLE",
+                              "이 지원 종류는 규정 검사를 하지 않아 수정 값을 다시 검사할 수 없습니다.")
+    if not isinstance(doc.reading, Reading):
+        raise _decision_error(status.HTTP_409_CONFLICT, "READING_NOT_READY", "판독이 끝난 뒤에 고칠 수 있습니다.")
+    # A document the reading says to upload again: Jev conditions are skipped for it whatever the values
+    # (DOCUMENT_REUPLOAD_REQUIRED), so a correction would not be judged again. Ask for the file instead.
+    if doc.reading.followup.get("action") == "reject_and_request_reupload":
+        raise _decision_error(status.HTTP_409_CONFLICT, "DOCUMENT_REUPLOAD_REQUIRED",
+                              "다시 올려야 하는 서류는 값을 고쳐도 AI 판단을 다시 받지 않습니다. 보완 요청을 해 주세요.")
+    result = session.get(ExtractionResult, doc.reading.result_id)
+    previous = session.scalars(select(ReadingCorrection)
+                               .where(ReadingCorrection.extraction_result_id == result.id)
+                               .order_by(ReadingCorrection.id.desc()).limit(1)).first()
+    try:
+        fields, changes = corrections.merge(result.review["fields"], previous.fields if previous else {}, body.fields)
+    except corrections.CorrectionError as e:
+        code = status.HTTP_409_CONFLICT if e.code == "CORRECTION_NO_CHANGE" else 422
+        raise _decision_error(code, e.code, str(e)) from None
+    input_sha256 = corrections.input_sha256(result.bundle_sha256, fields)
+    job_id = queue.enqueue(session, kind=kinds.REVIEW, document_id=document_id, input_sha256=input_sha256)
+    row = ReadingCorrection(
+        claim_id=claim_id, document_id=document_id, extraction_result_id=result.id, fields=fields,
+        changes=changes, input_sha256=input_sha256, review_job_id=job_id,
+        created_by=body.corrected_by if body.corrected_by is not None else (actor.user if actor else None))
+    session.add(row)
+    session.commit()
+    return CorrectionView.model_validate(row, from_attributes=True)
+
+
+class ReviewRun(BaseModel):
+    """One policy check of a document's reading: as extracted (correction null) or with an HR correction."""
+
+    correction: CorrectionView | None
+    job_id: int | None
+    # pending / running / completed / failed (the job), not_available if the reading's own check never ran.
+    status: str
+    result_id: int | None = None
+    reused: bool | None = None
+    calculation_status: str | None = None
+    result_code: str | None = None
+    payout: Literal["amount", "none"] | None = None
+    amount: int | None = None
+    outcome: str | None = None
+    # [{condition_id, status}] in policy order. Details of the shown run are in GET /claims/{id}.
+    conditions: list[dict[str, Any]] = []
+    created_at: datetime | None = None
+
+
+class ReviewHistory(BaseModel):
+    document_id: int
+    # The reading these runs are on (the latest extraction result). Null before the reading finishes.
+    reading_result_id: int | None
+    # Oldest first: the reading as extracted, then one run per correction.
+    runs: list[ReviewRun]
+
+
+def _run(job: Job | None, r: ReviewResult | None, correction: ReadingCorrection | None) -> ReviewRun:
+    corr = CorrectionView.model_validate(correction, from_attributes=True) if correction is not None else None
+    if r is None:
+        status_ = ("not_available" if job is None
+                   else policy_check_status("succeeded", job.status, False))
+        return ReviewRun(correction=corr, job_id=job.id if job else None, status=status_)
+    calc = r.calculation_result
+    return ReviewRun(
+        correction=corr, job_id=r.job_id, status="completed", result_id=r.id, reused=r.reused_from_id is not None,
+        calculation_status=calc["status"], result_code=calc["result_code"], payout=calc.get("payout", "amount"),
+        amount=calc["amount"], outcome=calc.get("outcome"),
+        conditions=[{"condition_id": c.get("condition_id"), "status": c.get("status")}
+                    for c in calc.get("condition_results", [])],
+        created_at=r.created_at)
+
+
+@router.get("/{claim_id}/documents/{document_id}/review-history", response_model=ReviewHistory)
+def get_review_history(
+    claim_id: int,
+    document_id: int,
+    session: Session = Depends(get_session),
+    actor: DemoActor | None = Depends(allow("hr")),
+) -> ReviewHistory:
+    """검수 이력 of one document (#138): the policy check of the reading as extracted, then each HR
+    correction with the check it queued. Every run is kept; GET /claims/{id} shows the latest one."""
+    view = _claim_view(session, visible_claim(session, claim_id, actor))
+    doc = _document_of(view, document_id)
+    if not isinstance(doc.reading, Reading):
+        return ReviewHistory(document_id=document_id, reading_result_id=None, runs=[])
+    result = session.get(ExtractionResult, doc.reading.result_id)
+    corrections_ = session.scalars(select(ReadingCorrection)
+                                   .where(ReadingCorrection.extraction_result_id == result.id)
+                                   .order_by(ReadingCorrection.id)).all()
+    own = session.scalars(select(Job).where(Job.document_id == document_id, Job.kind == kinds.REVIEW,
+                                            Job.input_sha256 == result.bundle_sha256,
+                                            Job.id.not_in([c.review_job_id for c in corrections_] or [0]))
+                          .order_by(Job.id.desc()).limit(1)).first()
+    job_ids = [c.review_job_id for c in corrections_] + ([own.id] if own else [])
+    jobs_ = {j.id: j for j in session.scalars(select(Job).where(Job.id.in_(job_ids)))} if job_ids else {}
+    reviews_ = {r.job_id: r for r in session.scalars(
+        select(ReviewResult).where(ReviewResult.job_id.in_(job_ids)))} if job_ids else {}
+    runs = [_run(own, reviews_.get(own.id) if own else None, None)]
+    runs += [_run(jobs_.get(c.review_job_id), reviews_.get(c.review_job_id), c) for c in corrections_]
+    return ReviewHistory(document_id=document_id, reading_result_id=result.id, runs=runs)

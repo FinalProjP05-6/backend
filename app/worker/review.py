@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import error_codes, policy_store
+from app import corrections, error_codes, policy_store
 from app.config import settings
 from app.db import SessionLocal
 from app.deps import get_job_queue
@@ -32,7 +32,7 @@ from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
 from app.application import application_sha256
 from app.logging_config import configure_logging
-from app.models import Claim, Document, ExtractionResult, ReviewResult
+from app.models import Claim, Document, ExtractionResult, ReadingCorrection, ReviewResult
 from app.rule_engine import calculate, check
 from app.rule_engine.be_adapter import to_be_failure
 from app.rule_engine.errors import RuleEngineError, describe_policy_error
@@ -254,6 +254,8 @@ class _Loaded:
     # The claim's applicant (HR lookup, #127) and this document's upload date (KST, #135).
     applicant_id: str | None = None
     submitted_on: date | None = None
+    # The HR correction laid over `review` (#138), None for the reading as extracted.
+    correction_id: int | None = None
 
 
 def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
@@ -304,8 +306,16 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         )
         # Recomputed, not only the stored column: proves the JSON is still what was queued.
         row = next((r for r in candidates if bundle_sha256(r.extraction, r.review) == job.input_sha256), None)
+        review_json, correction_id = (row.review if row is not None else None), None
         if row is None:
-            raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
+            # A job queued with an HR correction (#138): the reading it corrects, with the values laid over.
+            correction = session.scalars(select(ReadingCorrection).where(
+                ReadingCorrection.review_job_id == job.id, ReadingCorrection.document_id == job.document_id)).first()
+            row = session.get(ExtractionResult, correction.extraction_result_id) if correction is not None else None
+            if (row is None or bundle_sha256(row.extraction, row.review) != row.bundle_sha256
+                    or corrections.input_sha256(row.bundle_sha256, correction.fields) != job.input_sha256):
+                raise PermanentError(error_codes.EXTRACTION_RESULT_NOT_FOUND)
+            review_json, correction_id = corrections.apply(row.review, correction.fields), correction.id
         claim = session.execute(
             select(Claim.application, Claim.applicant_id, Document.created_at).join(Document, Document.claim_id == Claim.id)
             .where(Document.id == job.document_id)).one_or_none()
@@ -319,9 +329,9 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
-        return _Loaded(row.id, row.extraction_run_id, row.extraction, row.review, row.timing,
+        return _Loaded(row.id, row.extraction_run_id, row.extraction, review_json, row.timing,
                        application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result,
-                       applicant_id, submitted_on)
+                       applicant_id, submitted_on, correction_id)
 
 
 @dataclass
@@ -463,7 +473,7 @@ def _record(job: ClaimedJob, data: _Loaded, client: DecisionClient, setup: Revie
             outcome: _Outcome | None) -> ReviewResult:
     common = dict(document_id=job.document_id, job_id=job.id, extraction_result_id=data.result_id,
                   extraction_run_id=data.extraction_run_id, input_sha256=job.input_sha256,
-                  reuse_key=data.reuse_key)
+                  reuse_key=data.reuse_key, correction_id=getattr(data, "correction_id", None))
     if outcome is None:  # reuse: copy, pointing at the row that actually ran
         p = data.prior
         return ReviewResult(
