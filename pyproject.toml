@@ -47,7 +47,7 @@ extract = [
 # Document AI main (#193 장학금·실납부액 검산, #196·#197·#201 의료비, #198 차량 발급일, #205 새 학자금 양식,
 # #206·#207 원문 항목 보완),
 # pinned for the workers.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "762d9e5e56c541d4a4bf593e08bf6be73761d231" }
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "b78ae4e318857f8d079a6679b43d81a335f09751" }
 
 # Decision AI main with HR corrections in the judgment context (#102), after the vehicle stack
 # (#94·#96·#98·#100·#92: C1~C7, #97 eligibility). Pinned for the review-worker only.
