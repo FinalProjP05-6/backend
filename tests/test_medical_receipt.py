@@ -1,6 +1,6 @@
 """진료비 계산서·영수증 (MEDICAL): upload -> medical scenario -> save -> HR detail and decision.
 
-The fixtures are document-ai main 2d423b7 output (the pinned version, parser v8) for two synthetic receipts
+The fixtures are document-ai main 2d423b7 output (pinned when generated, #133; parser v8) for two synthetic receipts
 (tests/fixtures/medical, generated PDFs with made-up values, read in auto: native text, no OCR):
 - medical_ok: one receipt, every field extracted, followup "none".
 - medical_two: two receipts on one page. Every field keeps both receipts as candidates with a null

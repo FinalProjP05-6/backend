@@ -44,7 +44,8 @@ extract = [
 ]
 
 [tool.uv.sources]
-# Document AI main (#193 장학금·실납부액 검산, #196·#197·#201 의료비, #198 차량 발급일, #205 새 학자금 양식),
+# Document AI main (#193 장학금·실납부액 검산, #196·#197·#201 의료비, #198 차량 발급일, #205 새 학자금 양식,
+# #206·#207 원문 항목 보완),
 # pinned for the workers.
 skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "762d9e5e56c541d4a4bf593e08bf6be73761d231" }
 
