@@ -161,9 +161,12 @@ POST /claims/12/documents/31/corrections
 - 신청자 조회(`X-Demo-Role: employee`)의 `documents[].correction`에는 HR 대조 전용 칸(차량 소유자·공동소유자 생년월일)이 빠진다. 남는 칸이 없으면 `null`이다.
 - 같은 값으로 다시 고치면 작업 없이 409 `CORRECTION_NO_CHANGE`. 고친 칸을 모두 취소하면 원래 판독 결과로 계산했던 결과를 다시 쓴다(`policy_check.reused: true`, Jev를 다시 부르지 않음).
 - 결정 `basis.documents[].correction_id`에 승인 당시 반영된 수정이 남는다.
-- **Jev 판단 범위 (현재)**: 재검사는 규칙(Rule Engine)만 HR 값으로 다시 계산한다. Decision AI는 검토값이 최초 추출값과 같을 때만 그 필드를 판단 문맥에 쓰기 때문에, 고친 칸에 기대는 Jev 조건(학자금 `term_regular`·`payment_status`, 영수증 항목 분류 등)은 **보류**(`policy_check.pending_condition_ids`)로 남고 결과는 HR 확인(`undetermined`)이 된다.
-  - 화면에서는 `policy_check.inputs[*].value.method == "hr_correction"`인 입력을 "HR 수정"으로, 보류 조건을 "보류(AI 확인 못 함)"로 구분해 보여 준다.
-  - Decision AI가 HR 정정값을 OCR 값과 섞지 않고 별도 출처로 받는 계약은 후속 과제다(decision-ai 이슈).
+- **Jev 판단 범위**: 재검사는 규칙(Rule Engine)과 Jev 조건을 모두 HR 값을 얹은 판독으로 다시 실행한다. 정정은 검토 값만 바꾸고 원문 근거는 그대로라, 외부 전송 승인·검토 문맥은 정정 전 판독의 것을 그대로 찾는다(decision-ai #101). 외부로 나가는 원문 범위는 승인된 그대로다.
+  - **현재 고정 버전(decision-ai `ea65358`) 기준**: Decision AI는 검토값이 최초 추출값과 같은 필드만 판단 문맥에 넣는다. 그래서 **고친 필드는 판단 문맥에서 빠지고**, Jev 조건은 원문 발췌와 고치지 않은 필드로 다시 판단된다. 원래 확인 필요였던 값을 채운 경우도 같다.
+  - **decision-ai #102 반영 후 (고정 버전 갱신 필요)**: 최초 추출값이 확정이었고 근거 연결이 같은 정정은 HR 값을 OCR 값과 구분해(`source: hr_correction`, `ocr_value`) 판단 문맥에 넣는다. 원래 확인 필요였던 값을 채운 경우는 그때도 빠진다.
+  - 항목 분류는 행의 OCR 금액을 쓰므로, 고친 칸이 그 행과 연결되면 보류된다.
+  - 고친 값이 원문의 다른 값과 맞지 않으면 규칙이 확인 필요로 남긴다. 예: 실납입액만 고치면 원문 항목 합계와 달라 `amount_match`가 `review`, 결과는 `undetermined`.
+  - 화면에서는 `policy_check.inputs[*].value.method == "hr_correction"`인 입력을 "HR 수정"으로 구분해 보여 준다.
 - 표(상세 행) 셀과 문서 종류는 고칠 수 없다. 규정 검사가 없는 지원 종류(의료비)는 409 `POLICY_CHECK_NOT_AVAILABLE`.
 - 오류 코드: `CORRECTION_EMPTY`, `CORRECTION_TOO_MANY`, `CORRECTION_FIELD_UNKNOWN`, `CORRECTION_VALUE_INVALID`(422), `CORRECTION_NO_CHANGE`, `READING_NOT_READY`, `DOCUMENT_SUPERSEDED`, `DOCUMENT_REUPLOAD_REQUIRED`, `POLICY_CHECK_NOT_AVAILABLE`, `CLAIM_CLOSED`(409), 승인 시 `REVIEW_IN_PROGRESS`·`CORRECTION_REVIEW_FAILED`(409), `DOCUMENT_NOT_FOUND`(404).
 
