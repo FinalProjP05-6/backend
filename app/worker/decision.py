@@ -231,7 +231,9 @@ class DecisionAiClient:
             # 그 프로필의 질문·조항으로 판단한다. 학자금 J1·J4 경로와 BE 주입 계획은 학자금 질문이라 쓰지 않는다.
             packaged = self._packaged_scenario(policy)
             if not packaged and uses_tuition_jev(condition.id, condition.method):
-                self._lib.CommonDecisionRequest.model_validate(request)
+                # application_term은 BE 학자금 J4 경로 전용 문맥(#157)이라 decision-ai 공통 요청 검증에서는 뺀다.
+                context = {k: v for k, v in (request.get("context") or {}).items() if k != "application_term"}
+                self._lib.CommonDecisionRequest.model_validate({**request, "context": context})
                 return classify_approved_document(request, self._client)
             provider = None if packaged else RuntimeConditionProvider(policy)
 
