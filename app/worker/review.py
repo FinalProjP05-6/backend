@@ -30,7 +30,7 @@ from app.db import SessionLocal
 from app.deps import get_job_queue
 from app.jobs import kinds
 from app.jobs.base import ClaimedJob, JobQueue
-from app.application import application_sha256
+from app.application import application_sha256, rule_facts
 from app.logging_config import configure_logging
 from app.models import Claim, Document, Employee, ExtractionResult, FamilyMember, ReadingCorrection, ReviewResult
 from app.rule_engine import calculate, check
@@ -44,6 +44,7 @@ from app.worker import job_log
 from app.worker.bundle import bundle_sha256, canonical_sha256
 from app.worker.upload_context import UploadContexts
 from app.worker.decision import DecisionClient, DecisionClientError, make_decision_client
+from app.worker.tuition_jev import uses_tuition_jev
 from app.worker.loop import JobCrashed, run_forever
 from app.worker.review_inputs import (
     INPUT_RULES_VERSION, Fixture, FixtureError, ReviewInputs, build_inputs, load_fixture, policy_input_keys,
@@ -282,6 +283,13 @@ def _known_names(session: Session, setup: ReviewSetup, application: dict[str, An
     return tuple(sorted({n.strip() for n in names if isinstance(n, str) and len(n.strip()) >= 2}))
 
 
+def _tuition_term_enrich(condition_id: str, context: dict, *, term: dict, prior: dict) -> dict:
+    context = {**context, **prior}
+    if condition_id == "term_regular" and context:
+        context["application_term"] = dict(term)
+    return context
+
+
 def _household_names(session: Session, employee_id: int | None) -> tuple[str, ...]:
     """The applicant employee, a spouse who is an employee, and registered family members (#140)."""
     if employee_id is None:
@@ -474,6 +482,9 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         household = tuple(getattr(data, "household", ()))
         enrich = partial(medical_context.enrich, bundle=bundle, household=household)
         inputs.record["identity"] = medical_context.identity_summary(bundle, household)
+    elif any(c.id == "term_regular" and uses_tuition_jev(c.id, c.method) for c in setup.policy.definition.conditions):
+        # 학자금 J4 Jev(#157): 신청 학년도·학기를 함께 넘겨 Jev 통과가 신청과 다른 학기를 덮지 않게 한다.
+        enrich = partial(_tuition_term_enrich, term=rule_facts(data.application))
     try:
         decisions = execute_decisions(
             initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,

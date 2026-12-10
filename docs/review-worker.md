@@ -430,6 +430,13 @@ J7은 날짜·금액과 함께 납부 확인 진술의 전송 승인된 원문�
 
 워커 이미지는 v2와 v3 예제를 함께 제공합니다. v3 선택 경로는 `/srv/review-policies/examples/tuition_automatic_v3.json`입니다.
 
+### v3 J1·J4 규칙 우선 + Jev 대체 (#157)
+
+v3의 J1(`document_kind`)·J4(`term_regular`)는 `code+jev`, `ai_fallback_only: true`입니다. 규칙(문서 종류 허용 목록, 신청 학년도·학기 대조)이 모두 통과하면 Jev를 부르지 않고 통과합니다. 규칙이 확인 필요로 남기면 그 문서만 Jev(`tuition_jev.py`, 업로드 자동 발췌 `auto_masked` 포함)가 판단하고, Jev도 확정하지 못하면 HR 확인입니다.
+- J1 통과값: `tuition_payment_certificate`·`alternative_payment_confirmation`·`receipt`.
+- J4는 워커가 신청 학년도·학기(`application_term`)를 함께 넘깁니다. Jev가 신청 학기와 다른 학기를 고르면 통과로 쓰지 않고(`TERM_SEMESTER_MISMATCH`), 문서 학년도가 신청과 다르면 Jev를 부르지 않고 HR 확인입니다(`TERM_YEAR_MISMATCH`). 규칙 확인 필요를 Jev가 대신해도 신청과 다른 증빙을 통과시키지 않기 위해서입니다.
+- 정책 버전명은 그대로이고 내용 해시가 바뀌어 이전 검수 결과는 재사용되지 않습니다.
+
 ## 학자금 J1·J3·J4 Jev 연동 정책
 
 Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automatic_jev.json`을 추가로 빌드합니다. 이 정책에서 J1과 J4는 문서마다 Jev 판정과 기존 코드 검사를 함께 수행합니다. J3는 학교 명부를 우선 사용하고 유사 일치·부설기관 사례에서 기존 기관 유형 질문을 호출합니다. 세 판단의 결과와 근거 참조는 기존 검수 결과 계약에 저장됩니다.

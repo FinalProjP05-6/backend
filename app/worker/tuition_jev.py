@@ -221,6 +221,15 @@ def classify_approved_document(request, client):
         ref["evidence_id"] for ref in context.get("evidence_refs", [])
         if all(ref.get(key) == value for key, value in identity.items())
     }
+    term = context.get("application_term")
+    if condition == "term_regular" and term is not None:
+        # 규칙 확인 필요를 Jev가 대신할 때(#157) 신청과 다른 문서를 통과시키지 않는다.
+        if not isinstance(term, dict) or type(term.get("semester")) is not int:
+            return result | {"reasons": ["APPLICATION_TERM_REQUIRED"]}
+        year = (review.get("fields") or {}).get("academic_year") or {}
+        if (year.get("status") == "extracted" and type(term.get("academic_year")) is int
+                and year.get("normalized_value") != term["academic_year"]):
+            return result | {"reasons": ["TERM_YEAR_MISMATCH"]}
     safe = reviewed_lines(extraction, approved)
     if origin == "auto_masked" and _identifier_left(safe.values()):
         # 자동 발췌에 식별자 패턴이 남아 있으면 보내지 않는다(decision-ai #113 재검사와 같은 기준).
@@ -239,6 +248,10 @@ def classify_approved_document(request, client):
             "execution_status": "failed", "condition_status": "error",
             "reasons": ["JEV_EXECUTION_FAILED"], "error": {"code": reason, "retryable": is_retryable_error(reason)},
         }
+    if (condition == "term_regular" and isinstance(term, dict) and status == "classified"
+            and decision["judgment"] != f"semester_{term.get('semester')}"):
+        # 신청 학기와 다른 학기로 확정하면 통과로 쓰지 않는다(HR 확인).
+        status, decision = "needs_review", {**decision, "decision_basis": "TERM_SEMESTER_MISMATCH"}
     return result | {
         "execution_status": "completed",
         "condition_status": "classified" if status == "classified" else "needs_review",

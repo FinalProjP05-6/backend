@@ -100,10 +100,11 @@ def test_unconfirmed_day_limit_is_not_executable():
 
 
 def test_tuition_compiled_policies_are_unchanged():
-    """#127의 Rule Engine 확장 필드는 기본값이면 직렬화하지 않는다: 학자금 실행 정책 해시 고정."""
+    """#127의 Rule Engine 확장 필드는 기본값이면 직렬화하지 않는다: 학자금 실행 정책 해시 고정.
+    v3는 #157에서 J1·J4를 규칙 우선 + Jev 대체(code+jev)로 바꿔 해시가 바뀌었다."""
     expected = {
         "execution": "4e74348d486e2156", "tuition_automatic": "0b55231a9407226b",
-        "tuition_automatic_v2": "b6f648b0d1b04265", "tuition_automatic_v3": "0c214b750510d42d",
+        "tuition_automatic_v2": "b6f648b0d1b04265", "tuition_automatic_v3": "f761b6db27ca5acc",
         "tuition_integration": "c3e8818d10c02a22",
     }
     for name, digest in expected.items():
