@@ -53,4 +53,4 @@ skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev
 # (#113·#114), medical M1·M3·M5·M8·M9 (#109·#111) and intake (#104),
 # on top of HR corrections (#102) and the vehicle stack (C1~C7, #97).
 # Pinned for the review-worker only.
-skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "eb32d5ad76dc487a9c2aaff32e5e8bdd37a33615" }
+skala-decision-ai = { git = "https://github.com/FinalProjP05-6/decision-ai", rev = "accf63ea439528e5a10602d8a1dd67e26b43cdb0" }
