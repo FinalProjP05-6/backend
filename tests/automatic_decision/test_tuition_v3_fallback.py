@@ -16,7 +16,7 @@ EX = ROOT / "policies/examples"
 
 
 def _run(tmp_path, monkeypatch, change=None, application=None, document="tuition_payment_certificate",
-         term="semester_2"):
+         term="semester_2", client=None):
     pytest.importorskip("decision_ai.transmission")
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test@localhost/test")
     from app.worker.review import _review, load_setup
@@ -45,8 +45,9 @@ def _run(tmp_path, monkeypatch, change=None, application=None, document="tuition
         "beneficiary": "child", "student_name": "가상 학생", "academic_year": 2026, "semester": "2",
         "requested_amount": 3_000_000})
     job = SimpleNamespace(document_id=1, run_id="run", attempt_count=1, max_attempts=2)
-    outcome = _review(job, data, setup, WorkerTestClient(jev))
+    outcome = _review(job, data, setup, client or WorkerTestClient(jev))
     rows = {r["condition_id"]: r for r in outcome.calculation_result["condition_results"]}
+    assert None not in outcome.decision_responses
     responses = {r["condition_id"]: r for r in outcome.decision_responses}
     return jev, rows, responses
 
@@ -88,3 +89,16 @@ def test_year_mismatch_stays_hr_even_if_jev_agrees_on_the_semester(tmp_path, mon
     assert "term_regular" not in jev.calls
     assert rows["term_regular"]["status"] == "review"
     assert responses["term_regular"]["reasons"] == ["TERM_YEAR_MISMATCH"]
+
+
+def test_real_decision_client_keeps_the_j4_result(tmp_path, monkeypatch):
+    """실제 DecisionAiClient(모델 호출만 고정)로 J4 대체 경로가 결과를 잃지 않는다(#157 실호출에서 발견)."""
+    pytest.importorskip("decision_ai.transmission")
+    from tests.vehicle_review_support import jev_client
+    client, fixed = jev_client(monkeypatch, {"term_regular": "semester_2"})
+    unread = lambda b: _set(b, "semester", status="needs_review", reason="가상 판독 보류")  # noqa: E731
+    jev, rows, responses = _run(tmp_path, monkeypatch, unread, client=client)
+    assert [c["question_id"] for c in fixed.calls] == ["term_regular"]
+    assert responses["term_regular"]["judgment"]["value"] == "semester_2"
+    assert rows["term_regular"]["status"] == "pass"
+
