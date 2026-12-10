@@ -40,8 +40,8 @@ class VehicleApplication(BaseModel):
 class MedicalApplication(BaseModel):
     """진료비 계산서·영수증. The applicant enters only the amount asked for; the hospital, patient,
     date and amounts come from the document. requested_amount caps an HR approval (claims.py). Which
-    receipt amount (paid / patient burden / non-covered) counts, and whether the patient is the
-    employee or family, is a medical policy's job, and there is none yet."""
+    receipt amount (paid / patient burden / non-covered) counts is not decided; whether the patient is
+    in the employee's household is the medical policy's (#153)."""
     model_config = ConfigDict(extra="forbid", strict=True)
 
     program_code: Literal["MEDICAL"]

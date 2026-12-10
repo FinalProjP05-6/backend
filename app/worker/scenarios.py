@@ -39,7 +39,8 @@ class Scenario:
     followup_actions: frozenset[str] = FOLLOWUP_ACTIONS
     # False: an approval pays nothing (자동차등록증 confirms a tax-free allowance, not a reimbursement),
     # so HR approves without an amount and an amount is refused (app/api/claims.py create_decision).
-    # Independent of policy_review: 의료비 has no policy yet but pays the approved amount.
+    # Independent of policy_review: 의료비 is checked by a policy that calculates no amount, and pays the
+    # amount HR approves.
     pays_out: bool = True
 
 
