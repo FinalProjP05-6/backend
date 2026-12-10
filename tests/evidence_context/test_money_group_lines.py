@@ -69,3 +69,25 @@ def test_a_line_outside_the_scope_still_keeps_the_whole_group_out():
     ctx = build_text_context('payment_status', b, approval(b, ids))
     assert not ({f'g{i}' for i in range(1, 12)} & selected(ctx))
 
+
+
+def test_person_names_are_not_fee_names():
+    """#186: '…대'·'…금'으로 끝나는 미등록 이름은 비용명 꼴이어도 저점수 예외로 들어가지 않는다."""
+    ids = {'g0'}
+    for name in ('김영대', '이정금', '박지료', '최선비', '가상계'):
+        assert not _money_group_line({'id': 'g0', 'text': name, 'recognition_score': .81}, ids), name
+    for fee in ('수업료', '학생회비', '건강공제회비', '고연전필승기금', '합계', '장학금'):
+        assert _money_group_line({'id': 'g0', 'text': fee, 'recognition_score': .81}, ids), fee
+
+
+def test_unregistered_name_in_the_amount_group_keeps_the_group_out(monkeypatch):
+    """#186: 금액 묶음에 미등록 이름 줄(저점수)이 섞이면 그 줄은 범위 밖이고, 묶음을 잘라 보내지 않으므로
+    이름이 Jev 입력에 들어가지 않는다."""
+    monkeypatch.setattr(settings, 'review_auto_masked_text', True)
+    b = bundle(peer_text='김영대', peer_score=.81)
+    target = {'kind': 'document', 'document_id': 'synthetic', 'extraction_run_id': 'run'}
+    policy = type('P', (), {'model_dump': lambda self, **_: {'program_code': 'TUITION', 'policy_version': 'v',
+                                                            'policy_sha256': '0' * 64}})()
+    ctx = UploadContexts().bind_source(None).resolve('payment_status', target, policy, b, 's')
+    assert 'g0' not in selected(ctx)
+    assert not any('김영대' in r.get('text', '') for r in ctx.get('evidence_refs', []))

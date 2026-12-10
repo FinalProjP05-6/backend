@@ -142,3 +142,25 @@ def test_inline_name_keeps_the_line_below():
     assert 'name' in private and 'term' not in private
     assert {'label', 'value'} <= private
 
+
+
+def test_combined_header_row_drops_the_name_below():
+    """#191: '성명 학과 학번'처럼 이름 라벨과 다른 열 머리글이 한 줄로 읽히면 값이 붙은 줄이 아니라 머리글이다.
+    아래의 미등록 이름+학기 줄은 빠지고, '학생명: 이름' 아래 학기 줄은 그대로 남는다."""
+    evidence = [line('header', '성명 학과 학번', [10, 50, 300, 70]),
+                line('row', '가상인 2026학년도 2학기', [10, 80, 300, 100]),
+                line('inline', '학생명: 가상둘', [10, 300, 200, 320]),
+                line('term', '2026학년도 2학기', [10, 340, 200, 360])]
+    bundle = {'extraction': {'fields': {}, 'evidence': evidence}, 'review': {'fields': {}}}
+    private = _private_evidence(bundle)  # 미등록 이름: known_names 없음
+    assert {'header', 'row'} <= private
+    assert 'inline' in private and 'term' not in private
+
+
+def test_header_words_do_not_hide_an_inline_name():
+    """다른 열 머리글이 섞여도 이름 글자가 남으면 값이 붙은 줄이다(그 줄은 빠진다)."""
+    evidence = [line('mixed', '성명 가상인 학번 20261234', [10, 50, 300, 70]),
+                line('term', '2026학년도 2학기', [10, 80, 300, 100])]
+    bundle = {'extraction': {'fields': {}, 'evidence': evidence}, 'review': {'fields': {}}}
+    private = _private_evidence(bundle)
+    assert 'mixed' in private and 'term' not in private
