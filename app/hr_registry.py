@@ -119,6 +119,21 @@ def assign_beneficiary(session: Session, claim: Claim, family_member_id: int) ->
 REGULAR_SEMESTERS = frozenset({"1", "2"})
 
 
+def tuition_terms(session: Session, employee_id: int) -> tuple[dict[int, int], int]:
+    """Regular tuition terms paid per family member id (사규 제16조), legacy and service rows together,
+    and the count of those paid without a named child. Summer and winter sessions are not counted."""
+    terms: dict[int, int] = {}
+    unassigned = 0
+    for r in session.scalars(select(BenefitHistory).where(BenefitHistory.employee_id == employee_id)):
+        if r.kind != "tuition" or r.semester not in REGULAR_SEMESTERS:
+            continue
+        if r.family_member_id is None:
+            unassigned += 1
+        else:
+            terms[r.family_member_id] = terms.get(r.family_member_id, 0) + 1
+    return terms, unassigned
+
+
 def record_tuition_payment(session: Session, claim: Claim, approved_amount: int | None) -> None:
     """One benefit_history row for an approved tuition claim of a registered employee (사규 제16조 학기 수의
     출처), in the decision's transaction. Nothing for other programs or an unregistered applicant."""

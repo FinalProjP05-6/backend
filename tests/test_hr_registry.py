@@ -122,6 +122,8 @@ def test_tuition_approval_adds_a_payment_row(client, setup):  # noqa: F811
     with SessionLocal() as s:
         child = s.scalars(select(FamilyMember).where(FamilyMember.name == "김하늘")).one().id
     assert history["tuition_terms"][str(child)] == 3  # two legacy terms + this one
+    me = client.get("/me", headers=EMP).json()
+    assert next(f["tuition_terms"] for f in me["family"] if f["id"] == child) == 3  # the applicant sees it too
 
 
 def _read_and_review(client, claim_id, headers, setup):  # noqa: F811
@@ -177,6 +179,10 @@ def test_me_shows_birth_years_only(client):
     assert [(f["relation"], f["name"], f["birth_year"]) for f in me["family"]] == [
         ("spouse", "이배우", 1991), ("child", "김하늘", 2006), ("child", "김바다", 2007)]
     assert "birth_date" not in str(me)
+    # The two legacy regular terms of 김하늘 (seed), the same count HR sees in benefit-history.
+    assert [f["tuition_terms"] for f in me["family"]] == [0, 2, 0] and me["unassigned_tuition_terms"] == 0
+    history = client.get("/employees/1001/benefit-history", headers=HR).json()
+    assert history["tuition_terms"] == {str(me["family"][1]["id"]): 2}
     assert client.get("/me", headers=UNKNOWN).json()["detail"]["code"] == "EMPLOYEE_NOT_FOUND"
     assert client.get("/me", headers=HR).status_code == 403
 
