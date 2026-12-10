@@ -1,4 +1,6 @@
 """Jev 판단별 확신 값 · 기준선 기록 (#195)."""
+import pytest
+
 from app.worker.jev_confidence import confidence_record, thresholds
 
 TUITION = "TUITION-AUTOMATIC-JEV-v1-draft"
@@ -25,12 +27,14 @@ def test_document_kind_uses_its_own_threshold():
 
 
 def test_decision_ai_criterion_threshold_when_be_has_no_question():
+    pytest.importorskip("decision_ai")
     out = confidence_record(choice(0.7, "paid"), condition_id="payment_status", policy_version=TUITION,
                             execution_status="completed")
     assert out["threshold"] == 0.85
 
 
 def test_noul_keeps_probability_and_both_thresholds():
+    pytest.importorskip("decision_ai")
     response = {"execution_status": "completed",
                 "model_result": {"kind": "noul", "probability": 0.97, "model": "m", "elapsed_seconds": 0.1}}
     out = confidence_record(response, condition_id="owner_match", policy_version=VEHICLE, execution_status="completed")
@@ -38,6 +42,7 @@ def test_noul_keeps_probability_and_both_thresholds():
 
 
 def test_packaged_scenario_uses_that_policy_profile():
+    pytest.importorskip("decision_ai")
     assert thresholds("payment_status", MEDICAL, "choice") == {"threshold": 0.9}
     assert thresholds("document_kind", VEHICLE, "choice") == {"threshold": 0.8}
 
@@ -63,7 +68,6 @@ def test_invalid_numbers_are_dropped():
 
 def test_vehicle_review_run_records_readability_confidence(tmp_path, monkeypatch):
     """실제 검수 흐름(정책 → decision-ai → BE 어댑터)에서 Jev가 답한 판단의 실행 기록에 값이 남는다."""
-    import pytest
     pytest.importorskip("decision_ai")
     from decision_ai.criteria import get_criterion
     from tests.test_vehicle_decisions import _run
