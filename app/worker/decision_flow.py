@@ -14,6 +14,7 @@ from app.rule_engine.decision_outcome import Outcome, applicability, decision_st
 from app.rule_engine.errors import PolicyValidationError
 from app.rule_engine.execution_schemas import ConditionDecision
 from app.rule_engine.runtime import select_plan
+from app.worker.jev_confidence import confidence_record
 
 
 class DecisionRetry(Exception):
@@ -196,8 +197,12 @@ def execute_decisions(*, initial, checked, policy, inputs, bundle, client, run_i
                 error = response.get("error") or {}
                 out.errors.append({**error_context, "retryable": bool(error.get("retryable")),
                                    "code": error.get("code", "DECISION_FAILED")})
+        # Jev 확신 값 · 기준선 (#195): 판정은 그대로, 화면 막대용 값만 덧붙인다
         out.execution.append({"condition_id": condition_id, "target": target,
-                              "execution_status": value.execution_status})
+                              "execution_status": value.execution_status,
+                              **confidence_record(response, condition_id=condition_id,
+                                                  policy_version=initial.policy.policy_version,
+                                                  execution_status=value.execution_status)})
         return value
 
     for item in inputs.items:
