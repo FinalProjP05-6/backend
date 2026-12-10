@@ -46,13 +46,28 @@ def _bbox(e):
     return None
 
 
+_LABEL_WORDS=re.compile(r'학생|환자|신청|보호|수진|피보험|예금|대표|소유|납부|공동|성명|이름|name',re.I)
+
+
+def _inline_value(text):
+    """라벨 뒤에 값이 같은 줄에 있는지('학생명: 김하늘'). 라벨만 있는 줄('성명', '성명:')이면 False."""
+    rest=re.sub(r'[\s:：·\-()\[\]]','',NAME_LABEL.sub('',text))
+    # 라벨을 이루는 말(학생·환자·신청 등)은 값으로 보지 않는다. 남은 글자가 2자 이상이면 값이 같이 적힌 줄.
+    rest=_LABEL_WORDS.sub('',rest)
+    return len(re.findall(r'[가-힣A-Za-z]',rest))>=2
+
+
 def _name_neighbours(evidence):
-    """이름 라벨 줄과, 같은 쪽에서 그 오른쪽 가장 가까운 칸·바로 아래 가장 가까운 칸."""
+    """이름 라벨 줄과, 같은 쪽에서 그 오른쪽 가장 가까운 칸·바로 아래 가장 가까운 칸.
+
+    라벨 줄에 이름이 같이 적혀 있으면(라벨: 값) 그 줄만 빼고 이웃 칸은 남긴다. 이웃은 학기·날짜 같은
+    다른 칸일 수 있다(#157 실호출에서 '학생명: 김하늘' 아래 '2026학년도 2학기'가 빠진 사례)."""
     out=set()
     for label in evidence:
-        if not NAME_LABEL.search(_compact(label.get('text',''))):continue
+        text=label.get('text','')
+        if not NAME_LABEL.search(_compact(text)):continue
         out.add(label['id']);box=_bbox(label)
-        if box is None:continue
+        if box is None or _inline_value(text):continue
         height=box[3]-box[1];right=[];below=[]
         for e in evidence:
             other=_bbox(e)

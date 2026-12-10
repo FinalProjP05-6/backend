@@ -129,3 +129,16 @@ def test_known_names_come_from_application_and_hr(monkeypatch):
     monkeypatch.setattr(settings, 'review_auto_masked_text', True)
     names = review._known_names(session, setup, {'student_name': '가상학생'}, None, 1)
     assert set(names) == {'가상학생', '가상직원', '가상배우자', '가상자녀', '가상부모'}
+
+
+def test_inline_name_keeps_the_line_below():
+    """'학생명: 김하늘'처럼 이름이 라벨 줄에 같이 있으면 그 줄만 빼고 아래 학기 줄은 남긴다."""
+    evidence = [line('name', '학생명: 가상인', [96, 334, 304, 365]),
+                line('term', '2026학년도 2학기', [96, 402, 382, 433]),
+                line('label', '성명', [96, 500, 150, 530]),
+                line('value', '가상둘', [96, 560, 160, 590])]
+    bundle = {'extraction': {'fields': {}, 'evidence': evidence}, 'review': {'fields': {}}}
+    private = _private_evidence(bundle)
+    assert 'name' in private and 'term' not in private
+    assert {'label', 'value'} <= private
+
