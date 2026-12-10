@@ -194,6 +194,7 @@ POST /claims/12/documents/31/corrections
   - `employee_registered`: `X-Demo-User`가 인사 정보에 있는지
   - `employee_eligible`: 재직 중인지(학자금은 재직 임원·정사원)
   - `beneficiary_registered`(학자금): 자녀 신청이면 입력한 학생 이름이 등록 자녀 중 한 명과 같은지(띄어쓰기만 무시), 본인 신청이면 직원 이름과 같은지
+  - `applied_by_deadline`(#171): HR이 그 지원 종류의 신청 마감일을 정해 둔 경우에만. 마감일 당일(KST)까지는 `passed`, 지나면 `needs_review`(신청은 받는다)
 - `GET /claims/{id}/verification` → `{ "status": "passed" | "needs_review" | "not_available", "employee_registered", "beneficiary_registered", "verifications": [{ "stage": "application", "status", "checks": [{ "check", "status", "reason" }] }] }`. 기록에는 이름·생년월일이 없고 코드·상태·사유만 있다. 역할 헤더 없이 만든 신청은 `not_available`.
 - 학자금 승인 때 지급 이력(`benefit_history`)에 한 줄이 같은 트랜잭션에서 추가된다. 다음 신청의 학기 수(사규 제16조)가 여기서 나온다.
   - 신청 단계에서 대상 자녀가 정해지지 않은 신청(`beneficiary_registered: false`)은 승인 요청에 `beneficiary_id`(신청자의 등록 자녀 id, `GET /employees/{no}`의 `family[].id`)를 넣어 HR이 지정할 수 있다. 다른 사람의 자녀면 422 `BENEFICIARY_INVALID`.
@@ -201,6 +202,34 @@ POST /claims/12/documents/31/corrections
 - `GET /me`(신청자): 내 정보와 가족 목록. 신청 화면에서 대상을 고르는 용도라 생년월일은 연도만 준다.
 - `GET /employees/1001`, `GET /employees/1001/benefit-history`(HR): 전체 인사·가족 정보, 지급 이력과 자녀별 학자금 학기 수(`tuition_terms`).
 - 아직 안 한 것(동결 후): ② 증빙의 이름·생년월일을 등록 대상과 대조, 규정 검사 입력(`hr.employee_status`, `history.*`)을 고정 입력에서 인사 정보로 교체, 신청 화면의 대상 선택을 가족 목록으로 바꾸기.
+
+## 일정: 신청 마감일·급여 마감일·지급일 (`/schedule`, #171) — FE 공유 필요
+
+HR이 화면에 보일 날짜를 정한다. 지금은 FE 코드(`CURRENT_TERM.deadline`)와 브라우저 저장소에만 있는 값을 BE로 옮기는 용도다(frontend #35 2단계).
+
+| `kind` | 뜻 | `program_code` |
+|---|---|---|
+| `apply_deadline` | 직원 신청 마감일 | 필수 (`TUITION`·`MEDICAL`·`VEHICLE`) |
+| `payroll_cutoff` | HR 급여 마감일 (#16: 신청 마감일과 따로) | 선택 (없으면 모든 종류) |
+| `payment_date` | 지급일 | 선택 |
+
+```json
+GET /schedule            (직원·HR·규정 관리자)
+{ "items": [{ "kind": "apply_deadline", "program_code": "TUITION", "due_date": "2026-12-11", "updated_at": "..." },
+            { "kind": "payroll_cutoff", "program_code": null, "due_date": "2026-12-20", "updated_at": "..." }] }
+
+PUT /schedule/apply_deadline   (HR)
+{ "program_code": "TUITION", "due_date": "2026-12-18" }
+→ 200 { "id": 3, "kind": "apply_deadline", "program_code": "TUITION", "due_date": "2026-12-18", "set_by": "9001", "created_at": "..." }
+
+GET /schedule/history?kind=apply_deadline&program_code=TUITION   (HR, 최신순, limit 기본 100)
+```
+
+- 처음에는 `items: []`다(시드 없음). 없는 날짜는 FE 기본값을 그대로 쓰면 된다.
+- 바꿀 때마다 한 줄이 쌓이고(누가·언제), `GET /schedule`은 각 (`kind`, `program_code`)의 최신 값만 준다. `"due_date": null`로 보내면 날짜를 지운다(`GET /schedule`에서 빠지고 이력에는 남는다).
+- 마감 후 신청은 **막지 않는다**. 신청 단계 확인에 `applied_by_deadline: needs_review`로 남아 HR이 본다(위 절).
+- 오류: `apply_deadline`에 `program_code`가 없으면 422 `PROGRAM_CODE_REQUIRED`. 모르는 `kind`·`program_code`·날짜 형식, 다른 필드는 422. 직원이 바꾸거나 이력을 보면 403.
+- 어느 날짜가 사규에 정해져 있는지는 아직 확인하지 않았다. 서비스는 HR이 넣은 값을 그대로 저장한다.
 
 ## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
 

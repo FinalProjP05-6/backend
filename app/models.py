@@ -336,3 +336,19 @@ class ClaimVerification(Base):
     checks: Mapped[list[Any]] = mapped_column(JSONB)
     registry_sha256: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ScheduleDate(Base):
+    """A date HR sets for the screens (#171): 신청 마감일 per program, 급여 마감일, 지급일. Append-only:
+    the current value of a (kind, program_code) is its newest row, and older rows are the change
+    history. due_date null clears the date. program_code null means every program."""
+
+    __tablename__ = "schedule_dates"
+    __table_args__ = (Index("ix_schedule_dates_key", "kind", "program_code", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))  # app.schedule.ScheduleKind
+    program_code: Mapped[str | None] = mapped_column(String(16))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    set_by: Mapped[str | None] = mapped_column(String(64))  # demo user (X-Demo-User); null with the role check off
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
