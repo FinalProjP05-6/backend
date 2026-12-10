@@ -101,17 +101,17 @@ def test_unconfirmed_day_limit_is_not_executable():
 
 def test_tuition_compiled_policies_are_unchanged():
     """#127의 Rule Engine 확장 필드는 기본값이면 직렬화하지 않는다: 학자금 실행 정책 해시 고정.
-    v3는 #157에서 J1·J4를 규칙 우선 + Jev 대체(code+jev)로 바꿔 해시가 바뀌었다."""
+    v3는 #157에서 J1·J4를 규칙 우선 + Jev 대체(code+jev)로, 이후 J5 제외 비용명 5개를 더해 해시가 바뀌었다."""
     expected = {
         "execution": "4e74348d486e2156", "tuition_automatic": "0b55231a9407226b",
-        "tuition_automatic_v2": "b6f648b0d1b04265", "tuition_automatic_v3": "f761b6db27ca5acc",
+        "tuition_automatic_v2": "b6f648b0d1b04265", "tuition_automatic_v3": "12b68b748cef7b73",
         "tuition_integration": "c3e8818d10c02a22",
     }
     for name, digest in expected.items():
         loaded = compile_authoring_bytes((EXAMPLES / f"{name}_authoring.yaml").read_bytes(),
                                          parse_policy_yaml((EXAMPLES / f"{name}_bindings.yaml").read_bytes()))
         assert hashlib.sha256(compiled_policy_bytes(loaded)).hexdigest()[:16] == digest, name
-    assert hashlib.sha256(compiled_policy_bytes(compile_tuition_jev(EXAMPLES))).hexdigest()[:16] == "13b9af390d82d773"
+    assert hashlib.sha256(compiled_policy_bytes(compile_tuition_jev(EXAMPLES))).hexdigest()[:16] == "a4801f395a8b0a8f"
 
 
 # --- 어댑터: decision-ai 차량 결과 수용 -------------------------------------------------------------
