@@ -27,6 +27,9 @@ class MyFamilyMember(BaseModel):
     name: str
     # The year only: the applicant screen picks a person, it does not need the full date.
     birth_year: int | None
+    # Regular tuition terms paid for this person so far (사규 제16조, legacy and service payments; #173).
+    # The 우리 자녀 card's "지금까지 N번 받았어요". 0 for someone never paid.
+    tuition_terms: int
 
 
 class Me(BaseModel):
@@ -35,19 +38,25 @@ class Me(BaseModel):
     grade: str
     status: str
     family: list[MyFamilyMember]
+    # Regular tuition terms approved without a named child (see BenefitHistoryView). Not in any family row.
+    unassigned_tuition_terms: int
 
 
 @router.get("/me", response_model=Me)
 def get_me(session: Session = Depends(get_session), actor: DemoActor | None = Depends(allow("employee"))) -> Me:
-    """The applicant's own registry record and family (신청 화면 대상 선택용)."""
+    """The applicant's own registry record and family (신청 화면 대상 선택용), with each person's regular
+    tuition terms so far (#173: the applicant may not read benefit-history, which is HR's)."""
     employee = hr_registry.employee_by_login(session, actor.user if actor is not None else None)
     if employee is None:
         raise _not_found()
     family = session.scalars(select(FamilyMember).where(FamilyMember.employee_id == employee.id)
                              .order_by(FamilyMember.id)).all()
+    terms, unassigned = hr_registry.tuition_terms(session, employee.id)
     return Me(employee_no=employee.employee_no, name=employee.name, grade=employee.grade, status=employee.status,
               family=[MyFamilyMember(id=f.id, relation=f.relation, name=f.name,
-                                     birth_year=f.birth_date.year if f.birth_date else None) for f in family])
+                                     birth_year=f.birth_date.year if f.birth_date else None,
+                                     tuition_terms=terms.get(f.id, 0)) for f in family],
+              unassigned_tuition_terms=unassigned)
 
 
 class FamilyRecord(BaseModel):
@@ -126,14 +135,6 @@ def get_benefit_history(employee_no: str, session: Session = Depends(get_session
     employee = _employee(session, employee_no)
     rows = session.scalars(select(BenefitHistory).where(BenefitHistory.employee_id == employee.id)
                            .order_by(BenefitHistory.id)).all()
-    terms: dict[int, int] = {}
-    unassigned = 0
-    for r in rows:
-        if r.kind != "tuition" or r.semester not in hr_registry.REGULAR_SEMESTERS:
-            continue
-        if r.family_member_id is None:
-            unassigned += 1
-        else:
-            terms[r.family_member_id] = terms.get(r.family_member_id, 0) + 1
+    terms, unassigned = hr_registry.tuition_terms(session, employee.id)
     return BenefitHistoryView(employee_no=employee.employee_no, tuition_terms=terms, unassigned_tuition_terms=unassigned,
                               items=[BenefitRecord.model_validate(r, from_attributes=True) for r in rows])

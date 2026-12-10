@@ -201,7 +201,7 @@ POST /claims/12/documents/31/corrections
 - 학자금 승인 때 지급 이력(`benefit_history`)에 한 줄이 같은 트랜잭션에서 추가된다. 다음 신청의 학기 수(사규 제16조)가 여기서 나온다.
   - 신청 단계에서 대상 자녀가 정해지지 않은 신청(`beneficiary_registered: false`)은 승인 요청에 `beneficiary_id`(신청자의 등록 자녀 id, `GET /employees/{no}`의 `family[].id`)를 넣어 HR이 지정할 수 있다. 다른 사람의 자녀면 422 `BENEFICIARY_INVALID`.
   - 지정 없이 승인하면 자녀 미지정 행으로 남고 `benefit-history`의 `unassigned_tuition_terms`로 따로 센다. 계절학기(`summer`·`winter`)는 학기 수에 넣지 않는다.
-- `GET /me`(신청자): 내 정보와 가족 목록. 신청 화면에서 대상을 고르는 용도라 생년월일은 연도만 준다.
+- `GET /me`(신청자): 내 정보와 가족 목록. 신청 화면에서 대상을 고르는 용도라 생년월일은 연도만 준다. 가족마다 지금까지 받은 학자금 정규 학기 수(`family[].tuition_terms`, 서비스 이전 지급분 포함·계절학기 제외)와 자녀 미지정 학기 수(`unassigned_tuition_terms`)를 준다(#173, 직원 홈 '우리 자녀' 카드의 "지금까지 N번"). 신청자는 `benefit-history`를 볼 수 없어 이 값을 쓴다. 학교·학년은 인사 정보에 없어 주지 않는다.
 - `GET /employees/1001`, `GET /employees/1001/benefit-history`(HR): 전체 인사·가족 정보, 지급 이력과 자녀별 학자금 학기 수(`tuition_terms`).
 - 아직 안 한 것(동결 후): ② 증빙의 이름·생년월일을 등록 대상과 대조, 규정 검사 입력(`hr.employee_status`, `history.*`)을 고정 입력에서 인사 정보로 교체, 신청 화면의 대상 선택을 가족 목록으로 바꾸기.
 
