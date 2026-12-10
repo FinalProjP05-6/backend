@@ -534,4 +534,4 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
 - 지급액은 계산하지 않는 인정형이다. HR이 신청액 이내에서 사유와 함께 승인 금액을 정한다.
 - M3(금액 칸 역할)은 지원 금액 기준이 없어 결과를 쓸 곳이 없어 연결하지 않았다. M8(판독 이미지)·M9(보완 적합성)는 이미지 승인·이전 제출본 관계가 필요해 연결하지 않았다.
 - HR 가구 이름은 요청 문맥(`patient_reference`)에만 들어가고 검수 입력 기록에는 대조 결과(`household_matches`)만 남는다. 가구 이름 해시는 재사용 키에 들어간다.
-- 배포: review-worker의 `REVIEW_EXTRA_POLICY_PATHS`에 `/srv/review-policies/examples/medical_receipt_v1.json`이 있어야 한다. 없으면 의료비 검수 작업이 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다.
+- 배포: review-worker의 `REVIEW_EXTRA_POLICY_PATHS`에 `/srv/review-policies/examples/medical_receipt_v1.json`이 있어야 한다. 없으면 의료비 검수 작업이 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다. compose는 차량 정책과 함께 기본값으로 넣었고(#169), api `POLICY_EXTRA_SOURCES`에도 `MEDICAL` 편집 시작 파일을 넣었다. deploy 저장소 매니페스트에도 같은 값이 필요하다.
