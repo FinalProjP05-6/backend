@@ -47,13 +47,18 @@ def _bbox(e):
 
 
 _LABEL_WORDS=re.compile(r'학생|환자|신청|보호|수진|피보험|예금|대표|소유|납부|공동|성명|이름|name',re.I)
+# 표 머리글 한 줄에 이름 라벨과 같이 찍히는 다른 열 이름('성명 학과 학번', #191). 이것만 남으면 값이 아니라
+# 머리글이므로 아래·오른쪽 칸(이름일 수 있음)을 뺀다.
+_HEADER_WORDS=re.compile(r'학과|학번|학년|학부|전공|소속|관계|성별|구분|비고|번호|생년월일|주민등록번호|주민번호|'
+                         r'연락처|전화|주소|학교명?|대학교?|기관명?|과정|계열|일자|날짜|금액|순번|직위|부서')
 
 
 def _inline_value(text):
-    """라벨 뒤에 값이 같은 줄에 있는지('학생명: 김하늘'). 라벨만 있는 줄('성명', '성명:')이면 False."""
-    rest=re.sub(r'[\s:：·\-()\[\]]','',NAME_LABEL.sub('',text))
-    # 라벨을 이루는 말(학생·환자·신청 등)은 값으로 보지 않는다. 남은 글자가 2자 이상이면 값이 같이 적힌 줄.
-    rest=_LABEL_WORDS.sub('',rest)
+    """라벨 뒤에 값이 같은 줄에 있는지('학생명: 김하늘'). 라벨만 있는 줄('성명', '성명:')이나
+    여러 열 머리글을 합친 줄('성명 학과 학번')이면 False."""
+    rest=re.sub(r'[\s:：·\-()\[\]/|]','',NAME_LABEL.sub('',text))
+    # 라벨을 이루는 말(학생·환자·신청 등)과 다른 열 머리글은 값으로 보지 않는다. 남은 글자가 2자 이상이면 값이 같이 적힌 줄.
+    rest=_HEADER_WORDS.sub('',_LABEL_WORDS.sub('',rest))
     return len(re.findall(r'[가-힣A-Za-z]',rest))>=2
 
 
@@ -130,7 +135,19 @@ def _box(e,w,h):
 # 이미 통과했으며, 숫자·날짜·납부어나 비용명 꼴인 짧은 줄. 묶음의 한 줄 때문에 금액 근거 전체가 빠지는 것을 막는다.
 MONEY_FIELDS=frozenset({'paid_amount','actual_paid_amount','gross_education_amount','education_burden_amount'})
 _VALUE_SHAPE=re.compile(r'(?:[\d.,/\-()년월일원:：]|학기|차|납부|납입|수납|완납|미납|분납)+')
-_FEE_SHAPE=re.compile(r'[가-힣]{1,8}(?:비|료|금|대|액|계)')
+# 비용명은 꼴(…비·…금)이 아니라 정해진 이름으로만 받는다. 꼴로 받으면 '김영대'·'이정금' 같은 이름도 맞는다(#186).
+# decision-ai outbound.ALLOWED_FEE_NAMES·PROVIDED_POLICY_FEE_NAMES(J5 전송 허용 어휘)와 금액 묶음의 합계·감면 라벨.
+# 새 이름을 넣을 때는 사람 이름이 될 수 없는지 확인하고 test_money_group_lines에 같이 넣는다.
+MONEY_GROUP_LABELS=frozenset({
+    '수업료','등록금','입학금','학생회비','교과서대','교재비','실습비','실험실습비','기숙사비','급식비','식비','통학비',
+    '방과후학교수업료','방과후수업료','교육비','학교운영지원비','졸업앨범비','동창회비','원우회비','보험료','선택경비',
+    '연세춘추비','방송비','건강공제회비','오리엔테이션비','교지대','동문회비','연구등록금','졸업비',
+    '의료공제비','보건비','고연전필승기금','교우회비',
+    '앨범대','개인저축','수학여행비','과외활동비','건강공제비','특별과정','계절학기',
+    '기성회비','수업료등','등록금계','납입금','기타납입금','자율경비','기타경비',
+    '장학금','장학금액','감면','감면액','학비감면','감면합계','직접지급',
+    '합계','소계','총계','계','총액','합계금액','납부총액','청구총액','고지금액','고지액','납부금액','납입금액','실납입액','납부액',
+})
 
 
 def _money_group_ids(bundle):
@@ -146,7 +163,7 @@ def _money_group_line(e,money_ids):
     score=e.get('recognition_score')
     text=_compact(e.get('text',''))
     return (e.get('id') in money_ids and type(score) in (int,float) and .7<=score<.85 and 0<len(text)<=12
-            and bool(_VALUE_SHAPE.fullmatch(text) or _FEE_SHAPE.fullmatch(text)))
+            and bool(_VALUE_SHAPE.fullmatch(text) or text in MONEY_GROUP_LABELS))
 
 
 class UploadContexts:
