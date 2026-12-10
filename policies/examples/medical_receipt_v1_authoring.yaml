@@ -1,0 +1,96 @@
+# 진료비 계산서·영수증(MEDICAL) 검수 기준 — backend #153
+# 구분: 조항 MED-D01~D06은 모두 프로젝트 설계(decision-ai policies.yml, 출처 TEAM_ASSUMPTION)이며 사규 원문이 아닙니다(사규 미확인).
+# 판단 기준은 Document AI가 지금 의료비 결과로 주는 값만 씁니다(document-medical-receipt-v1-draft:
+# 문서 종류 medical_receipt/unknown, 의료기관명·환자명·진료일·총진료비·공단부담·환자부담총액·비급여·실제 납부액).
+# Document AI가 주지 않는 값(진료 내역·병명·생년월일·세부산정내역)으로 기준을 만들지 않습니다.
+# 규정 버전은 decision-ai 의료비 프로필과 같아야 합니다(decision-ai가 요청의 policy_version으로 질문·조항을 고름).
+# 지급액은 정책으로 계산하지 않는 인정형(kind: confirmation)입니다. HR이 신청액 이내에서 승인 금액을 정합니다.
+schema_version: rule-policy-authoring-v6-draft
+name: 진료비 계산서·영수증 확인 기준 (프로젝트 설계 · 사규 미확인)
+program_code: MEDICAL
+policy_version: MED-DESIGN-20261209-v1-draft
+review_status: 검토완료
+execution_enabled: false
+source:
+  # 사규 원문이 없어 decision-ai의 설계 조항 파일(고정 커밋 eb32d5a)을 기준 원본으로 둡니다.
+  filename: decision-ai/decision_ai/data/policies.yml
+  sha256: 987f8180204f3f321be5f9bea7e7344813644c3a51ff989d2bf8f733b6455db7
+  section: MED-D01~D06 의료비 확인 기준 (프로젝트 설계, 사규 미확인)
+  revision_date: null
+  effective_date: null
+benefits:
+- id: medical_receipt
+  label: 진료비 계산서·영수증 확인 (지급액은 HR 승인)
+  kind: confirmation
+  clause: MED-D01~D06 (프로젝트 설계 · 사규 미확인)
+  period: null
+inputs:
+- id: document_type
+  label: Document AI가 판정한 문서 종류 (진료비 계산서·영수증 한 종류만 지원)
+  fact_key: extraction.document_type
+  data_type: string
+- id: patient_name
+  label: 환자명 (Document AI 확정 판독)
+  fact_key: document.patient_name
+  data_type: string
+- id: service_start_date
+  label: 진료일 (Document AI 확정 판독, 하루 진료만)
+  fact_key: document.service_start_date
+  data_type: string
+conditions:
+- id: document_kind
+  label: 진료비 계산서·영수증 여부 (M1)
+  clauses:
+  - MED-D01
+  status: 원문확인
+  criteria:
+  - Document AI가 진료비 계산서·영수증(medical_receipt)으로 판정하면 통과합니다.
+  - Document AI가 판정하지 못한 문서(unknown, 다른 양식·약제비 영수증·진단서 등)는 재제출로 닫지 않고 HR이 확인합니다. Document AI는 지금 이 한 양식만 읽습니다.
+  notes:
+  - 원문확인은 설계 문서 기준 확인이라는 뜻이며 사규 원문 확인이 아닙니다.
+  support:
+  - medical_receipt
+- id: receipt_fields
+  label: 환자명·진료일 판독
+  clauses:
+  - MED-D01
+  status: 원문확인
+  criteria:
+  - 환자명과 진료일을 Document AI가 확정 판독해야 합니다. 빈칸·가림·판독 불가·여러 영수증 후보·여러 날 진료 기간이면 HR이 원문으로 확인합니다.
+- id: patient_match
+  label: 환자가 신청 직원 본인 또는 등록 가족 (M2)
+  clauses:
+  - MED-D04
+  status: 원문확인
+  criteria:
+  - 환자명이 HR에 등록된 신청 직원 본인 또는 가족 중 정확히 한 명의 이름과 같으면 통과합니다. 대조는 BE가 하고 Decision AI는 모델 없이 구조화 판단만 합니다(이름을 외부로 보내지 않음).
+  - Document AI 의료비 결과에는 생년월일이 없어, 신청 직원의 등록 가구 안에서 정확히 한 명과 같은지를 식별 근거로 봅니다. 같은 이름이 둘 이상이면 HR이 확인합니다.
+  - 불일치·한 글자 차이·가림은 반려로 닫지 않고 HR이 확인합니다(가족 미등록일 수 있음).
+- id: payment_status
+  label: 수납 여부 (M5)
+  clauses:
+  - MED-D03
+  status: 원문확인
+  criteria:
+  - 실제 납부액(수납 확정 라벨, 0원 초과)이 명시되면 모델 없이 수납 완료로 봅니다. 그 밖에는 납부 라벨 어휘와 금액만 Decision AI(Jev)에 보내 판단합니다.
+  - 납부 예정(납부할 금액만 있음)·미수납·취소는 수납 확인된 영수증 재제출을 요청합니다. 일부 수납·판단 보류는 HR이 확인합니다.
+  support:
+  - paid
+  exclude:
+  - scheduled
+  - unpaid
+  - cancelled
+provisions:
+- id: support_amount
+  label: 지원 금액 기준 (현업 미확정)
+  clause: 현업 미확정
+  criteria:
+  - 실제 납부액·환자부담총액·비급여 중 어느 금액을 지원 기준으로 볼지, 한도·기한은 정해지지 않아 계산하지 않습니다. HR이 신청액 이내에서 승인 금액을 정합니다.
+  notes:
+  - Document AI는 금액을 더하거나 빼지 않고(calculations=[]) 각 칸을 원문 관측으로만 줍니다.
+- id: unsupported_forms
+  label: 다른 의료비 양식 (Document AI 미지원)
+  clause: 현업 미확정
+  criteria:
+  - 약제비 영수증·진료비 세부산정내역·납입 확인서·카드 전표는 Document AI가 지금 읽지 않아 규칙으로 검사하지 않습니다(M4·M6 포함).
+open_questions: []

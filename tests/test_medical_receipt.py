@@ -76,8 +76,8 @@ def test_medical_reading_is_saved_and_shown_to_hr_as_produced(client, upload):
     assert ex.calls == ["medical"]
     with SessionLocal() as s:
         saved = s.scalars(select(ExtractionResult).where(ExtractionResult.document_id == up["document_id"])).one()
-        # No medical policy yet: nothing is queued for review-worker (tuition policy, J5, amounts).
-        assert s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all() == []
+        # The medical policy (#153) reviews it: a review job is queued with the extraction.
+        assert len(s.scalars(select(Job).where(Job.document_id == up["document_id"], Job.kind == kinds.REVIEW)).all()) == 1
     # Read in auto (no accurate mode for medical): the reuse key does not claim accurate.
     assert saved.document_ai_version == "f4c6655+scenario=medical"
     assert (saved.extraction_schema_version, saved.review_schema_version) == (
@@ -85,9 +85,8 @@ def test_medical_reading_is_saved_and_shown_to_hr_as_produced(client, upload):
 
     claim = _detail(client, up["claim_id"])
     [doc] = claim["documents"]
-    # followup "none" (every field read) still goes to HR: HR makes every decision.
-    assert doc["screen_status"] == "hr_review" and claim["screen_status"] == "hr_review"
-    assert doc["policy_check"] == {"status": "not_available"} and claim["policy_amount"] is None
+    # Waiting for the policy check (#153); HR still makes every decision afterwards.
+    assert doc["policy_check"]["status"] == "pending" and claim["policy_amount"] is None
     reading = doc["reading"]
     assert reading["document_type"] == "medical_receipt" and reading["followup"]["action"] == "none"
     assert reading["fields"] == saved.review["fields"]
@@ -165,6 +164,6 @@ def test_program_switches_live_in_one_scenario_table():
     from app.worker.scenarios import pays_out, policy_review
     assert (policy_review("TUITION"), pays_out("TUITION")) == (True, True)
     assert (policy_review("VEHICLE"), pays_out("VEHICLE")) == (True, False)
-    assert (policy_review("MEDICAL"), pays_out("MEDICAL")) == (False, True)
+    assert (policy_review("MEDICAL"), pays_out("MEDICAL")) == (True, True)
     assert (policy_review(None), pays_out(None)) == (True, True)
     assert (policy_review("UNKNOWN"), pays_out("UNKNOWN")) == (True, True)

@@ -512,3 +512,19 @@ C7(보완 적합성)은 이전·새 제출본 관계가 필요해 단일 문서 
   - 그 밖의 줄은 대상 칸과 겹치면 같은 칸의 재판독일 수 있어 남기고, 위치를 모르면 건너뛴다.
 - 등록원부 C5는 소유자 칸이 없으면 승인 범위에서 소유자·소유 이력 줄만 보내고 식별정보 줄은 뺀다. 고를 줄이 없으면 보내지 않아 decision-ai가 보류한다.
 - Decision AI 응답에는 HR 이름이 들어오지 않는다: 차량 C2·C4의 사유는 고정 문장이고 모델 결과는 확률(Noul)·선택지(Choice)뿐이다.
+
+## 의료비 검수 (#153)
+
+정책 `policies/examples/medical_receipt_v1_*`(`MED-DESIGN-20261209-v1-draft`, decision-ai 의료비 프로필과 같은 버전). 조항 MED-D01~D06은 프로젝트 설계이며 사규가 아니다. 판단 기준은 **Document AI 의료비 결과(`document-medical-receipt-v1-draft`)가 주는 값만** 쓴다.
+
+| 조건 | 방식 | 기준 |
+|---|---|---|
+| `document_kind` (M1) | 규칙 | Document AI `medical_receipt`면 통과. `unknown`(다른 양식 등)은 HR 확인(재제출 아님) |
+| `receipt_fields` | 규칙 | 환자명·진료일 확정 판독. 아니면 HR 확인 |
+| `patient_match` (M2) | decision-ai 구조화(모델 미호출) | 환자명이 신청 직원의 HR 가구(직원·배우자 직원·등록 가족) 중 정확히 한 명과 같으면 통과. Document AI 결과에 생년월일이 없어 가구 안 유일 일치를 식별 근거로 본다. 아니면 HR 확인 |
+| `payment_status` (M5) | decision-ai | 명시 실제 납부액(0원 초과)이면 구조화 `paid`. 아니면 납부 라벨 어휘·금액만 Jev(`auto_masked`일 때). 납부 예정·미수납·취소는 재제출, 그 밖은 HR 확인 |
+
+- 지급액은 계산하지 않는 인정형이다. HR이 신청액 이내에서 사유와 함께 승인 금액을 정한다.
+- M3(금액 칸 역할)은 지원 금액 기준이 없어 결과를 쓸 곳이 없어 연결하지 않았다. M8(판독 이미지)·M9(보완 적합성)는 이미지 승인·이전 제출본 관계가 필요해 연결하지 않았다.
+- HR 가구 이름은 요청 문맥(`patient_reference`)에만 들어가고 검수 입력 기록에는 대조 결과(`household_matches`)만 남는다. 가구 이름 해시는 재사용 키에 들어간다.
+- 배포: review-worker의 `REVIEW_EXTRA_POLICY_PATHS`에 `/srv/review-policies/examples/medical_receipt_v1.json`이 있어야 한다. 없으면 의료비 검수 작업이 `POLICY_PROGRAM_NOT_CONFIGURED`로 실패한다.

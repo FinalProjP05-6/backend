@@ -54,7 +54,7 @@ from app.worker.observations import execute_observations
 from app.storage import StorageUnavailable, StorageError
 from app.worker.decision_context import DecisionContexts, DecisionContextError
 from app.worker.hr_profiles import FixtureHrProfiles, HrProfileError, HrProfileSource
-from app.worker import vehicle_context
+from app.worker import medical_context, vehicle_context
 from app.worker.review_inputs import AGE_PREFIX
 
 # 문서 제출일(발급일 기한 등, #127·#135)은 회사 기준 날짜로 센다.
@@ -262,6 +262,9 @@ class _Loaded:
     # Names this claim may contain (application student, HR employee/family), for the automatic upload
     # preparation's private filter only (#151). Never logged or saved.
     known_names: tuple[str, ...] = ()
+    # The applicant's HR household names (employee, spouse employee, registered family) for the medical
+    # patient check (M2, #153). Empty for other programs. Never logged or saved.
+    household: tuple[str, ...] = ()
 
 
 def _known_names(session: Session, setup: ReviewSetup, application: dict[str, Any] | None,
@@ -272,17 +275,25 @@ def _known_names(session: Session, setup: ReviewSetup, application: dict[str, An
     names = []
     if isinstance(application, dict):
         names.append(application.get("student_name"))
-    if employee_id is not None:
-        employee = session.get(Employee, employee_id)
-        if employee is not None:
-            names.append(employee.name)
-            if employee.spouse_employee_id is not None:
-                spouse = session.get(Employee, employee.spouse_employee_id)
-                names.append(spouse.name if spouse is not None else None)
-        names.extend(session.scalars(select(FamilyMember.name).where(FamilyMember.employee_id == employee_id)))
+    names.extend(_household_names(session, employee_id))
     profile = _hr_profile(setup, applicant_id)
     if profile is not None:
         names.extend([profile.name, profile.spouse_name])
+    return tuple(sorted({n.strip() for n in names if isinstance(n, str) and len(n.strip()) >= 2}))
+
+
+def _household_names(session: Session, employee_id: int | None) -> tuple[str, ...]:
+    """The applicant employee, a spouse who is an employee, and registered family members (#140)."""
+    if employee_id is None:
+        return ()
+    names = []
+    employee = session.get(Employee, employee_id)
+    if employee is not None:
+        names.append(employee.name)
+        if employee.spouse_employee_id is not None:
+            spouse = session.get(Employee, employee.spouse_employee_id)
+            names.append(spouse.name if spouse is not None else None)
+    names.extend(session.scalars(select(FamilyMember.name).where(FamilyMember.employee_id == employee_id)))
     return tuple(sorted({n.strip() for n in names if isinstance(n, str) and len(n.strip()) >= 2}))
 
 
@@ -294,7 +305,7 @@ def _hr_profile(setup: ReviewSetup, applicant_id: str | None):
 def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
                application: dict[str, Any] | None, item_result=None, *, extraction: dict | None = None,
                applicant_id: str | None = None, submitted_on: date | None = None,
-               known_names: Sequence[str] = ()) -> str:
+               known_names: Sequence[str] = (), household: Sequence[str] = ()) -> str:
     # The application is an input too (requested_amount): the same file under another claim with a
     # different application must not reuse this result.
     payload = {
@@ -316,6 +327,9 @@ def _reuse_key(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
         source = getattr(setup, "hr_profiles", None)
         payload["hr_profile"] = {"source": source.version if source else None,
                                  "sha256": profile.digest() if profile else None}
+    if extraction is not None and medical_context.is_medical({"extraction": extraction}):
+        # The household decides the patient check (M2, #153); only a digest is kept.
+        payload["household_sha256"] = canonical_sha256(sorted(set(household)))
     if settings.review_auto_masked_text and isinstance(setup.contexts, UploadContexts):
         # The names change which lines the automatic preparation keeps (#151); only a digest is kept.
         payload["known_names_sha256"] = canonical_sha256(sorted(set(known_names)))
@@ -355,18 +369,21 @@ def _load(job: ClaimedJob, setup: ReviewSetup, client: DecisionClient,
             .where(Document.id == job.document_id)).one_or_none()
         application, applicant_id, uploaded_at, employee_id = claim if claim is not None else (None, None, None, None)
         known_names = _known_names(session, setup, application, applicant_id, employee_id)
+        household = (_household_names(session, employee_id)
+                     if medical_context.is_medical({"extraction": row.extraction}) else ())
         # The document's own upload date, not the claim's (#135): a certificate re-uploaded after a
         # supplement request is counted from when it was submitted, not from the first application.
         submitted_on = uploaded_at.astimezone(_KST).date() if uploaded_at is not None else None
         reuse_key = _reuse_key(job, setup, client, application, row.item_result, extraction=row.extraction,
-                               applicant_id=applicant_id, submitted_on=submitted_on, known_names=known_names)
+                               applicant_id=applicant_id, submitted_on=submitted_on, known_names=known_names,
+                               household=household)
         prior = session.scalars(
             select(ReviewResult).where(ReviewResult.reuse_key == reuse_key, ReviewResult.error.is_(None))
             .order_by(ReviewResult.id.desc()).limit(1)
         ).first()
         return _Loaded(row.id, row.extraction_run_id, row.extraction, review_json, row.timing,
                        application, reuse_key, prior, session.scalar(select(Document.storage_path).where(Document.id==job.document_id)), row.item_result,
-                       applicant_id, submitted_on, correction_id, approval_sha256, known_names)
+                       applicant_id, submitted_on, correction_id, approval_sha256, known_names, household)
 
 
 @dataclass
@@ -452,6 +469,11 @@ def _review(job: ClaimedJob, data: _Loaded, setup: ReviewSetup, client: Decision
         profile = _hr_profile(setup, getattr(data, "applicant_id", None))
         enrich = partial(vehicle_context.enrich, bundle=bundle, hr=profile)
         inputs.record["identity"] = vehicle_context.identity_summary(bundle, profile)
+    elif medical_context.is_medical(bundle):
+        # 환자명과 HR 가구 대조(M2, #153). 기록에는 이름 없이 대조 결과만 남긴다.
+        household = tuple(getattr(data, "household", ()))
+        enrich = partial(medical_context.enrich, bundle=bundle, household=household)
+        inputs.record["identity"] = medical_context.identity_summary(bundle, household)
     try:
         decisions = execute_decisions(
             initial=initial, checked=checked, policy=setup.policy, inputs=inputs, bundle=bundle,
