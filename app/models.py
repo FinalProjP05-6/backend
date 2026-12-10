@@ -352,3 +352,27 @@ class ScheduleDate(Base):
     due_date: Mapped[date | None] = mapped_column(Date)
     set_by: Mapped[str | None] = mapped_column(String(64))  # demo user (X-Demo-User); null with the role check off
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CalendarEvent(Base):
+    """An HR calendar entry (#189): a to-do or a hand-off (급여 반영 전달, 가족 자료 정비 요청, 직원 안내 …).
+    program_code null means every program. Deleting sets deleted_at, so the row stays for the record.
+    details holds the screen's own fields (short label, period text, request info); the service does not
+    read it. The 신청 마감일·급여 마감일·지급일 stay in schedule_dates (#171)."""
+
+    __tablename__ = "calendar_events"
+    __table_args__ = (Index("ix_calendar_events_date", "event_date", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    event_date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(16))  # todo / send
+    status: Mapped[str] = mapped_column(String(16))  # todo / plan / done
+    title: Mapped[str] = mapped_column(Text)
+    program_code: Mapped[str | None] = mapped_column(String(16))
+    memo: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
