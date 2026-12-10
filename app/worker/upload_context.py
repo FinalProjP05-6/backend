@@ -126,6 +126,29 @@ def _box(e,w,h):
     return [int(x0*w/ew),int(y0*h/eh),min(w,int(x1*w/ew)+1),min(h,int(y1*h/eh)+1)]
 
 
+# 인식 점수 0.85 미만이어도 보내도 되는 줄: 확정된 금액 칸(실납입액 등)의 근거 묶음 안에 있고, 개인정보 단계는
+# 이미 통과했으며, 숫자·날짜·납부어나 비용명 꼴인 짧은 줄. 묶음의 한 줄 때문에 금액 근거 전체가 빠지는 것을 막는다.
+MONEY_FIELDS=frozenset({'paid_amount','actual_paid_amount','gross_education_amount','education_burden_amount'})
+_VALUE_SHAPE=re.compile(r'(?:[\d.,/\-()년월일원:：]|학기|차|납부|납입|수납|완납|미납|분납)+')
+_FEE_SHAPE=re.compile(r'[가-힣]{1,8}(?:비|료|금|대|액|계)')
+
+
+def _money_group_ids(bundle):
+    ids=set()
+    for part in ('extraction','review'):
+        for name,f in bundle[part].get('fields',{}).items():
+            if name in MONEY_FIELDS and isinstance(f,dict) and f.get('status')=='extracted':
+                ids.update(f.get('evidence_refs') or [])
+    return ids
+
+
+def _money_group_line(e,money_ids):
+    score=e.get('recognition_score')
+    text=_compact(e.get('text',''))
+    return (e.get('id') in money_ids and type(score) in (int,float) and .7<=score<.85 and 0<len(text)<=12
+            and bool(_VALUE_SHAPE.fullmatch(text) or _FEE_SHAPE.fullmatch(text)))
+
+
 class UploadContexts:
     @property
     def version(self):return _version()
@@ -164,10 +187,12 @@ class BoundUploadContexts:
                 or not x.get('source_sha256') or r.get('source_sha256')!=x['source_sha256']
                 or x.get('extraction_status')!='completed'):return {}
         private=_private_evidence(bundle,self._known_names)
+        money_ids=_money_group_ids(bundle)
         allowed=[e['id'] for e in x.get('evidence',[]) if e['id'] not in private
                  and isinstance(e.get('text'),str) and not SENSITIVE.search(_compact(e['text']))
                  and ((type(e.get('recognition_score')) in (int,float) and .85<=e['recognition_score']<=1)
-                      or (e.get('recognition_score') is None and e.get('method') in {'pdf_text','pymupdf_text','pymupdf'}))][:100]
+                      or (e.get('recognition_score') is None and e.get('method') in {'pdf_text','pymupdf_text','pymupdf'})
+                      or _money_group_line(e,money_ids))][:100]
         a=DocumentApproval.model_validate({'target':identity,'policy':policy.model_dump(mode='json'),
             'bundle_sha256':bundle_sha256(x,r),'submission_id':submission_id,
             'text':{'evidence_ids':allowed,'text_origin':self.text_origin,'external_text_reviewed':False,
