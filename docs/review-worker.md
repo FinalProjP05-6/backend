@@ -459,7 +459,7 @@ Review worker 이미지는 학자금 v3 정책을 바탕으로 `tuition_automati
 
 정책 조건 순서가 실행 순서다. 선행 조건이 미충족이면 그 조건은 적용 대상이 아니고(`not_applicable_condition_ids`), 아직 모르면 미실행(`pending_condition_ids`)으로 남는다.
 
-1. C1 `document_kind`(code+jev, 규칙 우선): Document AI 문서 종류가 `vehicle_registration_certificate`이면 AI 없이 통과한다. 아니면 Decision AI C1을 부른다. 원부·리스/렌트 계약서·보험증권이거나 모델이 확정하지 못하면(`other`·`unknown`) 재제출이다. 전송 승인이 없어 C1을 실행하지 못했으면 재제출이 아니라 HR 확인이다.
+1. C1 `document_kind`(code+jev, 규칙 우선): Document AI 문서 종류가 `vehicle_registration_certificate`이면 AI 없이 통과한다. 아니면 Decision AI C1을 부른다. 원부·리스/렌트 계약서·보험증권으로 확정되면 재제출이다. 모델이 확정하지 못하면(`other`·`unknown`) 재제출이 아니라 HR 확인이다(#155: `auto_masked`로 값 줄을 빼면 제목만 남아 보류가 잦고, 실제 등록증까지 재제출로 보낼 수 있었다). 전송 승인이 없어 C1을 실행하지 못했어도 HR 확인이다.
    - 한 장 확인(code, #135): Document AI 분류 사유가 다른 페이지 섞임(`MIXED_DOCUMENT_PAGES`)이나 등록증 여러 장(`MULTIPLE_VEHICLE_DOCUMENTS`)이면, C1 Jev가 등록증이라고 판단해도 확인 필요(HR)다. 이 조건은 `hold_outcome_on_review`라 다른 조건(발급일·소유 형태·판독)이 위반이어도 결과를 확정하지 않고 HR 확인으로 둔다(섞인 제출본에서 읽은 위반은 믿을 수 없음).
 2. 발급일 기한(code): `age_days.document.issue_date`(발급일 → 그 서류의 제출일 KST)가 90일 이하. 보완 재제출 서류는 다시 올린 날 기준(#135). 넘으면 재제출. 발급일이 확정되지 않았으면(`needs_review`, 예 `IMPLICIT_ISSUE_DATE_CONTEXT`) HR 확인. 규칙 위반이 있으면 Decision AI는 부르지 않는다.
 3. C3 `ownership_type`(C1 통과 후): 단독·공동은 통과, 금융회사·렌트·법인은 불인정, 사유 코드 `C3_COMMERCIAL_ANNOTATION`은 재제출.
