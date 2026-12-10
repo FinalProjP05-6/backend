@@ -2,7 +2,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: TUITION
 policy_version: TUITION-AUTOMATIC-v3-draft
-authoring_sha256: 8ced8c52929b1a5384c612626717b0525b307a7f3f73c5eb0a15fa23feb6d506
+authoring_sha256: ca16972b26ba5b9d1c855f3b17c57b0d5bc1cdcb841b1bfe7f3b3c67af7151fe
 reviewed: true
 clauses:
 - chunk_id: INTEGRATION-TU-441-2
