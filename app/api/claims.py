@@ -798,18 +798,20 @@ def create_decision(
         if reason is None:
             raise _decision_error(422, "DECISION_REASON_REQUIRED", "반려·보완 요청·규정 문의에는 사유가 필요합니다.")
 
-    decided_by = body.decided_by if body.decided_by is not None else (actor.user if actor is not None else None)
-    row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
-                        reason=reason, decided_by=decided_by, basis=_basis(view))
-    session.add(row)
     if body.beneficiary_id is not None:
         try:
             hr_registry.assign_beneficiary(session, claim, body.beneficiary_id)
         except hr_registry.RegistryError as e:
             raise _decision_error(422, e.code, str(e)) from None
     if body.decision == "approved":
-        # 지급 이력 (#140): the term count of later claims counts this one. Same transaction and claim lock.
-        hr_registry.record_tuition_payment(session, claim, body.approved_amount)
+        try:
+            hr_registry.record_tuition_payment(session, claim, body.approved_amount)
+        except hr_registry.RegistryError as e:
+            raise _decision_error(status.HTTP_409_CONFLICT, e.code, str(e)) from None
+    decided_by = body.decided_by if body.decided_by is not None else (actor.user if actor is not None else None)
+    row = ClaimDecision(claim_id=claim_id, decision=body.decision, approved_amount=body.approved_amount,
+                        reason=reason, decided_by=decided_by, basis=_basis(view))
+    session.add(row)
     session.commit()
     return DecisionView.model_validate(row, from_attributes=True)
 

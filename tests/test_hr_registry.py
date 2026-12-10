@@ -1,8 +1,12 @@
 """인사 정보 (#140): the synthetic registry (migration 0017), stage ① at POST /claims,
 the tuition payment history on approval, and the read APIs. Synthetic people only."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from sqlalchemy import select
 
+from app import hr_registry
 from app.api.demo_actor import ROLE_HEADER, USER_HEADER
 from app.config import settings
 from app.db import SessionLocal, engine
@@ -124,6 +128,60 @@ def test_tuition_approval_adds_a_payment_row(client, setup):  # noqa: F811
     assert history["tuition_terms"][str(child)] == 3  # two legacy terms + this one
     me = client.get("/me", headers=EMP).json()
     assert next(f["tuition_terms"] for f in me["family"] if f["id"] == child) == 3  # the applicant sees it too
+
+
+def test_concurrent_approvals_for_same_child_and_term_only_record_one_payment(client, setup, monkeypatch):  # noqa: F811
+    first = _claim(client, EMP)
+    second = _claim(client, EMP, TUITION | {"student_name": "김하늘(金)"})
+    for claim_id in (first, second):
+        _read_and_review(client, claim_id, EMP, setup)
+    child_id = _child_id("김하늘")
+    barrier = Barrier(2, timeout=10)
+    record_payment = hr_registry.record_tuition_payment
+
+    def record_concurrently(session, claim, amount):
+        barrier.wait()
+        record_payment(session, claim, amount)
+
+    monkeypatch.setattr(hr_registry, "record_tuition_payment", record_concurrently)
+
+    def approve(claim_id):
+        return client.post(f"/claims/{claim_id}/decisions", headers=HR, json={
+            "decision": "approved", "approved_amount": 3_000_000, "reason": "대상 확인", "beneficiary_id": child_id,
+        })
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = dict(zip((first, second), workers.map(approve, (first, second))))
+    assert sorted(response.status_code for response in responses.values()) == [201, 409]
+    winner = next(claim_id for claim_id, response in responses.items() if response.status_code == 201)
+    loser = second if winner == first else first
+    assert responses[loser].json()["detail"]["code"] == "DUPLICATE_TUITION_APPROVAL"
+    assert client.get(f"/claims/{loser}", headers=HR).json()["decisions"] == []
+    with SessionLocal() as session:
+        service = session.scalars(select(BenefitHistory).where(BenefitHistory.source == "service"))
+        assert [row.claim_id for row in service] == [winner]
+
+
+@pytest.mark.parametrize(("application", "expected_status"), [
+    ({"academic_year": 2025}, 409),  # legacy payment for this child in 2025 semester 2
+    ({"academic_year": 2025, "semester": "summer"}, 201),
+    ({"academic_year": 2025, "student_name": "김바다"}, 201),
+    ({}, 201),  # 2026 semester 2 has no payment despite the rejected claim
+])
+def test_prior_payment_must_match_child_year_and_semester(client, setup, application, expected_status):  # noqa: F811
+    application = TUITION | application
+    rejected = _claim(client, EMP, application)
+    assert client.post(f"/claims/{rejected}/decisions", headers=HR, json={
+        "decision": "rejected", "reason": "서류 불일치",
+    }).status_code == 201
+    claim_id = _claim(client, EMP, application)
+    _read_and_review(client, claim_id, EMP, setup)
+    response = client.post(f"/claims/{claim_id}/decisions", headers=HR, json={
+        "decision": "approved", "approved_amount": 3_000_000, "reason": "증빙 확인",
+    })
+    assert response.status_code == expected_status, response.text
+    if expected_status == 409:
+        assert response.json()["detail"]["code"] == "DUPLICATE_TUITION_APPROVAL"
 
 
 def _read_and_review(client, claim_id, headers, setup):  # noqa: F811

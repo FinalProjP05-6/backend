@@ -150,7 +150,21 @@ def record_tuition_payment(session: Session, claim: Claim, approved_amount: int 
     if claim.program_code != "TUITION" or claim.employee_id is None:
         return
     application = claim.application or {}
+    academic_year, semester = application.get("academic_year"), application.get("semester")
+    if claim.beneficiary_id is not None and academic_year is not None and semester is not None:
+        # Distinct claims for the same child share this lock. After waiting, the history query sees
+        # any approval committed by the previous holder. NO KEY UPDATE permits FK key-share locks.
+        session.execute(select(FamilyMember.id).where(FamilyMember.id == claim.beneficiary_id)
+                        .with_for_update(key_share=True))
+        existing = select(BenefitHistory.id).where(
+            BenefitHistory.employee_id == claim.employee_id,
+            BenefitHistory.family_member_id == claim.beneficiary_id,
+            BenefitHistory.program_code == "TUITION", BenefitHistory.kind == "tuition",
+            BenefitHistory.academic_year == academic_year, BenefitHistory.semester == semester,
+        ).limit(1)
+        if session.scalar(existing) is not None:
+            raise RegistryError("DUPLICATE_TUITION_APPROVAL", "같은 자녀의 해당 학기에 이미 승인 또는 지급된 학자금이 있습니다.")
     session.add(BenefitHistory(
         employee_id=claim.employee_id, family_member_id=claim.beneficiary_id, program_code="TUITION",
-        kind="tuition", academic_year=application.get("academic_year"), semester=application.get("semester"),
+        kind="tuition", academic_year=academic_year, semester=semester,
         amount=approved_amount, claim_id=claim.id, source="service"))
