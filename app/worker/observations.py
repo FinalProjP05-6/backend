@@ -4,6 +4,7 @@ import time
 from pydantic import ValidationError
 from app.rule_engine.decision_adapter import adapt_condition_decision, DecisionInputError
 from app.worker.decision_flow import Decisions, DecisionRetry, stored_request
+from app.worker.jev_confidence import confidence_record
 
 
 def execute_observations(*, condition_ids, initial, checked, policy, bundle, client, contexts,
@@ -46,5 +47,7 @@ def execute_observations(*, condition_ids, initial, checked, policy, bundle, cli
             out.requests.append(stored_request(request,result_id))
             out.responses.append(response)
             out.execution.append({'condition_id':cid,'target':target,'execution_status':value.execution_status,
-                'purpose':'technical_observation_not_calculation'})
+                'purpose':'technical_observation_not_calculation',
+                **confidence_record(response,condition_id=cid,policy_version=policy.ref.policy_version,
+                    execution_status=value.execution_status)})
     return out
