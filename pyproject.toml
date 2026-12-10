@@ -47,7 +47,7 @@ extract = [
 # Document AI main (#193 장학금·실납부액 검산, #196·#197·#201 의료비, #198 차량 발급일, #205 새 학자금 양식,
 # #206·#207 원문 항목 보완),
 # pinned for the workers.
-skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "b78ae4e318857f8d079a6679b43d81a335f09751" }
+skala-document-ai = { git = "https://github.com/FinalProjP05-6/document-ai", rev = "0cf675de9e6a07854fcafab8e973b21586d55ec4" }
 
 # Decision AI main with medical M2 (#115) and M3·M5·M9 on auto_masked (#117), auto_masked upload excerpts
 # (#113·#114), medical M1·M3·M5·M8·M9 (#109·#111) and intake (#104),
