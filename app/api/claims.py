@@ -4,14 +4,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import corrections, error_codes, hr_registry
 from app.api.demo_actor import DemoActor, allow, scope_claims, visible_claim
 from app.api.review_codes import attention_fields, review_codes
-from app.application import Application, stored
+from app.application import Application, ProgramCode, stored
 from app.claim_status import (
     FINAL_DECISIONS,
     DecisionKind,
@@ -39,7 +39,7 @@ from app.models import (
     ReadingCorrection,
     ReviewResult,
 )
-from app.worker.scenarios import pays_out, policy_review
+from app.worker.scenarios import DEFAULT_PROGRAM, pays_out, policy_review
 from app.worker.vehicle_context import CALLER_ONLY_FIELDS
 
 router = APIRouter(prefix="/claims", tags=["claims"])
@@ -448,6 +448,7 @@ LIST_LIMIT_MAX = 100
 @router.get("", response_model=ClaimList)
 def list_claims(
     screen_status: ScreenStatus | None = None,
+    program_code: ProgramCode | None = None,
     limit: int = Query(50, ge=1, le=LIST_LIMIT_MAX),
     before_id: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
@@ -457,8 +458,17 @@ def list_claims(
     whose screen status matches, so a filtered page can be shorter than `limit`: keep going with
     next_before_id. screen_status is computed from jobs and results (not stored), which is why the
     filter runs after building each view. Fine at the expected volume (about 120 claims a round).
-    HR sees every claim, an applicant only their own (the 내 신청 내역 screen), demo roles (#60)."""
-    query = scope_claims(select(Claim).order_by(Claim.id.desc()).limit(limit), actor)
+    HR sees every claim, an applicant only their own (the 내 신청 내역 screen), demo roles (#60).
+    program_code (#170) is a stored column, so it filters in the query and a page stays `limit` long.
+    A claim made without an application has no program_code and is tuition (scenarios.DEFAULT_PROGRAM)."""
+    def in_program(q):
+        if program_code is None:
+            return q
+        if program_code == DEFAULT_PROGRAM:
+            return q.where(or_(Claim.program_code == program_code, Claim.program_code.is_(None)))
+        return q.where(Claim.program_code == program_code)
+
+    query = in_program(scope_claims(select(Claim).order_by(Claim.id.desc()).limit(limit), actor))
     if before_id is not None:
         query = query.where(Claim.id < before_id)
     claims = session.scalars(query).all()
@@ -475,7 +485,7 @@ def list_claims(
         ))
     # Same scope: next_before_id must not hint that someone else's older claim exists.
     more = len(claims) == limit and session.scalar(
-        scope_claims(select(Claim.id).where(Claim.id < claims[-1].id).limit(1), actor)) is not None
+        in_program(scope_claims(select(Claim.id).where(Claim.id < claims[-1].id).limit(1), actor))) is not None
     return ClaimList(items=items, next_before_id=claims[-1].id if more else None)
 
 
