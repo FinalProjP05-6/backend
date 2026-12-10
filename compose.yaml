@@ -96,6 +96,9 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
+      # 자동 문맥 준비(REVIEW_AUTOMATIC_CONTEXT)가 업로드 원본을 다시 읽는다. api·extract-worker와 같은 경로여야 하며,
+      # 없으면 검수가 INPUT_FILE_MISSING으로 실패한다(#159). 운영은 S3라 해당 없음.
+      UPLOAD_DIR: /data/uploads
       # Integration example policy compiled into the image (Dockerfile). Always set explicitly:
       # the worker never picks a policy by itself and refuses to start without one.
       REVIEW_POLICY_PATH: ${REVIEW_POLICY_PATH:-/srv/review-policies/examples/tuition_integration.json}
