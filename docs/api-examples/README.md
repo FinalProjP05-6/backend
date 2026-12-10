@@ -199,6 +199,7 @@ POST /claims/12/documents/31/corrections
   - `applied_by_deadline`(#171): HR이 그 지원 종류의 신청 마감일을 정해 둔 경우에만. 마감일 당일(KST)까지는 `passed`, 지나면 `needs_review`(신청은 받는다)
 - `GET /claims/{id}/verification` → `{ "status": "passed" | "needs_review" | "not_available", "employee_registered", "beneficiary_registered", "verifications": [{ "stage": "application", "status", "checks": [{ "check", "status", "reason" }] }] }`. 기록에는 이름·생년월일이 없고 코드·상태·사유만 있다. 역할 헤더 없이 만든 신청은 `not_available`.
 - 학자금 승인 때 지급 이력(`benefit_history`)에 한 줄이 같은 트랜잭션에서 추가된다. 다음 신청의 학기 수(사규 제16조)가 여기서 나온다.
+  - 같은 직원의 등록 자녀에 같은 학년도·학기의 학자금 이력이 이미 있으면 승인 요청은 409 `DUPLICATE_TUITION_APPROVAL`이다. 기존 지급 이력과 서비스 승인 이력을 모두 확인한다. 반려된 신청은 지급 이력을 남기지 않아 다시 신청해 승인받을 수 있다.
   - 신청 단계에서 대상 자녀가 정해지지 않은 신청(`beneficiary_registered: false`)은 승인 요청에 `beneficiary_id`(신청자의 등록 자녀 id, `GET /employees/{no}`의 `family[].id`)를 넣어 HR이 지정할 수 있다. 다른 사람의 자녀면 422 `BENEFICIARY_INVALID`.
   - 지정 없이 승인하면 자녀 미지정 행으로 남고 `benefit-history`의 `unassigned_tuition_terms`로 따로 센다. 계절학기(`summer`·`winter`)는 학기 수에 넣지 않는다.
 - `GET /me`(신청자): 내 정보와 가족 목록. 신청 화면에서 대상을 고르는 용도라 생년월일은 연도만 준다. 가족마다 지금까지 받은 학자금 정규 학기 수(`family[].tuition_terms`, 서비스 이전 지급분 포함·계절학기 제외)와 자녀 미지정 학기 수(`unassigned_tuition_terms`)를 준다(#173, 직원 홈 '우리 자녀' 카드의 "지금까지 N번"). 신청자는 `benefit-history`를 볼 수 없어 이 값을 쓴다. 학교·학년은 인사 정보에 없어 주지 않는다.
