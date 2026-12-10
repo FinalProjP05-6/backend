@@ -233,6 +233,33 @@ GET /schedule/history?kind=apply_deadline&program_code=TUITION   (HR, 최신순,
 - 오류: `apply_deadline`에 `program_code`가 없으면 422 `PROGRAM_CODE_REQUIRED`. 모르는 `kind`·`program_code`·날짜 형식, 다른 필드는 422. 직원이 바꾸거나 이력을 보면 403.
 - 어느 날짜가 사규에 정해져 있는지는 아직 확인하지 않았다. 서비스는 HR이 넣은 값을 그대로 저장한다.
 
+## HR 달력 일정 (`/calendar/events`, #189) — FE 공유 필요
+
+HR 대시보드 달력의 할 일·전달 일정(급여 반영 전달, 가족 자료 정비 요청, 직원 안내, 직원 요청 …)을 저장한다. HR 전용. 신청 마감일·급여 마감일·지급일은 위 `/schedule`에 있으니 달력은 **두 API를 합쳐** 그린다.
+
+```json
+GET /calendar/events?from=2026-12-01&to=2026-12-31            // 모든 지원 종류 (기간 최대 400일)
+GET /calendar/events?from=2026-12-01&to=2026-12-31&program_code=VEHICLE   // 차량 + 공통 일정만
+{ "items": [{ "id": 1, "event_date": "2026-12-08", "kind": "send", "status": "plan", "title": "12월 급여 반영",
+              "program_code": null, "memo": null,
+              "details": { "to": "급여 담당 (인사팀)", "period": "12/1~12/7", "short": "급여 반영" },
+              "created_by": "9001", "updated_by": "9001", "created_at": "...", "updated_at": "..." }] }
+
+POST /calendar/events          → 201 (위 항목 하나)
+{ "event_date": "2026-12-18", "kind": "todo", "title": "학자금 지급일 · 결과 안내", "program_code": "TUITION", "memo": "..." }
+
+PATCH /calendar/events/1       → 200   보낸 필드만 바뀐다
+{ "status": "done", "details": { "last": "12/8 전달 완료" } }
+
+DELETE /calendar/events/1      → 204   목록에서 빠진다(기록은 남는다)
+```
+
+- `kind`: `todo`(할 일) · `send`(전달). `status`: `todo` · `plan`(전달 예정) · `done`(기본 `todo`).
+- `program_code` 없음(null) = 모든 지원 종류 공통. 목록에 `program_code`를 주지 않으면 **전체 일정**이 와서, 학자금 대시보드에서도 의료비·차량 일정을 같이 보여 줄 수 있다.
+- `details`는 화면 전용 값(짧은 이름, 대상 기간 문구, 전달 대상, 직원 요청 정보 등)을 그대로 저장한다(JSON 8KB까지). 서버는 읽지 않는다.
+- 처음에는 비어 있다(시드 없음). 지금 화면의 시연 일정은 화면에 두거나 HR이 등록하면 된다.
+- 오류: 모르는 `kind`·`status`·`program_code`, 빈 제목, 다른 필드는 422. 기간이 거꾸로이거나 400일을 넘으면 422 `CALENDAR_RANGE_INVALID`. 지운 일정을 고치면 404 `CALENDAR_EVENT_NOT_FOUND`. 직원은 403.
+
 ## 규정 YAML 편집 (`/policies/{program_code}`, #120) — FE 공유 필요
 
 HR·규정 관리자가 작성용(authoring) YAML을 고쳐 게시하면 **재배포 없이 다음 검수부터** 그 버전으로 검사·산정한다. 검사 연결(bindings)은 개발자 검토본을 그대로 쓰므로 고칠 수 있는 것은 authoring뿐이다.

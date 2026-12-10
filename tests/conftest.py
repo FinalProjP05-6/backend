@@ -34,7 +34,7 @@ from app.main import app  # noqa: E402
 @pytest.fixture(autouse=True)
 def clean_db():
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE schedule_dates, policy_versions, claim_verifications, benefit_history, claim_decisions, reading_corrections, review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE calendar_events, schedule_dates, policy_versions, claim_verifications, benefit_history, claim_decisions, reading_corrections, review_results, extraction_results, jobs, documents, claims RESTART IDENTITY CASCADE"))
         # The synthetic HR registry (#140) stays; its legacy payments go with the claims truncate (FK).
         seed(conn)
 
