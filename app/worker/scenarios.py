@@ -50,12 +50,13 @@ SCENARIOS: dict[str, Scenario] = {
     # resubmit / HR review. HR still decides; an approval pays nothing.
     "VEHICLE": Scenario(VEHICLE_REGISTRATION, frozenset({"document-vehicle-registration-v3-draft"}),
                         frozenset({"document-vehicle-review-v2-draft"}), pays_out=False),
-    # document-ai #187. One form (진료비 계산서·영수증), read only: no medical policy yet (a made-up one
-    # would be a separate version), so HR reads it. No accurate mode. followup "none" means every
-    # field was read; HR still decides (claim_status: anything but reupload/policy wait is hr_review).
-    # It pays out: HR approves an amount up to the request, with a reason (no policy amount to match).
+    # document-ai #187. One form (진료비 계산서·영수증). Reviewed by the medical policy (#153,
+    # policies/examples/medical_receipt_v1_*: project design MED-D01~D06, not 사규) using only what Document AI
+    # reads: document kind, patient name·service date, Decision AI M2 (patient in the HR household) and
+    # M5 (paid). No accurate mode. The policy confirms and does not calculate an amount: HR approves an
+    # amount up to the request, with a reason.
     "MEDICAL": Scenario(MEDICAL, frozenset({"document-medical-receipt-v1-draft"}),
-                        frozenset({"document-medical-review-v1-draft"}), policy_review=False, accurate=False,
+                        frozenset({"document-medical-review-v1-draft"}), accurate=False,
                         followup_actions=frozenset({"hr_review", "none"})),
 }
 # Claims made without an application (before #50, and the bare demo upload) are tuition.

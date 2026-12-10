@@ -1,0 +1,91 @@
+# 진료비 계산서·영수증(MEDICAL) 실행 연결 — backend #153
+# 조항은 모두 프로젝트 설계(TEAM_ASSUMPTION)이며 사규 원문이 아닙니다. 조건 순서가 실행 순서입니다.
+# M1이 진료비 계산서·영수증으로 확인돼야 M2·M5를 실행합니다. M3(금액 칸 역할)은 지원 금액 기준이 정해지지 않아
+# 결과를 쓸 곳이 없어 연결하지 않고, M8(판독 이미지)·M9(보완 적합성)는 이미지 승인·이전 제출본 관계가 필요해 연결하지 않습니다.
+schema_version: rule-execution-bindings-v3-draft
+program_code: MEDICAL
+policy_version: MED-DESIGN-20261209-v1-draft
+authoring_sha256: d4943655769370401a22a48f941219c71d804588e9b614dc0fe5036a084f8e35
+reviewed: true
+# 규정 버전명이 decision-ai 의료비 프로필명과 같아야 해서 서비스 규정 편집에서 새 버전으로 게시하지 않는다(#135와 같음).
+version_pinned: true
+clauses:
+- chunk_id: MED-D01-DOCS
+  clause_label: MED-D01 제출 서류 (프로젝트 설계 · 사규 미확인)
+  policy_version: MED-DESIGN-20261209-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: MED-D03-PAID
+  clause_label: MED-D03 수납 확인 (프로젝트 설계 · 사규 미확인)
+  policy_version: MED-DESIGN-20261209-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+- chunk_id: MED-D04-PATIENT
+  clause_label: MED-D04 환자 대상 (프로젝트 설계 · 사규 미확인)
+  policy_version: MED-DESIGN-20261209-v1-draft
+  sources:
+  - TEAM_ASSUMPTION
+conditions:
+# M1: Document AI 문서 종류 규칙만(AI 미호출). unknown은 HR 확인.
+- id: document_kind
+  stage: 0
+  method: code
+  clauses:
+  - MED-D01-DOCS
+  benefit_ids: []
+  checks:
+  - kind: allowed_values
+    field: document_type
+    values_ref: conditions.document_kind.support
+    on_miss: review
+    miss_reason: Document AI가 진료비 계산서·영수증으로 판정하지 못했습니다. HR이 문서 종류를 확인합니다.
+- id: receipt_fields
+  stage: 0
+  method: code
+  clauses:
+  - MED-D01-DOCS
+  benefit_ids: []
+  checks:
+  - kind: required
+    fields:
+    - patient_name
+    - service_start_date
+# M2: 구조화 판단만(Decision AI가 Jev를 부르지 않음). 보류는 HR 확인.
+- id: patient_match
+  stage: 0
+  method: jev
+  clauses:
+  - MED-D04-PATIENT
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - true
+    requires:
+    - condition_id: document_kind
+# M5: paid 통과, 납부 예정·미수납·취소는 재제출, 일부 수납·보류는 HR 확인.
+- id: payment_status
+  stage: 0
+  method: jev
+  clauses:
+  - MED-D03-PAID
+  benefit_ids: []
+  decision:
+    scope: all_documents
+    pass_values:
+    - paid
+    fail_values:
+    - scheduled
+    - unpaid
+    - cancelled
+    requires:
+    - condition_id: document_kind
+  fail_action: resubmit
+provision_bindings:
+  support_amount:
+  - payment_status
+  unsupported_forms:
+  - document_kind
+calculations:
+- benefit_id: medical_receipt
+  kind: confirmation

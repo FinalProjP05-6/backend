@@ -127,7 +127,14 @@ class BoundUploadContexts:
                     'text_origin':self.text_origin,'images':{}}
 
     def resolve(self,condition_id,target,policy,bundle,submission_id,*,method=None):
-        from app.worker import vehicle_context
+        from app.worker import medical_context, vehicle_context
+        if medical_context.is_medical(bundle):
+            # 의료비(#153): 원문 발췌 없이 출처만. M2는 워커가 HR 가구 대조로 채운다(medical_context.enrich).
+            x=bundle['extraction'];r=bundle['review']
+            identity={k:x.get(k) for k in ('document_id','extraction_run_id')}
+            if (target!={'kind':'document',**identity} or any(r.get(k)!=v for k,v in identity.items())
+                    or x.get('extraction_status')!='completed'):return {}
+            return medical_context.text_context(condition_id,self.text_origin)
         vehicle=vehicle_context.is_vehicle(bundle)
         text_ids=vehicle_context.TEXT_CONDITIONS if vehicle else TEXT_CONDITIONS
         if condition_id not in text_ids|IMAGE_CONDITIONS|{'item_class'}:return {}

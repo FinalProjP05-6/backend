@@ -25,6 +25,9 @@ STRUCTURED_VALUES = {
     "ownership_type": {"sole_individual", "joint"},
     "owner_match": {True},
     "co_owner_match": {True},
+    # 의료비(#153, decision-ai #107·#106): M2 환자 동일인 정확 일치, M5 명시 수납액.
+    "patient_match": {True},
+    "payment_status": {"paid"},
 }
 # 사유 문장 앞의 고정 코드(예: "C3_COMMERCIAL_ANNOTATION: …"). 문장 내용은 정책에 쓰지 않는다.
 _REASON_CODE = re.compile(r"^([A-Z][A-Z0-9_]{2,63}):")

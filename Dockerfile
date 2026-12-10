@@ -102,6 +102,11 @@ RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_e
         policies/examples/vehicle_registration_v1_authoring.yaml \
         --bindings policies/examples/vehicle_registration_v1_bindings.yaml \
         --runtime-output /srv/review-policies/examples/vehicle_registration_v1.json --require-executable
+# #153: 의료비 확인 기준(프로젝트 설계 MED-D01~D06, 사규 미확인). REVIEW_EXTRA_POLICY_PATHS로 올린다.
+RUN DATABASE_URL=postgresql+psycopg://build@localhost/build python -m app.rule_engine.policy_review \
+        policies/examples/medical_receipt_v1_authoring.yaml \
+        --bindings policies/examples/medical_receipt_v1_bindings.yaml \
+        --runtime-output /srv/review-policies/examples/medical_receipt_v1.json --require-executable
 CMD ["python", "-m", "app.worker.review"]
 
 
