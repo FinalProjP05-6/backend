@@ -84,6 +84,8 @@ POST /claims
 
 최근 신청부터. HR은 전체, 신청자는 본인 신청만 본다(시연용 역할 헤더, 위 절). 한 페이지는 `before_id`보다 작은 신청 `limit`개(기본 50, 최대 100)를 보고 그중 `screen_status`가 맞는 것만 돌려준다. 그래서 거른 페이지는 `limit`보다 짧을 수 있고, `next_before_id`로 이어서 본다(null이면 끝).
 
+`program_code=TUITION|MEDICAL|VEHICLE`(#170)로 지원 종류를 거를 수 있다. 이 필터는 저장된 값이라 조회에서 바로 걸러, 다른 종류 신청 때문에 페이지가 짧아지지 않는다(`screen_status`와 함께 쓰면 `screen_status` 쪽만 페이지를 줄인다). 신청 내용 없이 만든 신청(`program_code` null)은 학자금으로 본다. 다른 값은 422다.
+
 ```json
 GET /claims?screen_status=hr_review&limit=50
 { "items": [{ "id": 12, "created_at": "...", "applicant_id": "1001", "program_code": "TUITION",

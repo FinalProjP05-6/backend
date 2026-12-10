@@ -48,7 +48,30 @@ def test_list_filters_by_screen_status(client, upload):
     assert [c["id"] for c in only_processing] == [up["claim_id"]]
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"before_id": 0}, {"screen_status": "paid"}])
+def test_list_filters_by_program_code_in_the_query(client):
+    bare = client.post("/claims").json()["id"]  # no application: tuition
+    tuition = client.post("/claims", json=APPLICATION).json()["id"]
+    medical = [client.post("/claims", json={"program_code": "MEDICAL", "requested_amount": 10_000}).json()["id"]
+               for _ in range(2)]
+    vehicle = client.post("/claims", json={"program_code": "VEHICLE"}).json()["id"]
+
+    def ids(**params):
+        return [c["id"] for c in client.get("/claims", params=params).json()["items"]]
+
+    assert ids(program_code="TUITION") == [tuition, bare]
+    assert ids(program_code="VEHICLE") == [vehicle]
+    assert ids() == [vehicle, *reversed(medical), tuition, bare]
+    # The filter is in the query: a page is full of medical claims and stops where they end.
+    page1 = client.get("/claims", params={"program_code": "MEDICAL", "limit": 1}).json()
+    assert [c["id"] for c in page1["items"]] == [medical[1]] and page1["next_before_id"] == medical[1]
+    page2 = client.get("/claims", params={"program_code": "MEDICAL", "limit": 1,
+                                          "before_id": page1["next_before_id"]}).json()
+    assert [c["id"] for c in page2["items"]] == [medical[0]] and page2["next_before_id"] is None
+    assert ids(program_code="MEDICAL", screen_status="no_documents") == list(reversed(medical))
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"before_id": 0}, {"screen_status": "paid"},
+                                    {"program_code": "LOAN"}, {"program_code": "medical"}])
 def test_list_rejects_bad_parameters(client, params):
     assert client.get("/claims", params=params).status_code == 422
 
