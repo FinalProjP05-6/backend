@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import storage
-from app.api import claims, documents, people, policies
+from app.api import claims, documents, people, policies, schedule
 from app.logging_config import configure_logging
 
 
@@ -22,6 +22,7 @@ app.include_router(claims.router)
 app.include_router(documents.router)
 app.include_router(policies.router)
 app.include_router(people.router)
+app.include_router(schedule.router)
 
 
 @app.get("/health")

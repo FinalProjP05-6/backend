@@ -966,7 +966,8 @@ class VerificationRecord(BaseModel):
     id: int
     stage: str
     status: str
-    # [{check, status, reason}]: employee_registered, employee_eligible, beneficiary_registered.
+    # [{check, status, reason}]: employee_registered, employee_eligible, beneficiary_registered,
+    # applied_by_deadline (#171, only when HR set the program's 신청 마감일).
     checks: list[dict[str, Any]]
     created_at: datetime
 

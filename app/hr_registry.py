@@ -13,8 +13,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import schedule
 from app.models import BenefitHistory, Claim, ClaimVerification, Employee, FamilyMember
 from app.worker.bundle import canonical_sha256
+from app.worker.scenarios import DEFAULT_PROGRAM
 
 # 지급일 재직 중인 임원·정사원 (tuition policy support values 재직 임원 / 재직 정사원).
 TUITION_GRADES = frozenset({"executive", "regular"})
@@ -76,9 +78,17 @@ def verify_application(session: Session, claim: Claim, *, today: date) -> ClaimV
                              "재직 중인 직원이 아니어서 확인이 필요합니다."))
         if tuition and claim.application:
             checks.append(_beneficiary(claim, employee, family, today))
+    # 신청 마감일 (#171): a late claim is taken and recorded for HR, never refused.
+    deadline = schedule.due_date(session, "apply_deadline", claim.program_code or DEFAULT_PROGRAM)
+    if deadline is not None:
+        checks.append(_check("applied_by_deadline", PASSED, "신청 마감일 안에 신청했습니다.") if today <= deadline else
+                      _check("applied_by_deadline", NEEDS_REVIEW, f"신청 마감일({deadline.isoformat()})이 지난 뒤 신청했습니다."))
     status = PASSED if all(c["status"] == PASSED for c in checks) else NEEDS_REVIEW
+    seen = _snapshot(employee, family) | {"today": today.isoformat()}
+    if deadline is not None:
+        seen["apply_deadline"] = deadline.isoformat()
     return ClaimVerification(claim_id=claim.id, stage="application", status=status, checks=checks,
-                             registry_sha256=canonical_sha256(_snapshot(employee, family) | {"today": today.isoformat()}))
+                             registry_sha256=canonical_sha256(seen))
 
 
 def _beneficiary(claim: Claim, employee: Employee, family: list[FamilyMember], today: date) -> dict[str, str]:
