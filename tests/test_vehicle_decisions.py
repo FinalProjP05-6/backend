@@ -148,7 +148,6 @@ def test_commercial_annotation_asks_for_resubmission(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(("name", "choice", "c5_called"), [
     ("ledger", "vehicle_registration_ledger", True),   # 원부: C1 위반 + C5만 C1 결과와 함께 요청
-    ("license", "other", False),                       # 면허증: 모델 보류(other) -> 재제출
 ])
 def test_not_a_registration_certificate_asks_for_resubmission(tmp_path, monkeypatch, name, choice, c5_called):
     outcome, jev, _ = _run(tmp_path, monkeypatch, name, {"document_kind": choice, "current_owner": "current_owner"},
@@ -168,6 +167,16 @@ def test_not_a_registration_certificate_asks_for_resubmission(tmp_path, monkeypa
         c5 = next(r for r in outcome.decision_requests if r["condition_id"] == "current_owner")
         c1 = next(r for r in outcome.decision_responses if r["condition_id"] == "document_kind")
         assert c5["context"]["document_kind_result"] == c1
+
+
+@pytest.mark.parametrize("choice", ["other", "unknown"])
+def test_c1_model_hold_goes_to_hr_not_resubmit(tmp_path, monkeypatch, choice):
+    """#155: 모델이 종류를 확정하지 못하면(other·unknown은 decision-ai 보류) 재제출이 아니라 HR 확인."""
+    outcome, jev, _ = _run(tmp_path, monkeypatch, "license", {"document_kind": choice}, birth=None, image=False)
+    assert "document_kind" in [c["question_id"] for c in jev.calls]
+    assert outcome.calculation_result["outcome"] == "hr_review"
+    row = results(outcome)["document_kind"]
+    assert row["status"] == "review" and row.get("action") != "resubmit"
 
 
 def test_unreadable_certificate_asks_for_resubmission(tmp_path, monkeypatch):

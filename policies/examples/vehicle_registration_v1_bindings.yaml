@@ -5,7 +5,7 @@
 schema_version: rule-execution-bindings-v3-draft
 program_code: VEHICLE
 policy_version: VH-DESIGN-20261207-v1-draft
-authoring_sha256: 517f751f37de620bd6b1a58407b0b3451f60e54f7ceeb5d521e92f0be8387b15
+authoring_sha256: aeaf3e07aefbc825a1cdbbd7f5c93e95d9cf2942a7af44599e6be94b0301d547
 reviewed: true
 # 규정 버전명이 decision-ai 차량 프로필명과 같아야 해서 서비스 규정 편집에서 새 버전으로 게시하지 않는다(#135).
 version_pinned: true
@@ -66,7 +66,7 @@ clauses:
   sources:
   - TEAM_ASSUMPTION
 conditions:
-# C1: Document AI 문서 종류가 등록증이면 규칙으로 통과(AI 미호출). 아니면 Decision AI C1.
+# C1: Document AI 문서 종류가 등록증이면 규칙으로 통과(AI 미호출). 아니면 Decision AI C1. 다른 문서로 확정되면 재제출, 보류는 HR 확인.
 - id: document_kind
   stage: 0
   method: code+jev
@@ -86,7 +86,7 @@ conditions:
     - vehicle_registration_ledger
     - lease_or_rental_contract
     - insurance_policy
-    hold: resubmit
+    # 모델 보류(종류 미확정)는 HR 확인(hold 기본값 review, #155). 값 줄을 빼면 제목만 남아 보류가 잦다.
     ai_fallback_only: true
   fail_action: resubmit
 # 여러 문서가 섞였거나 등록증이 여러 장이면 C1 Jev 결과와 관계없이 HR 확인(#135).
