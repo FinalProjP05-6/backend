@@ -267,3 +267,21 @@ def test_a_document_to_upload_again_is_not_corrected(client, upload, setup):  # 
     assert _doc(client, claim_id)["screen_status"] == "reupload_candidate"
     r = _correct(client, claim_id, doc_id, paid_amount=3_000_000)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "DOCUMENT_REUPLOAD_REQUIRED"
+
+
+def _list_attention(client, claim_id):
+    row = next(c for c in client.get("/claims").json()["items"] if c["id"] == claim_id)
+    return row["documents"][0]["attention_fields"]
+
+
+def test_the_list_drops_a_field_hr_corrected_and_shows_it_again_when_taken_back(client, unsure, setup):  # noqa: F811
+    """목록 attention_fields는 상세처럼 HR이 고친 칸을 문제 칸에서 뺀다. 되돌리면 다시 나온다."""
+    claim_id, doc_id = unsure
+    assert {"field": "paid_amount", "status": "needs_review"} in _list_attention(client, claim_id)
+
+    _correct(client, claim_id, doc_id, paid_amount=3_000_000)
+    assert all(f["field"] != "paid_amount" for f in _list_attention(client, claim_id))
+
+    _review(setup)
+    _correct(client, claim_id, doc_id, paid_amount=None)
+    assert {"field": "paid_amount", "status": "needs_review"} in _list_attention(client, claim_id)

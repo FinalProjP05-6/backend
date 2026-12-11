@@ -573,7 +573,9 @@ def _document_summary(d: DocumentView) -> DocumentSummary:
     return DocumentSummary(
         id=d.id, original_filename=d.original_filename, screen_status=d.screen_status, superseded=d.superseded,
         document_type=reading.document_type if reading else None,
-        attention_fields=attention_fields(reading.fields) if reading else [],
+        # HR이 고치거나 확인한 칸(정정 fields)은 목록의 문제 칸에서 뺀다. 상세 화면과 같은 기준이다.
+        attention_fields=[f for f in attention_fields(reading.fields)
+                          if not (d.correction and f["field"] in d.correction.fields)] if reading else [],
         policy_check=_policy_summary(d.policy_check, reading),
     )
 
