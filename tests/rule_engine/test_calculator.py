@@ -19,6 +19,7 @@ def test_check_decisions_calculation_complete_flow_has_policy_and_every_required
     assert (
         result.status == "calculated" and result.amount == result.eligible_amount == 120
     )
+    assert result.candidate_amount == result.amount  # #202
     assert result.policy == loaded.ref and result.pending_condition_ids == []
     assert result.required_condition_ids == [c.id for c in loaded.definition.conditions]
     assert all(row.status == "pass" and row.clauses for row in result.condition_results)
@@ -46,6 +47,7 @@ def test_unknown_money_is_never_replaced_by_zero(state, field):
     getattr(request, field).value = None
     result = calculate(request, resolver=resolver)
     assert result.status == "undetermined" and result.amount is None
+    assert result.candidate_amount is None  # #202: 금액 전제가 미확정이면 후보도 없다
 
 
 @pytest.mark.parametrize(
@@ -300,3 +302,51 @@ def test_item_and_amount_evidence_is_preserved_in_final_condition_results():
         assert next(
             row for row in result.condition_results if row.condition_id == id
         ).evidence_refs == [ref]
+
+
+@pytest.mark.parametrize("pending", ["missing_decision", "failed_decision"])
+def test_candidate_amount_survives_another_unresolved_condition(pending):
+    """#202: 금액 전제는 통과했는데 다른 필수 조건이 미실행·확인 필요면 amount는 null로 두고
+    계산된 지급 후보만 candidate_amount로 남긴다. 승인 비교 값(amount) 의미는 그대로다."""
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    if pending == "missing_decision":
+        request.decisions = []
+    else:
+        d = request.decisions[0]
+        d.execution_status = "failed"
+        d.condition_status = "error"
+        d.value = None
+    result = calculate(request, resolver=resolver)
+    assert result.status == "undetermined" and result.result_code == "REVIEW_REQUIRED"
+    assert result.amount is None
+    assert result.candidate_amount == result.eligible_amount == 120
+    assert result.model_dump(mode="json")["candidate_amount"] == 120
+
+
+@pytest.mark.parametrize("mutation", ["unknown_items", "paid_mismatch", "no_rows"])
+def test_candidate_amount_is_null_when_money_is_not_worked_out(mutation):
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    if mutation == "unknown_items":
+        request.items_complete = "unknown"
+    elif mutation == "paid_mismatch":
+        request.paid_amount.value = 139
+    else:
+        request.items = []
+    result = calculate(request, resolver=resolver)
+    assert result.status == "undetermined" and result.amount is None and result.candidate_amount is None
+    assert "candidate_amount" not in result.model_dump(mode="json")  # null이면 직렬화하지 않는다
+
+
+@pytest.mark.parametrize("source", ["code", "ai"])
+def test_candidate_amount_is_null_on_a_violation(source):
+    loaded, resolver = load()
+    request = calculation(loaded, resolver)
+    if source == "code":
+        request.initial_check.facts["role"].value = "other"
+    else:
+        request.decisions[0].value = "other"
+    request.checks = check(request.initial_check, resolver=resolver)
+    result = calculate(request, resolver=resolver)
+    assert result.status == "policy_violation" and result.candidate_amount is None

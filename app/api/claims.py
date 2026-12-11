@@ -141,6 +141,11 @@ class PolicyCheck(BaseModel):
     payout: Literal["amount", "none"] = "amount"
     amount: int | None
     eligible_amount: int | None
+    # #202: the candidate the engine calculated while another required condition still needs a look.
+    # A reference for HR, not the amount an approval is compared with (that stays `amount`). Equal to
+    # `amount` when calculated; null when the money could not be worked out, on a violation, for a
+    # no-amount policy, and for results stored before #202.
+    candidate_amount: int | None = None
     reasons: list[str]
     required_condition_ids: list[str]
     pending_condition_ids: list[str]
@@ -235,6 +240,7 @@ class PolicyCheckSummary(BaseModel):
     payout: Literal["amount", "none"] = "amount"
     amount: int | None
     eligible_amount: int | None
+    candidate_amount: int | None = None  # see PolicyCheck (#202)
     reasons: list[str]
     # Why HR has to look, as fixed codes in a fixed order (app/api/review_codes.py, #108): DOC_TYPE_UNKNOWN,
     # APPLICATION_MISMATCH, AMOUNT_MISMATCH, AMOUNT_UNREADABLE, FIELD_UNREADABLE, AI_PENDING,
@@ -384,6 +390,7 @@ def _policy_check(status: PolicyCheckStatus, job: Job | None, r: ReviewResult | 
             payout=calc.get("payout", "amount"),
             amount=calc["amount"],
             eligible_amount=calc["eligible_amount"],
+            candidate_amount=calc.get("candidate_amount"),
             reasons=calc["reasons"],
             required_condition_ids=calc["required_condition_ids"],
             pending_condition_ids=calc["pending_condition_ids"],
@@ -585,8 +592,8 @@ def _policy_summary(pc: PolicyCheck | PolicyCheckProgress | StageStatus, reading
     if not isinstance(pc, PolicyCheck):
         return pc
     return PolicyCheckSummary(status=pc.status, calculation_status=pc.calculation_status, result_code=pc.result_code,
-                              payout=pc.payout, amount=pc.amount, eligible_amount=pc.eligible_amount, reasons=pc.reasons,
-                              review_codes=pc.review_codes, outcome=pc.outcome)
+                              payout=pc.payout, amount=pc.amount, eligible_amount=pc.eligible_amount,
+                              candidate_amount=pc.candidate_amount, reasons=pc.reasons, review_codes=pc.review_codes, outcome=pc.outcome)
 
 
 def _effective(documents: list[DocumentView]) -> list[DocumentView]:

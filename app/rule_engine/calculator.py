@@ -435,6 +435,9 @@ def calculate(request: CalculationRequestV2, *, resolver) -> CalculationResult:
         status=status,
         result_code=code,
         amount=candidate if status == "calculated" else None,
+        # 금액 전제는 통과했고 위반이 없는데 다른 조건이 확인 필요·미실행이면 후보를 참고로 남긴다(#202).
+        candidate_amount=(candidate if status in ("calculated", "undetermined") and money_status == "pass"
+                          and "fail" not in statuses else None),
         # 인정형(confirmation, 자동차등록증)은 금액 개념이 없다. 화면이 금액 누락과 구분하도록 남긴다(#128).
         payout="none" if plan.kind == "confirmation" else "amount",
         eligible_amount=eligible,

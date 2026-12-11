@@ -447,6 +447,7 @@ def test_list_carries_the_policy_check_summary_and_claim_amount(client, reviewed
     summary = dict(row["documents"][0]["policy_check"])
     assert isinstance(summary.pop("review_codes"), list)  # #108, tests/test_hr_list_summary.py
     assert summary == {k: full[k] for k in (
-        "status", "calculation_status", "result_code", "payout", "amount", "eligible_amount", "reasons", "outcome")}
+        "status", "calculation_status", "result_code", "payout", "amount", "eligible_amount", "candidate_amount", "reasons", "outcome")}
+    assert summary["candidate_amount"] == summary["amount"]  # #202: calculated면 후보 = 금액
     assert summary["outcome"] is None  # 인정형 권고(#127)는 지급 정책(학자금)에 없다
     assert row["policy_amount"] == detail["policy_amount"] == _claim_policy_amount(reviewed) == 3_000_000
