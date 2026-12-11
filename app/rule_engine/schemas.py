@@ -221,6 +221,10 @@ class CalculationResult(DraftModel):
         default_factory=list, exclude_if=lambda rows: not rows)
     # none: 지급액이 없는 인정형(confirmation, #127·#128). 금액이 null이어도 누락이 아니라 금액 개념이 없음.
     payout: Literal["amount", "none"] = "amount"
+    # 확인 필요 상태의 지급 후보(#202). 금액 전제(_money)는 통과했지만 다른 필수 조건이 확인 필요·미실행이라
+    # amount를 확정하지 않은 경우의 참고값이다. 승인·지급 근거가 아니며 amount 의미는 바꾸지 않는다.
+    # calculated면 amount와 같고, 위반·금액 미확정·인정형이면 null. null이면 직렬화하지 않는다.
+    candidate_amount: Won | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def validate_amount(self):
@@ -241,6 +245,13 @@ class CalculationResult(DraftModel):
             raise ValueError("result code must agree with calculation status")
         if self.payout == "none" and (self.amount is not None or self.eligible_amount is not None):
             raise ValueError("a benefit without payment has no amount")
+        if self.candidate_amount is not None:
+            if self.payout == "none" or self.status not in ("calculated", "undetermined"):
+                raise ValueError("only a paying calculated or undetermined result has a candidate amount")
+            if self.eligible_amount is None or self.candidate_amount > self.eligible_amount:
+                raise ValueError("candidate amount needs an eligible amount it does not exceed")
+            if self.status == "calculated" and self.candidate_amount != self.amount:
+                raise ValueError("a calculated result's candidate amount is its amount")
         if self.status == "calculated":
             if self.payout == "amount" and (self.amount is None or self.eligible_amount is None):
                 raise ValueError("calculated requires candidate and eligible amounts")

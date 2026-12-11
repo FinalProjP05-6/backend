@@ -74,7 +74,7 @@ revalidate_limits(policy: ValidatedPolicy, candidate, latest_history) -> LimitRe
 - `CheckRequest`: 요청·제출 ID, 정책 참조, 문서/추출 실행 참조, 신청·구성원·이력의 상태 있는 `facts`.
 - `CheckResult`: 실제 실행한 조건별 결과와 `pending_condition_ids`. stage 1의 AI 판단 및 stage 2 계산 조건을 stage 0 통과로 위장하지 않는다. 기존 J5에는 실행한 결과만 투영한다.
 - `CalculationRequest`: 같은 제출·정책의 `CheckResult`, 문서/실행/행별 금액 의미와 분류 결과, 신청액·차감액·실납입액, `items_complete`, stage 2용 이력·자격 facts. 상세 행별 중복과 항목 간 분류 `request_id` 공유를 거부한다. 교차 문서의 같은 비용 중복 제거는 BE에서 명시적인 비용 식별 계약이 필요하다.
-- `CalculationResult`: `status`, `amount`, `eligible_amount`, `result_code`, 사유·조건별 근거·정책 참조와 필수 `required_condition_ids`·`pending_condition_ids`. `calculated/NORMAL`도 HR 검토용 후보이며 `route=hr_review`로 유지한다. `undetermined/REVIEW_REQUIRED`, `policy_violation/POLICY_VIOLATION`은 `amount: null`. 계산 가능한 상한 후보가 있으면 `eligible_amount`에 별도로 기록할 수 있다.
+- `CalculationResult`: `status`, `amount`, `eligible_amount`, `result_code`, 사유·조건별 근거·정책 참조와 필수 `required_condition_ids`·`pending_condition_ids`. `calculated/NORMAL`도 HR 검토용 후보이며 `route=hr_review`로 유지한다. `undetermined/REVIEW_REQUIRED`, `policy_violation/POLICY_VIOLATION`은 `amount: null`. 계산 가능한 상한 후보가 있으면 `eligible_amount`에 별도로 기록할 수 있다. 금액 전제는 통과했지만 다른 조건 때문에 확정하지 않은 지급 후보는 `candidate_amount`에 참고로 남긴다(#202, 승인 근거 아님).
 
 PR #12의 추가 리뷰 보완에서 계산 결과만 `rule-calculate-result-v2-draft`로 갱신했다. 새 필수 필드를 생략하거나 v1을 입력하면 거부하며 빈 목록으로 자동 보충하지 않는다. 나머지 요청·결과 버전은 유지한다. 필수 조건 목록은 비어 있으면 안 되고, 각 필수 조건은 실행 결과 또는 미실행 목록에 반드시 존재해야 한다. 두 목록의 ID 중복과 실행·미실행 겹침을 거부한다. `calculated`는 미실행 목록이 비어 있고 모든 필수 조건을 포함한 전달 결과가 전부 `pass`일 때만 허용한다.
 

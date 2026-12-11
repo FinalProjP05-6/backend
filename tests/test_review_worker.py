@@ -119,6 +119,11 @@ def test_unverified_school_is_saved_and_returned_for_hr(client, upload, setup, n
     pc = body["documents"][0]["policy_check"]
     assert pc["amount"] is None
     assert next(row for row in pc["condition_results"] if row["condition_id"] == "school_official")["status"] == "review"
+    # #202: the money was worked out, so the candidate stays as a reference; the claim amount does not
+    assert saved.calculation_result["candidate_amount"] == pc["candidate_amount"] == 3_000_000
+    assert body["policy_amount"] is None
+    row = next(c for c in client.get("/claims").json()["items"] if c["id"] == up["claim_id"])
+    assert row["documents"][0]["policy_check"]["candidate_amount"] == 3_000_000 and row["policy_amount"] is None
     assert pc["inputs"]["school_review"]["provenance"]["snapshot_sha256"]
     if "평생교육원" in name:
         assert saved.decision_requests[0]["condition_id"] == "school_official"
@@ -280,7 +285,7 @@ def test_supported_layout_with_rows_keeps_the_fixture_value_and_is_calculated(cl
     assert run_once(PostgresJobQueue(), setup, MockDecisionClient())
     pc = _policy_check(client, up)
     assert pc["inputs"]["items_complete"] == {"source": "fixture", "value": "complete"}
-    assert (pc["calculation_status"], pc["amount"]) == ("calculated", 3_000_000)
+    assert (pc["calculation_status"], pc["amount"], pc["candidate_amount"]) == ("calculated", 3_000_000, 3_000_000)
     assert _item_class(pc) == "pass"
 
 
@@ -302,7 +307,7 @@ def test_no_detail_rows_is_unknown_even_if_the_fixture_says_complete(client, upl
     # Nothing to classify is not "all classified". Which of pending/review the engine uses for it is the
     # Rule Engine's (#44), so only "not pass" is asserted here.
     assert _item_class(pc) != "pass"
-    assert (pc["calculation_status"], pc["amount"]) == ("undetermined", None)
+    assert (pc["calculation_status"], pc["amount"], pc["candidate_amount"]) == ("undetermined", None, None)
     assert decision.calls == []
     [row] = _rows()
     assert row.calculation_request["items_complete"] == "unknown" and row.calculation_request["items"] == []

@@ -174,7 +174,7 @@ J5 항목 분류와 별도 입력이며 기존 J5 요청의 condition_id를 바�
 
 - `documents[].policy_check`를 새로 추가했습니다.
   - 진행 중: `{status: pending|running|failed, job_id, attempt_count, max_attempts, updated_at, error}`
-  - 완료: `{status: completed, calculation_status, result_code, payout, amount, eligible_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
+  - 완료: `{status: completed, calculation_status, result_code, payout, amount, eligible_amount, candidate_amount, reasons, required_condition_ids, pending_condition_ids, condition_results, items, inputs, decision_errors, policy, decision_client_version, reused, timing}`
   - 금액이 보류되면 `amount: null`이고, 사유는 `reasons`와 `pending_condition_ids`에 나옵니다.
   - #127 추가(지급액 없는 인정형, 자동차등록증): `calculation_status: confirmed`, `outcome`(`recognized`·`not_recognized`·`resubmit`·`hr_review`), `not_applicable_condition_ids`, 조건 결과의 `action: resubmit`. 학자금에서는 `outcome: null`, `not_applicable_condition_ids: []`이고 HR 목록 요약에도 `outcome`이 붙습니다. 저장된 학자금 결과(`calculation_result`)에는 이 필드가 없습니다.
 - 문서의 `policy_check`는 **최신 추출 작업의 결과와 bundle 해시가 같은 review 작업**만 보여 줍니다. 작업 ID 순서로 판단하지 않습니다. 오래된 추출이 늦게 끝나면 그 review 작업 ID가 더 클 수 있기 때문입니다. 최신 추출이 대기 중이거나 실행 중이면 이전 결과를 숨기고 `pending`으로 두고, 최신 추출이 실패하면 `not_available`로 둡니다.

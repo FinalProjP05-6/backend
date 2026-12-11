@@ -14,6 +14,8 @@ from app.rule_engine.schemas import (
     CalculationRequest, CalculationResult, CheckRequest, CheckResult,
     ItemClassification, Money, RuleResult,
 )
+from app.rule_engine.calculator import calculate
+from tests.rule_engine.execution_fixtures import calculation, load
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/calculation_cases.json").read_text())
@@ -294,3 +296,33 @@ for prefix in ("app.db", "app.config", "app.jobs", "app.worker", "decision_ai", 
     assert not any(name == prefix or name.startswith(prefix + ".") for name in sys.modules), prefix
 '''
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def _calculated_result():
+    loaded, resolver = load()
+    return calculate(calculation(loaded, resolver), resolver=resolver).model_dump(mode="json")
+
+
+@pytest.mark.parametrize("mutation", ["violation", "over_eligible", "calculated_mismatch", "no_payout"])
+def test_candidate_amount_contract(mutation):
+    """#202: 후보 금액은 지급 정책의 calculated·undetermined에만, 산정액 이하로, calculated면 amount와 같게."""
+    result = _calculated_result()
+    if mutation == "violation":
+        failed = dict(result["condition_results"][0], status="fail")
+        result |= {"status": "policy_violation", "result_code": "POLICY_VIOLATION", "amount": None,
+                   "condition_results": [failed, *result["condition_results"][1:]]}
+    elif mutation == "over_eligible":
+        result |= {"status": "undetermined", "result_code": "REVIEW_REQUIRED", "amount": None,
+                   "candidate_amount": result["eligible_amount"] + 1}
+    elif mutation == "calculated_mismatch":
+        result["candidate_amount"] = result["amount"] - 1
+    else:
+        result |= {"payout": "none", "amount": None, "eligible_amount": None}
+    with pytest.raises(ValidationError):
+        CalculationResult.model_validate(result)
+
+
+def test_candidate_amount_is_optional_for_results_stored_before_it():
+    result = _calculated_result()
+    result.pop("candidate_amount")
+    assert CalculationResult.model_validate(result).candidate_amount is None
