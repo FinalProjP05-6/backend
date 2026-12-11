@@ -86,6 +86,14 @@ RETURNING status
 """)
 
 
+_REQUEUE = text("""
+UPDATE jobs
+SET status = 'queued', attempt_count = 0, next_retry_at = now(),
+    lease_token = NULL, lease_expires_at = NULL, updated_at = now()
+WHERE id = :id AND status IN ('failed', 'dead')
+""")
+
+
 class PostgresJobQueue:
     def __init__(self, session_factory: Callable[[], Session] = SessionLocal) -> None:
         self._sessions = session_factory
@@ -140,3 +148,6 @@ class PostgresJobQueue:
                     "cap": settings.job_retry_cap_seconds,
                 },
             ).scalar_one_or_none()
+
+    def requeue(self, session: Session, job_id: int) -> bool:
+        return session.execute(_REQUEUE, {"id": job_id}).rowcount == 1

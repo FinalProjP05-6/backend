@@ -150,3 +150,12 @@ class MemoryJobQueue:
                 job.status = "dead"
             job.lease_token, job.lease_expires_at, job.last_error, job.last_error_code = None, None, error, code
             return job.status
+
+    def requeue(self, session: Session | None, job_id: int) -> bool:
+        with self._lock:
+            job = self.jobs.get(job_id)
+            if job is None or job.status not in ("failed", "dead"):
+                return False
+            job.status, job.attempt_count, job.next_retry_at = "queued", 0, self._clock()
+            job.lease_token = job.lease_expires_at = None
+            return True
