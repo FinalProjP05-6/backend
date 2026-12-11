@@ -101,7 +101,7 @@ def test_role_table(client, claims, endpoint, who, whose, expected):
 BAD_HEADERS = {
     "none": {},
     "role-only-user": {USER_HEADER: "emp-001"},
-    "unknown-role": {ROLE_HEADER: "admin", USER_HEADER: "emp-001"},
+    "unknown-role": {ROLE_HEADER: "superuser", USER_HEADER: "emp-001"},
     "role-case": {ROLE_HEADER: "HR", USER_HEADER: "hr-001"},
     "applicant-no-user": {ROLE_HEADER: "employee"},
     "empty-user": {ROLE_HEADER: "employee", USER_HEADER: ""},

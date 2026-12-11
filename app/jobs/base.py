@@ -62,3 +62,9 @@ class JobQueue(Protocol):
         stored as last_error; callers pass only safe text (the worker passes the code itself, never a
         provider message). Returns the new status, None if the lease was lost."""
         ...
+
+    def requeue(self, session: Session, job_id: int) -> bool:
+        """Put a failed or dead job back in the queue inside the caller's transaction (an operator's
+        retry, #199). attempt_count starts over; last_error stays until the next attempt ends.
+        False if the job is not failed or dead (queued, running, succeeded or missing)."""
+        ...
